@@ -9,40 +9,43 @@
 #define HUI_WIDTH  1024
 #define HUI_HEIGHT 682
 
-/* Layout metrics */
-#define HUI_TOPBAR_H    54
-#define HUI_DOCK_H      66
-#define HUI_DOCK_Y      (HUI_HEIGHT - HUI_DOCK_H)
-#define HUI_CANVAS_Y    HUI_TOPBAR_H
-#define HUI_CANVAS_H    (HUI_DOCK_Y - HUI_TOPBAR_H) /* 562px */
+/* SpaceTime Optical Monolith Flush Command Bar Metrics */
+#define HUI_TOPBAR_H    42
+#define HUI_DOCK_H      52
+#define HUI_DOCK_Y      (HUI_HEIGHT - HUI_DOCK_H) /* 630 */
+#define HUI_CANVAS_Y    HUI_TOPBAR_H              /* 42  */
+#define HUI_CANVAS_H    (HUI_DOCK_Y - HUI_TOPBAR_H) /* 588 */
 
-/* Default Obsidian Matte ARGB8888 Color Palette Constants (0xAARRGGBB) */
-#define HUI_COL_BG_CANVAS     0xFF0E0F11u /* Matte Obsidian canvas */
-#define HUI_COL_BG_CHROME     0xFF0B0C0Eu /* Deep obsidian top bar & dock */
-#define HUI_COL_SURFACE       0xFF17191Du /* Dark Slate tile surface */
-#define HUI_COL_SURFACE_FOCUS 0xFF1C1F25u /* Focused tile surface */
-#define HUI_COL_SURFACE_PRESS 0xFF232730u /* Pressed tile / active pill */
-#define HUI_COL_SURFACE_WELL  0xFF131519u /* Recessed scale / bar well */
-#define HUI_COL_BORDER        0xFF262A30u /* Razor-sharp 1px hairline */
-#define HUI_COL_BORDER_SUBTLE 0xFF1E2228u /* Subtle internal divider */
-#define HUI_COL_BORDER_BRIGHT 0xFF383E48u /* Elevated pill border */
+/* Default Obsidian Monolith ARGB8888 Color Palette Constants (0xAARRGGBB) */
+#define HUI_COL_BG_CANVAS     0xFF040406u /* Deep obsidian optical well */
+#define HUI_COL_BG_CHROME     0xFF09090Bu /* Flush command bars & sheets */
+#define HUI_COL_BG_HIST       0xFF070709u /* Histogram well */
+#define HUI_COL_SURFACE       0xFF0C0C0Fu /* Architectural tile / cell */
+#define HUI_COL_SURFACE_LIFT  0xFF101015u /* Lifted / hover surface */
+#define HUI_COL_SURFACE_FOCUS 0xFF131318u /* Focused / selected cell */
+#define HUI_COL_SURFACE_PRESS 0xFF17181Fu /* Pressed cell / control */
+#define HUI_COL_SURFACE_WELL  0xFF070709u /* Recessed fader / scale well */
+#define HUI_COL_BORDER        0xFF1D1E22u /* Crisp 1px hairline seam */
+#define HUI_COL_BORDER_SUBTLE 0xFF15161Au /* Subtle internal hairline */
+#define HUI_COL_BORDER_BRIGHT 0xFF2A2B32u /* Elevated hairline edge */
 
-#define HUI_COL_ACCENT        0xFFF26522u /* Hasselblad Orange */
-#define HUI_COL_ACCENT_DIM    0xFF331B11u /* Subtle warm orange tint surface */
+#define HUI_COL_ACCENT        0xFFF26522u /* Hasselblad Shutter-Orange */
+#define HUI_COL_ACCENT_DIM    0xFF24130Bu /* Subtle dark orange wash */
 #define HUI_COL_ACCENT_SOFT   0x66F26522u /* Translucent orange glow */
 
-#define HUI_COL_TEXT_PRIMARY  0xFFF5F6F8u /* Pure crisp white */
-#define HUI_COL_TEXT_SECOND   0xFF8A909Au /* Muted cool gray */
-#define HUI_COL_TEXT_TERTIARY 0xFF585E69u /* Subtle metadata gray */
+#define HUI_COL_TEXT_PRIMARY  0xFFF5F5F7u /* Crisp white ink */
+#define HUI_COL_TEXT_SECOND   0xFF9595A0u /* Muted ink (#EBEBF5 @ 58%) */
+#define HUI_COL_TEXT_TERTIARY 0xFF62626Bu /* Quiet metadata (#EBEBF5 @ 38%) */
 
-#define HUI_COL_GREEN         0xFF38C172u /* Battery healthy / ready */
-#define HUI_COL_GREEN_BG      0xFF12261Bu
-#define HUI_COL_AMBER         0xFFE5A93Bu /* Warning / low battery / Pre-Cap */
-#define HUI_COL_AMBER_BG      0xFF281F11u
-#define HUI_COL_TEAL          0xFF4DA3FFu /* Open Gate badge / info */
-#define HUI_COL_TEAL_BG       0xFF132234u
-#define HUI_COL_RED           0xFFE84C4Cu /* S35 crop / peaking red / rec */
-#define HUI_COL_RED_BG        0xFF2B1416u
+/* SpaceTime Semantic Optical Dot Accents */
+#define HUI_COL_GREEN         0xFF6ECFB0u /* OPTICAL_SAGE — active/healthy/IBIS */
+#define HUI_COL_GREEN_BG      0xFF0E1B17u
+#define HUI_COL_AMBER         0xFFF0D070u /* OPTICAL_WARM — caution/Pre-Cap */
+#define HUI_COL_AMBER_BG      0xFF1C180Du
+#define HUI_COL_TEAL          0xFF7AA2F0u /* OPTICAL_COOL — optical/OG 3:2/shadow */
+#define HUI_COL_TEAL_BG       0xFF0E1422u
+#define HUI_COL_RED           0xFFDF585Du /* OPTICAL_RED  — alert/S35/highlight */
+#define HUI_COL_RED_BG        0xFF210E10u
 
 typedef struct {
     int x;
@@ -62,7 +65,9 @@ typedef enum {
 typedef struct {
     uint32_t bg_canvas;
     uint32_t bg_chrome;
+    uint32_t bg_hist;
     uint32_t surface;
+    uint32_t surface_lift;
     uint32_t surface_focus;
     uint32_t surface_press;
     uint32_t surface_well;
@@ -83,7 +88,16 @@ typedef struct {
     uint32_t red;
     uint32_t red_bg;
     uint32_t toast_bg;
+    bool     is_night_red;
 } hui_theme_colors_t;
+
+/* 3-Mode L0 Live View HUD Cycle (Full -> Minimal -> Clean) */
+typedef enum {
+    HUI_L0_FULL = 0,
+    HUI_L0_MINIMAL = 1,
+    HUI_L0_CLEAN = 2,
+    HUI_L0_MODE_COUNT = 3
+} hui_l0_hud_mode_t;
 
 /* 5 Flat HUI Screens (L1) */
 typedef enum {
@@ -209,7 +223,7 @@ typedef enum {
     HUI_SET_USB_MODE,
     HUI_SET_AUTO_PWR_TEMP,
 
-    /* Virtual L1 tile dispatch IDs (open dedicated L2/L3/MR sheets) */
+    /* Virtual L1 tile dispatch IDs */
     HUI_SET_PROFILES_MR,
     HUI_SET_CONTROLS_DIALS,
     HUI_SET_CONNECTIVITY,
@@ -231,9 +245,9 @@ typedef enum {
 typedef enum {
     HUI_MODAL_NONE = 0,
     HUI_MODAL_PICKER_SCALE,   /* L2: Precision horizontal wheel/scrubber + inline sub-controls */
-    HUI_MODAL_PICKER_OPTIONS, /* L2: Option card grid + conflict dimming + inline sub-controls */
+    HUI_MODAL_PICKER_OPTIONS, /* L2: Option grid + conflict dimming + inline sub-controls */
     HUI_MODAL_STORAGE_RO,     /* L2: Read-only dual card telemetry + dual-slot routing (ZERO format) */
-    HUI_MODAL_L3_SHEET,       /* L3: Pro drill-in 2-col sheet with < TAB · PARENT breadcrumb */
+    HUI_MODAL_L3_SHEET,       /* L3: 3-column Swiss typographic table with < TAB · PARENT breadcrumb */
     HUI_MODAL_PROFILES,       /* Quick Profiles Drawer (MR1–MR4 + Still/Movie Mode strip) */
     HUI_MODAL_FIND            /* Plain-English Quick-Jump Index */
 } hui_modal_t;
@@ -270,7 +284,7 @@ typedef enum {
     HUI_FIND_CAT_COUNT
 } hui_find_cat_t;
 
-/* Input event types (Touch + Sony A1 II physical controls) */
+/* Input event types (Touch + Sony A1 II physical controls; appended cleanly for ABI compat) */
 typedef enum {
     HUI_EVT_NONE = 0,
     /* Touchscreen */
@@ -286,7 +300,7 @@ typedef enum {
     /* Camera dedicated buttons */
     HUI_EVT_BTN_MENU,   /* Toggle HUI overlay on/off (or instant return to L0) */
     HUI_EVT_BTN_FN,     /* Cycle tabs / quick jump */
-    HUI_EVT_BTN_TRASH,  /* Back / reset EV in EV picker */
+    HUI_EVT_BTN_TRASH,  /* Deterministic Esc/Back unwind chain */
     HUI_EVT_BTN_C1,     /* Direct jump: Focus */
     HUI_EVT_BTN_C2,     /* Direct jump: Capture */
     HUI_EVT_BTN_C3,     /* Direct jump: Video */
@@ -295,7 +309,13 @@ typedef enum {
     HUI_EVT_DIAL_FRONT_CW,
     HUI_EVT_DIAL_FRONT_CCW,
     HUI_EVT_DIAL_REAR_CW,
-    HUI_EVT_DIAL_REAR_CCW
+    HUI_EVT_DIAL_REAR_CCW,
+    /* Optical Monolith L0 Display Cycle & Zero-Chrome Speed-Edit triggers */
+    HUI_EVT_BTN_DISP,       /* Cycle L0 Full -> Minimal -> Clean */
+    HUI_EVT_SPEED_SHUTTER,  /* Pop Speed-Edit Plate: Shutter */
+    HUI_EVT_SPEED_APERTURE, /* Pop Speed-Edit Plate: Aperture */
+    HUI_EVT_SPEED_EV,       /* Pop Speed-Edit Plate: Exposure Comp */
+    HUI_EVT_SPEED_WB        /* Pop Speed-Edit Plate: White Balance */
 } hui_event_type_t;
 
 typedef struct {
@@ -307,127 +327,127 @@ typedef struct {
 /* Read-only storage slot telemetry */
 typedef struct {
     bool     inserted;
-    char     media_type[24];  /* e.g. "CFexpress Type A" */
-    char     capacity_gb[16]; /* e.g. "160 GB" */
-    int      free_pct;        /* 0..100 */
-    int      rem_stills;      /* e.g. 412 */
-    int      rem_video_min;   /* e.g. 42 */
+    char     media_type[24];
+    char     capacity_gb[16];
+    int      free_pct;
+    int      rem_stills;
+    int      rem_video_min;
     bool     healthy;
 } hui_card_slot_t;
 
 /* Complete synchronized Sony α1 II (Ver. 4.00) camera settings & telemetry */
 typedef struct {
     hui_shoot_mode_t shoot_mode;
-    char             lens_name[32];  /* e.g. "FE 50mm f/1.2 GM" */
-    int              battery_pct;    /* 0..100 */
+    char             lens_name[32];
+    int              battery_pct;
     hui_card_slot_t  slot[2];
 
     /* Core Exposure */
-    int shutter_idx;         /* 0..57 (30" to 1/32000) */
-    int aperture_idx;        /* 0..25 (f/1.2 to f/22) */
-    int iso_idx;             /* 0 = AUTO, 1..34 = 50..102400 */
-    int ev_idx;              /* 0..30 (-5.0 to +5.0 in 1/3 EV, 15 = ±0.0) */
-    int wb_mode_idx;         /* 0=AWB..6=Kelvin */
-    int wb_kelvin_idx;       /* 0..74 (2500K to 9900K in 100K steps, 31 = 5600K) */
-    int wb_shift_ab;         /* -14..+14 (B7.0..A7.0 in 0.5 steps) */
-    int wb_shift_gm;         /* -14..+14 (M7.0..G7.0 in 0.5 steps) */
-    int awb_priority_idx;    /* 0=Std, 1=Ambience, 2=White */
+    int shutter_idx;
+    int aperture_idx;
+    int iso_idx;
+    int ev_idx;
+    int wb_mode_idx;
+    int wb_kelvin_idx;
+    int wb_shift_ab;
+    int wb_shift_gm;
+    int awb_priority_idx;
 
     /* Exposure & Shutter Pro */
-    int setting_effect;      /* 0=Off, 1=On */
-    int anti_flicker;        /* 0=Off, 1=On */
-    int var_shutter;         /* 0=Off, 1=On (Hi-Freq) */
-    int flash_mode_idx;      /* 0=Off, 1=Fill, 2=Slow Sync, 3=Rear Sync */
-    int flash_comp_idx;      /* 0..12 (-3.0..+3.0, 6=0.0) */
-    int iso_min_idx;         /* 0..4 (50, 100, 200, 400, 800) */
-    int iso_max_idx;         /* 0..6 (1600..102400) */
-    int auto_iso_min_ss_idx; /* 0..7 (Slower..1/1000) */
+    int setting_effect;
+    int anti_flicker;
+    int var_shutter;
+    int flash_mode_idx;
+    int flash_comp_idx;
+    int iso_min_idx;
+    int iso_max_idx;
+    int auto_iso_min_ss_idx;
 
     /* Drive, Speed & Capture */
-    int drive_mode_idx;      /* 0=Single, 1=10 fps, 2=20 fps, 3=30 fps */
-    int precapture_on;       /* 0=Off, 1=On */
-    int precapture_buf_idx;  /* 0..4 (0.05s, 0.1s, 0.2s, 0.5s, 1.0s) */
-    int c5_speed_boost_idx;  /* 0=Off, 1=15 fps, 2=20 fps, 3=30 fps */
-    int shutter_type_idx;    /* 0=Auto, 1=Mechanical, 2=Electronic */
-    int file_format_idx;     /* 0=Uncomp RAW, 1=Lossless L, 2=Lossless M, 3=Lossless S, 4=RAW+HEIF, 5=JPEG */
-    int apsc_crop;           /* 0=Off, 1=On (21MP) */
-    int dual_slot_mode_idx;  /* 0=Simultaneous, 1=Sort RAW+JPEG, 2=Auto Switch */
-    int jpeg_quality_idx;    /* 0=Extra Fine, 1=Fine, 2=Standard */
-    int metering_idx;        /* 0=Multi, 1=Center, 2=Spot, 3=Highlight */
-    int creative_look_idx;   /* 0=ST, 1=FL, 2=FL2, 3=FL3, 4=IN, 5=BW */
-    int dro_idx;             /* 0=Off, 1=Auto, 2=Lv2, 3=Lv4 */
-    int color_space_idx;     /* 0=sRGB, 1=AdobeRGB */
-    int look_contrast_idx;   /* 0..6 (-3..+3, 3=0) */
-    int look_sat_idx;        /* 0..6 (-3..+3, 3=0) */
-    int look_sharp_idx;      /* 0..6 (-3..+3, 3=0) */
-    int aspect_ratio_idx;    /* 0=3:2, 1=16:9, 2=4:3, 3=1:1 */
-    int multishot_mode_idx;  /* 0=Off, 1=Exp Brk, 2=Focus Brk, 3=Pixel Shift, 4=Comp RAW NR */
-    int bracket_shots_idx;   /* 0=3, 1=5, 2=7, 3=9 */
-    int bracket_step_idx;    /* 0=0.3EV, 1=0.7EV, 2=1.0EV, 3=2.0EV */
-    int pixel_shift_idx;     /* 0=4-Shot (50MP), 1=16-Shot (199MP) */
-    int comp_nr_frames_idx;  /* 0=4, 1=8, 2=16, 3=32 Frames */
-    int zebras_idx;          /* 0=Off, 1=70%, 2=95%, 3=100+ */
-    int histogram_on;        /* 0=Off, 1=On */
-    int level_on;            /* 0=Off, 1=On */
+    int drive_mode_idx;
+    int precapture_on;
+    int precapture_buf_idx;
+    int c5_speed_boost_idx;
+    int shutter_type_idx;
+    int file_format_idx;
+    int apsc_crop;
+    int dual_slot_mode_idx;
+    int jpeg_quality_idx;
+    int metering_idx;
+    int creative_look_idx;
+    int dro_idx;
+    int color_space_idx;
+    int look_contrast_idx;
+    int look_sat_idx;
+    int look_sharp_idx;
+    int aspect_ratio_idx;
+    int multishot_mode_idx;
+    int bracket_shots_idx;
+    int bracket_step_idx;
+    int pixel_shift_idx;
+    int comp_nr_frames_idx;
+    int zebras_idx;
+    int histogram_on;
+    int level_on;
 
     /* Focus (Real-time Recognition AF+ Ver. 4.00) */
-    int af_mode_idx;         /* 0=AF-S, 1=AF-C, 2=AF-A, 3=DMF, 4=MF */
-    int af_c_priority_idx;   /* 0=AF, 1=Balanced, 2=Release */
-    int af_s_priority_idx;   /* 0=AF, 1=Balanced, 2=Release */
-    int fulltime_dmf;        /* 0=Off, 1=On */
-    int subject_rec_idx;     /* 0=Auto, 1=Human, 2=Animal, 3=Bird, 4=Animal/Bird, 5=Insect, 6=Car/Train, 7=Airplane, 8=Off */
-    int eye_priority_idx;    /* 0=Auto, 1=Left, 2=Right */
-    uint8_t auto_pool_mask;  /* Bits 0..6: Human, Animal, Bird, Insect, Car, Train, Airplane */
-    int rec_persistence_idx; /* 0..4 (1..5) */
-    int focus_area_idx;      /* 0=Wide, 1=Zone, 2=Center, 3=Spot S, 4=Spot M, 5=Spot L, 6=Expand, 7=Tracking Spot */
-    int focus_frame_col_idx; /* 0=White, 1=Red */
-    int tracking_sens_idx;   /* 0..4 (1..5) */
-    int af_trans_speed_idx;  /* 0..6 (1..7) */
-    int af_shift_sens_idx;   /* 0..4 (1..5) */
-    int peaking_level_idx;   /* 0=Off, 1=Low, 2=Mid, 3=High */
-    int peaking_color_idx;   /* 0=Red, 1=Yellow, 2=Blue, 3=White */
-    int focus_map_on;        /* 0=Off, 1=On */
-    int mf_assist_on;        /* 0=Off, 1=On */
-    int touch_op_idx;        /* 0=Touch Tracking, 1=Touch Focus, 2=Off */
-    int breathing_comp;      /* 0=Off, 1=On */
+    int af_mode_idx;
+    int af_c_priority_idx;
+    int af_s_priority_idx;
+    int fulltime_dmf;
+    int subject_rec_idx;
+    int eye_priority_idx;
+    uint8_t auto_pool_mask;
+    int rec_persistence_idx;
+    int focus_area_idx;
+    int focus_frame_col_idx;
+    int tracking_sens_idx;
+    int af_trans_speed_idx;
+    int af_shift_sens_idx;
+    int peaking_level_idx;
+    int peaking_color_idx;
+    int focus_map_on;
+    int mf_assist_on;
+    int touch_op_idx;
+    int breathing_comp;
 
     /* Video & Audio */
-    int video_res_idx;       /* 0=8K, 1=4K, 2=Open Gate 3x3, 3=HD */
-    int video_fps_idx;       /* 0=24p, 1=25p, 2=30p, 3=60p, 4=120p, 5=S&Q */
-    int sq_fps_idx;          /* 0=1, 1=12, 2=24, 3=60, 4=120, 5=240 fps */
-    int proxy_rec;           /* 0=Off, 1=On */
-    int video_codec_idx;     /* 0=XAVC HS, 1=XAVC S, 2=XAVC S-I */
-    int video_bitdepth_idx;  /* 0=10-bit 4:2:2, 1=10-bit 4:2:0, 2=8-bit 4:2:0 */
-    int hdmi_raw_out;        /* 0=Off, 1=16-bit RAW */
-    int picture_prof_idx;    /* 0=Off, 1=S-Log3, 2=S-Cinetone, 3=HLG, 4=User LUT */
-    int cine_ei_mode_idx;    /* 0=Flexible ISO, 1=Cine EI, 2=Cine EI Quick */
-    int gamma_disp_assist;   /* 0=Off, 1=On */
-    int desqueeze_idx;       /* 0=Off, 1=1.33x, 2=1.5x, 3=1.6x, 4=1.8x, 5=2.0x */
-    int steadyshot_idx;      /* 0=Off, 1=Standard, 2=Active, 3=Dynamic Active */
-    int framing_stab;        /* 0=Off, 1=On */
-    int audio_gain_idx;      /* 0..31 (default 18) */
-    int audio_level_l;       /* Live simulated/telemetry L meter 0..100 */
-    int audio_level_r;       /* Live simulated/telemetry R meter 0..100 */
-    int audio_ch_idx;        /* 0=2-Ch Stereo, 1=4-Ch MI Shoe */
-    int wind_filter_idx;     /* 0=Off, 1=Auto, 2=On */
-    int timecode_mode_idx;   /* 0=Free Run, 1=Rec Run */
-    int tally_lamp;          /* 0=Off, 1=On */
+    int video_res_idx;
+    int video_fps_idx;
+    int sq_fps_idx;
+    int proxy_rec;
+    int video_codec_idx;
+    int video_bitdepth_idx;
+    int hdmi_raw_out;
+    int picture_prof_idx;
+    int cine_ei_mode_idx;
+    int gamma_disp_assist;
+    int desqueeze_idx;
+    int steadyshot_idx;
+    int framing_stab;
+    int audio_gain_idx;
+    int audio_level_l;
+    int audio_level_r;
+    int audio_ch_idx;
+    int wind_filter_idx;
+    int timecode_mode_idx;
+    int tally_lamp;
 
     /* System, Display, Profiles & Hardware */
-    int brightness_idx;      /* 0..4 (-2..+2) */
-    int theme_idx;           /* 0=Obsidian, 1=Sunlight, 2=Night Red */
-    int evf_fps_idx;         /* 0=60 fps, 1=120 fps, 2=240 fps */
-    int finder_mon_idx;      /* 0=Auto, 1=EVF, 2=LCD */
-    int silent_mode;         /* 0=Off, 1=On */
-    int airplane_mode;       /* 0=Off, 1=On */
-    int grid_lines_idx;      /* 0=Off, 1=Rule of 3rds, 2=Square, 3=Diag+Square */
-    int aspect_marker_idx;   /* 0=Off, 1=2.39:1, 2=16:9, 3=4:3, 4=1:1 */
-    int active_profile;      /* -1=Custom, 0..3 = MR1..MR4 */
-    int hui_trigger_idx;     /* 0=MENU, 1=C4, 2=Fn Hold */
-    int dial_lock;           /* 0=Unlocked, 1=Locked */
-    int wifi_on;             /* 0=Off, 1=On */
-    int usb_mode_idx;        /* 0=PC Remote, 1=Mass Storage, 2=MTP, 3=UVC Stream */
-    int auto_pwr_temp_idx;   /* 0=Standard, 1=High */
+    int brightness_idx;
+    int theme_idx;
+    int evf_fps_idx;
+    int finder_mon_idx;
+    int silent_mode;
+    int airplane_mode;
+    int grid_lines_idx;
+    int aspect_marker_idx;
+    int active_profile;
+    int hui_trigger_idx;
+    int dial_lock;
+    int wifi_on;
+    int usb_mode_idx;
+    int auto_pwr_temp_idx;
 } hui_camera_state_t;
 
 #endif /* HUI_TYPES_H */

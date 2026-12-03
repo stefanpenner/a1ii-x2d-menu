@@ -93,28 +93,31 @@ static void render_simulated_liveview(const hui_state_t *st, uint32_t *fb) {
     hui_fill_circle(&s, 220.0f, 220.0f, 26.0f, 0x10FFFFFFu);
     hui_fill_circle(&s, 840.0f, 180.0f, 34.0f, 0x0EFFFFFFu);
 
-    /* Respect camera Grid Lines setting */
-    if (st->cam.grid_lines_idx == 1 || st->cam.grid_lines_idx == 3) {
-        hui_vline(&s, HUI_WIDTH / 3, HUI_TOPBAR_H, HUI_CANVAS_H, 0x2CFFFFFFu);
-        hui_vline(&s, (HUI_WIDTH * 2) / 3, HUI_TOPBAR_H, HUI_CANVAS_H, 0x2CFFFFFFu);
-        hui_hline(&s, 0, HUI_HEIGHT / 3, HUI_WIDTH, 0x2CFFFFFFu);
-        hui_hline(&s, 0, (HUI_HEIGHT * 2) / 3, HUI_WIDTH, 0x2CFFFFFFu);
-    } else if (st->cam.grid_lines_idx == 2) {
-        for (int i = 1; i < 6; ++i) hui_vline(&s, (HUI_WIDTH * i) / 6, HUI_TOPBAR_H, HUI_CANVAS_H, 0x22FFFFFFu);
-        for (int j = 1; j < 4; ++j) hui_hline(&s, 0, (HUI_HEIGHT * j) / 4, HUI_WIDTH, 0x22FFFFFFu);
+    /* Respect L0 mode: in CLEAN mode keep 100% unobstructed viewfinder */
+    if (st->l0_mode != HUI_L0_CLEAN) {
+        int g_top = (st->l0_mode == HUI_L0_FULL) ? HUI_TOPBAR_H : 0;
+        int g_bot = (st->l0_mode == HUI_L0_FULL) ? (HUI_HEIGHT - 56) : (HUI_HEIGHT - 42);
+        if (st->cam.grid_lines_idx == 1 || st->cam.grid_lines_idx == 3) {
+            hui_vline(&s, HUI_WIDTH / 3, g_top, g_bot - g_top, 0x24FFFFFFu);
+            hui_vline(&s, (HUI_WIDTH * 2) / 3, g_top, g_bot - g_top, 0x24FFFFFFu);
+            hui_hline(&s, 0, HUI_HEIGHT / 3, HUI_WIDTH, 0x24FFFFFFu);
+            hui_hline(&s, 0, (HUI_HEIGHT * 2) / 3, HUI_WIDTH, 0x24FFFFFFu);
+        } else if (st->cam.grid_lines_idx == 2) {
+            for (int i = 1; i < 6; ++i) hui_vline(&s, (HUI_WIDTH * i) / 6, g_top, g_bot - g_top, 0x1EFFFFFFu);
+            for (int j = 1; j < 4; ++j) hui_hline(&s, 0, (HUI_HEIGHT * j) / 4, HUI_WIDTH, 0x1EFFFFFFu);
+        }
+
+        if (st->cam.level_on && st->l0_mode == HUI_L0_FULL) {
+            hui_hline(&s, HUI_WIDTH / 2 - 44, HUI_HEIGHT / 2, 30, 0x776ECFB0u);
+            hui_hline(&s, HUI_WIDTH / 2 + 14, HUI_HEIGHT / 2, 30, 0x776ECFB0u);
+        }
+
+        /* Crisp 2px Real-time Recognition AF+ tracking reticle */
+        hui_rect_t af_box = {638, 368, 84, 84};
+        hui_stroke_round_rect(&s, af_box, 2, 1.4f, 0xCC6ECFB0u);
     }
 
-    /* Subtle horizon level indicator if enabled */
-    if (st->cam.level_on) {
-        hui_hline(&s, HUI_WIDTH / 2 - 46, HUI_HEIGHT / 2, 32, 0x7738C172u);
-        hui_hline(&s, HUI_WIDTH / 2 + 14, HUI_HEIGHT / 2, 32, 0x7738C172u);
-    }
-
-    /* Subtle Real-time Recognition AF+ tracking reticle over horizon subject */
-    hui_rect_t af_box = {638, 368, 84, 84};
-    hui_stroke_round_rect(&s, af_box, 4, 1.6f, 0xCC38C172u);
-
-    /* Composite L0 Interactive HUD overlay directly on top of live view */
+    /* Composite L0 Interactive HUD + Speed-Edit Plate directly on top of live view */
     hui_render_l0_hud(st, fb);
 }
 
@@ -161,7 +164,7 @@ static void sim_exit_to_stock(void *ctx) {
     }
 }
 
-/* ---- Headless --dump-all-screens Mode (All 14 Spec Screens) ---- */
+/* ---- Headless --dump-all-screens Mode (All 15 Optical Monolith Screens) ---- */
 
 static int dump_one(const hui_state_t *st, const char *dir, const char *name) {
     char path[512];
@@ -187,87 +190,97 @@ static int run_dump_all_screens(const char *out_dir) {
 
     int err = 0;
 
-    /* 01: L0 Live View HUD with interactive exposure ribbon & active risk pills */
+    /* 01: L0 Full HUD with flush 42px top bar, semantic dots, live histogram, spectral seam & ribbon */
     hui_state_set_overlay(&st, false);
-    err |= dump_one(&st, out_dir, "01_l0_liveview_hud.png");
+    st.l0_mode = HUI_L0_FULL;
+    err |= dump_one(&st, out_dir, "01_l0_full_hud_hist.png");
 
-    /* 02: L1 Control (Still) with dial legend, FIND, risk pills, › chevrons */
+    /* 02: L0 Minimal HUD + Zero-Chrome Speed-Edit Plate adjusting EV Comp with vernier needle */
+    st.l0_mode = HUI_L0_MINIMAL;
+    hui_setting_set(&st, HUI_SET_EV_COMP, 17); /* +0.7 EV */
+    hui_trigger_speed_edit(&st, HUI_SET_EV_COMP);
+    err |= dump_one(&st, out_dir, "02_l0_minimal_speed_edit.png");
+
+    /* Reset defaults for L1-L3 screenshots */
+    hui_state_init(&st, &backend);
+
+    /* 03: L1 Control Still flush hairline matrix, 2px orange top-filament focus, vernier EV bar */
     hui_state_set_overlay(&st, true);
     hui_switch_tab(&st, HUI_TAB_CONTROL);
     st.focused_tile = 0;
-    err |= dump_one(&st, out_dir, "02_l1_control_still.png");
+    err |= dump_one(&st, out_dir, "03_l1_control_still.png");
 
-    /* 03: L1 Control (Movie) adaptive layout with 180° shutter, Base ISO, live Audio dB meter */
-    hui_apply_profile(&st, 2); /* MR3 Open Gate 24p (Movie) */
+    /* 04: L1 Control Movie adaptive layout with 180° shutter, Base ISO, hairline Audio L/R VU */
+    hui_apply_profile(&st, 2); /* MR3 Open Gate 24p */
     st.toast_ticks = 0; st.toast_text[0] = '\0';
     hui_switch_tab(&st, HUI_TAB_CONTROL);
-    st.focused_tile = 3; /* Audio dB */
-    err |= dump_one(&st, out_dir, "03_l1_control_movie.png");
+    st.focused_tile = 3;
+    err |= dump_one(&st, out_dir, "04_l1_control_movie.png");
 
-    /* Reset back to Still defaults for remaining screens */
+    /* 05: L2 Exposure Comp with Live Luminance Histogram Curve + clip indicators + vernier scale */
     hui_state_init(&st, &backend);
+    hui_setting_set(&st, HUI_SET_EV_COMP, 21); /* +2.0 EV (shows right-shifted curve & highlight clip dot!) */
+    hui_open_setting_modal(&st, HUI_SET_EV_COMP);
+    err |= dump_one(&st, out_dir, "05_l2_ev_histogram.png");
 
-    /* 04: L2 Subject Recognition with Auto first + Eye Priority + MORE › */
+    /* 06: L2 Subject Rec with Auto first + Eye Priority + 2px architectural grid */
+    hui_state_init(&st, &backend);
     hui_switch_tab(&st, HUI_TAB_FOCUS);
     hui_open_setting_modal(&st, HUI_SET_SUBJECT_REC);
-    err |= dump_one(&st, out_dir, "04_l2_subject_auto.png");
+    err |= dump_one(&st, out_dir, "06_l2_subject_auto.png");
 
-    /* 05: L2 ISO with AUTO + ISO Min/Max + Auto ISO Min Shutter strip + Base ISO markers */
+    /* 07: L2 ISO with S-Log3 Base markers + inline ISO Min / Max / Auto Min SS */
     hui_switch_tab(&st, HUI_TAB_CONTROL);
     hui_setting_set(&st, HUI_SET_ISO, 0); /* AUTO */
     hui_open_setting_modal(&st, HUI_SET_ISO);
-    err |= dump_one(&st, out_dir, "05_l2_iso_automin.png");
+    err |= dump_one(&st, out_dir, "07_l2_iso_automin.png");
 
-    /* 06: L2 Drive & Speed with Pre-Capture 0.5s + C5 Speed Boost */
+    /* 08: L2 Drive & Speed with Pre-Capture + Buffer + C5 Speed Boost */
     hui_switch_tab(&st, HUI_TAB_CAPTURE);
     hui_open_setting_modal(&st, HUI_SET_DRIVE_MODE);
-    err |= dump_one(&st, out_dir, "06_l2_drive_precapture.png");
+    err |= dump_one(&st, out_dir, "08_l2_drive_precapture.png");
 
-    /* 07: L2 White Balance with Kelvin scale + 2D A-B/G-M Tint Pad + AWB Priority */
+    /* 09: L2 WB with 1px prismatic spectral filament, Kelvin scale, 2D A-B/G-M Tint Pad & AWB Priority */
     hui_switch_tab(&st, HUI_TAB_CONTROL);
     hui_set_wb_shift(&st, 3, 1); /* A1.5 G0.5 */
     hui_open_setting_modal(&st, HUI_SET_WHITE_BALANCE);
-    err |= dump_one(&st, out_dir, "07_l2_wb_tintpad.png");
+    err |= dump_one(&st, out_dir, "09_l2_wb_tintpad.png");
 
-    /* 08: L3 Pro Drill-In Sheet (< FOCUS · SUBJECT REC breadcrumb + Auto-Subject Pool toggles) */
-    hui_switch_tab(&st, HUI_TAB_FOCUS);
-    hui_open_setting_modal(&st, HUI_SET_SUBJECT_REC);
-    hui_open_l3_sheet(&st, HUI_L3_AUTO_SUBJECT_POOL, true);
-    err |= dump_one(&st, out_dir, "08_l3_pro_sheet.png");
+    /* 10: L3 Pro Drill-In Sheet as 3-Column Swiss Typographic Table (Log, Anamorphic & Optics) */
+    hui_switch_tab(&st, HUI_TAB_VIDEO);
+    hui_setting_set(&st, HUI_SET_DESQUEEZE, 2); /* 1.5x so vernier fader span shines! */
+    hui_open_setting_modal(&st, HUI_SET_PICTURE_PROFILE);
+    hui_open_l3_sheet(&st, HUI_L3_VIDEO_LOG_OPTICS, true);
+    st.l3_focus = 2; /* Anamorphic De-Squeeze vernier fader focused! */
+    err |= dump_one(&st, out_dir, "10_l3_swiss_table.png");
 
-    /* 09: FIND Plain-English Quick-Jump Index */
+    /* 11: FIND Plain-English Quick-Jump Index in 2px Optical Monolith style */
     hui_open_find(&st, HUI_FIND_ACTION);
-    err |= dump_one(&st, out_dir, "09_find_index.png");
+    err |= dump_one(&st, out_dir, "11_find_index.png");
 
-    /* 10: Quick Profiles Drawer (MR1-MR4) with active MR1 + feedback toast */
+    /* 12: MR1-MR4 Quick Profiles Drawer + razor-clean 2px toast */
     hui_open_profiles(&st);
     hui_apply_profile(&st, 0); /* MR1 Birds 30fps */
-    err |= dump_one(&st, out_dir, "10_profiles_mr.png");
+    err |= dump_one(&st, out_dir, "12_profiles_mr.png");
 
-    /* 11: L2 Video Frame Rate picker showing calm conflict dimming ("Locked by Open Gate") */
+    /* 13: Video Frame Rate showing calm 2px conflict dimming + warm semantic dot */
     hui_state_init(&st, &backend);
     hui_switch_tab(&st, HUI_TAB_VIDEO);
     hui_open_setting_modal(&st, HUI_SET_VIDEO_FPS);
-    err |= dump_one(&st, out_dir, "11_l1_video_conflicts.png");
+    err |= dump_one(&st, out_dir, "13_video_conflicts.png");
 
-    /* 12: L1 System + Read-Only Storage Safety (dump both L1 System and RO Storage modal!) */
-    hui_state_init(&st, &backend);
-    hui_switch_tab(&st, HUI_TAB_SYSTEM);
-    st.focused_tile = 1; /* Storage & Slots */
-    err |= dump_one(&st, out_dir, "12_l1_system_storage.png");
-
-    /* 13: Sunlight Boost Theme (on L1 Control) */
+    /* 14: Sunlight Boost high-contrast theme */
     hui_state_init(&st, &backend);
     hui_setting_set(&st, HUI_SET_THEME, HUI_THEME_SUNLIGHT);
     hui_switch_tab(&st, HUI_TAB_CONTROL);
     st.focused_tile = 0;
-    err |= dump_one(&st, out_dir, "13_theme_sunlight.png");
+    err |= dump_one(&st, out_dir, "14_theme_sunlight.png");
 
-    /* 14: Night Red Dark-Adapted Theme (on L1 Control) */
+    /* 15: Night Red dark-adapted theme */
     hui_setting_set(&st, HUI_SET_THEME, HUI_THEME_NIGHT_RED);
     hui_switch_tab(&st, HUI_TAB_CONTROL);
     st.focused_tile = 0;
-    err |= dump_one(&st, out_dir, "14_theme_night_red.png");
+    err |= dump_one(&st, out_dir, "15_theme_night_red.png");
 
     return err;
 }
@@ -282,7 +295,6 @@ typedef struct {
 static int demo_emit(demo_rec_t *rec, hui_state_t *st, int repeat_frames) {
     char path[512];
     for (int i = 0; i < repeat_frames; ++i) {
-        /* Subtle animated stereo audio levels in Movie mode */
         st->cam.audio_level_l = 52 + ((rec->frame_idx * 7) % 28);
         st->cam.audio_level_r = 48 + ((rec->frame_idx * 11) % 26);
 
@@ -293,7 +305,7 @@ static int demo_emit(demo_rec_t *rec, hui_state_t *st, int repeat_frames) {
             return 1;
         }
         rec->frame_idx++;
-        hui_tick_toast(st);
+        hui_tick_timers(st);
     }
     return 0;
 }
@@ -311,71 +323,65 @@ static int run_record_demo(const char *out_dir) {
     demo_rec_t rec = {out_dir, 0};
     int err = 0;
 
-    /* Beat 1: L0 Live View HUD -> tap Shutter ribbon pill -> smooth scale drag -> return to L0 */
+    /* Beat 1: L0 Full HUD w/ Live Histogram -> Minimal Mode -> Zero-Chrome Speed-Edit EV scrub */
     hui_state_set_overlay(&st, false);
+    st.l0_mode = HUI_L0_FULL;
     err |= demo_emit(&rec, &st, 10);
 
-    hui_rect_t sh_pill = hui_layout_l0_ribbon_pill(0);
-    hui_event_t tap_sh = {HUI_EVT_TOUCH_DOWN, sh_pill.x + 40, sh_pill.y + 24};
-    hui_handle_event(&st, tap_sh);
+    hui_event_t disp = {HUI_EVT_BTN_DISP, 0, 0};
+    hui_handle_event(&st, disp); /* Minimal */
     err |= demo_emit(&rec, &st, 6);
 
-    hui_rect_t trk = hui_layout_picker_scale_track();
-    int sx = trk.x + trk.w / 2;
-    hui_event_t d_down = {HUI_EVT_TOUCH_DOWN, sx, trk.y + 80};
-    hui_handle_event(&st, d_down);
-    for (int step = 1; step <= 10; ++step) {
-        hui_event_t d_mv = {HUI_EVT_TOUCH_MOVE, sx - step * 16, trk.y + 80};
-        hui_handle_event(&st, d_mv);
-        err |= demo_emit(&rec, &st, 1);
-    }
-    hui_event_t d_up = {HUI_EVT_TOUCH_UP, sx - 160, trk.y + 80};
-    hui_handle_event(&st, d_up);
-    err |= demo_emit(&rec, &st, 4);
-
-    hui_close_modal(&st); /* Returns straight back to L0 Live View! */
-    err |= demo_emit(&rec, &st, 6);
-
-    /* Beat 2: Open L1 Control (Still) -> Front Dial ISO scrub -> Subject Rec (Auto+) -> L3 Pool */
-    hui_state_set_overlay(&st, true);
-    hui_switch_tab(&st, HUI_TAB_CONTROL);
-    st.focused_tile = 2; /* ISO */
-    err |= demo_emit(&rec, &st, 6);
-
-    for (int k = 0; k < 5; ++k) {
+    hui_event_t sp_ev = {HUI_EVT_SPEED_EV, 0, 0};
+    hui_handle_event(&st, sp_ev);
+    for (int k = 0; k < 6; ++k) {
         hui_event_t cw = {HUI_EVT_DIAL_FRONT_CW, 0, 0};
         hui_handle_event(&st, cw);
         err |= demo_emit(&rec, &st, 2);
     }
+    hui_event_t esc = {HUI_EVT_BTN_TRASH, 0, 0};
+    hui_handle_event(&st, esc); /* Dismiss Speed-Edit Plate */
+    st.l0_mode = HUI_L0_FULL;
+    err |= demo_emit(&rec, &st, 4);
+
+    /* Beat 2: L1 Control Still -> L2 EV Live Histogram Scrub -> Subject Rec -> L3 Swiss Table */
+    hui_state_set_overlay(&st, true);
+    hui_switch_tab(&st, HUI_TAB_CONTROL);
+    st.focused_tile = 3; /* EV Comp */
+    err |= demo_emit(&rec, &st, 6);
+
+    hui_open_setting_modal(&st, HUI_SET_EV_COMP);
+    for (int k = 0; k < 6; ++k) {
+        hui_event_t ccw = {HUI_EVT_DIAL_FRONT_CCW, 0, 0};
+        hui_handle_event(&st, ccw);
+        err |= demo_emit(&rec, &st, 2);
+    }
 
     hui_switch_tab(&st, HUI_TAB_FOCUS);
-    st.focused_tile = 1;
-    err |= demo_emit(&rec, &st, 4);
     hui_open_setting_modal(&st, HUI_SET_SUBJECT_REC);
-    err |= demo_emit(&rec, &st, 8);
+    err |= demo_emit(&rec, &st, 6);
 
     hui_open_l3_sheet(&st, HUI_L3_AUTO_SUBJECT_POOL, true);
     err |= demo_emit(&rec, &st, 6);
-    hui_toggle_auto_pool_bit(&st, 5); /* Toggle Train off briefly */
+    hui_toggle_auto_pool_bit(&st, 5);
     err |= demo_emit(&rec, &st, 5);
-    hui_toggle_auto_pool_bit(&st, 5); /* Back on */
+    hui_toggle_auto_pool_bit(&st, 5);
 
-    /* Beat 3: Tap [Mode/MR] -> recall MR3 Open Gate 24p -> adaptive Movie Control screen */
+    /* Beat 3: Quick Profiles -> MR3 Open Gate 24p -> Adaptive Movie Control + L3 Log/Optics Swiss Table */
     hui_open_profiles(&st);
     err |= demo_emit(&rec, &st, 6);
-    hui_apply_profile(&st, 2); /* MR3 Open Gate 24p (Movie) */
+    hui_apply_profile(&st, 2);
     err |= demo_emit(&rec, &st, 6);
     hui_switch_tab(&st, HUI_TAB_CONTROL);
-    st.focused_tile = 3; /* Live Audio dB meter */
-    err |= demo_emit(&rec, &st, 10);
-
-    /* Beat 4: Drive & Speed (Pre-Capture 0.5s + C5 Boost) -> WB Picker (drag 2D Tint Pad) */
-    hui_state_init(&st, &backend);
-    hui_switch_tab(&st, HUI_TAB_CAPTURE);
-    hui_open_setting_modal(&st, HUI_SET_DRIVE_MODE);
+    st.focused_tile = 3;
     err |= demo_emit(&rec, &st, 8);
 
-    hui_switch_tab(&st, HUI_TAB_CONTROL);
+    hui_open_l3_sheet(&st, HUI_L3_VIDEO_LOG_OPTICS, true);
+    st.l3_focus = 2;
+    err |= demo_emit(&rec, &st, 8);
+
+    /* Beat 4: WB Picker w/ Spectral Filament + 2D Tint Pad Drag */
+    hui_state_init(&st, &backend);
     hui_open_setting_modal(&st, HUI_SET_WHITE_BALANCE);
     err |= demo_emit(&rec, &st, 4);
     hui_rect_t pad = hui_layout_wb_tint_pad();
@@ -392,7 +398,7 @@ static int run_record_demo(const char *out_dir) {
     hui_handle_event(&st, p_up);
     err |= demo_emit(&rec, &st, 4);
 
-    /* Beat 5: FIND Quick-Jump Index -> Theme Showcase (Sunlight -> Night Red -> Obsidian) */
+    /* Beat 5: FIND Index -> Themes (Sunlight -> Night Red -> Obsidian) */
     hui_open_find(&st, HUI_FIND_ACTION);
     err |= demo_emit(&rec, &st, 6);
     st.find_cat = HUI_FIND_VIDEO;
@@ -401,15 +407,15 @@ static int run_record_demo(const char *out_dir) {
     hui_switch_tab(&st, HUI_TAB_CONTROL);
     st.focused_tile = 0;
     hui_setting_set(&st, HUI_SET_THEME, HUI_THEME_SUNLIGHT);
-    hui_show_toast(&st, "Theme: Sunlight Boost");
+    hui_show_toast(&st, "THEME: SUNLIGHT BOOST");
     err |= demo_emit(&rec, &st, 8);
 
     hui_setting_set(&st, HUI_SET_THEME, HUI_THEME_NIGHT_RED);
-    hui_show_toast(&st, "Theme: Night Red (Dark-Adapted)");
+    hui_show_toast(&st, "THEME: NIGHT RED");
     err |= demo_emit(&rec, &st, 8);
 
     hui_setting_set(&st, HUI_SET_THEME, HUI_THEME_OBSIDIAN);
-    hui_show_toast(&st, "Theme: Obsidian Matte");
+    hui_show_toast(&st, "THEME: OBSIDIAN MONOLITH");
     err |= demo_emit(&rec, &st, 8);
 
     printf("Recorded %d demo frames to %s\n", rec.frame_idx, out_dir);
@@ -432,7 +438,7 @@ int main(int argc, char **argv) {
     }
 
     SDL_Window *win = SDL_CreateWindow(
-        "Sony α1 II — Hasselblad X2D II (HUI) Menu Simulator (1024×682)",
+        "Sony α1 II — Optical Monolith × Hasselblad HUI Simulator (1024×682)",
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
         HUI_WIDTH, HUI_HEIGHT,
         SDL_WINDOW_SHOWN | SDL_WINDOW_ALLOW_HIGHDPI
@@ -461,9 +467,10 @@ int main(int argc, char **argv) {
     hui_state_t st;
     hui_state_init(&st, &backend);
 
-    printf("Hasselblad X2D II (HUI) 2026 Simulator Ready (1024x682)\n");
-    printf("  Mouse: Touch & Drag (L0 Ribbon, Tiles, Scales, 2D WB Pad) | Arrows/Enter/Backspace: D-pad\n");
-    printf("  [/]: Front Dial | -/=: Rear Dial | 1-5: Tabs | G: FIND | R: Profiles | T: Theme | M/Esc: Live View | P: PNG\n");
+    printf("Optical Monolith x Hasselblad HUI Simulator Ready (1024x682)\n");
+    printf("  M: Toggle L1/L0 | Esc/Backspace: Deterministic Unwind | I: L0 Full/Minimal/Clean\n");
+    printf("  In L0: S/A/E/W = Speed-Edit Shutter/Aperture/EV/WB | [/]: Front Dial | -/=: Rear Dial\n");
+    printf("  1-5: Tabs | G: FIND | R: Profiles | T: Theme | P: Save PNG\n");
 
     bool running = true;
     bool mouse_down = false;
@@ -494,15 +501,20 @@ int main(int argc, char **argv) {
                 hui_handle_event(&st, hev);
             } else if (sev.type == SDL_KEYDOWN) {
                 switch (sev.key.keysym.sym) {
-                case SDLK_m:
-                case SDLK_ESCAPE:       hev.type = HUI_EVT_BTN_MENU; break;
+                case SDLK_m:            hev.type = HUI_EVT_BTN_MENU; break;
+                case SDLK_ESCAPE:
+                case SDLK_BACKSPACE:    hev.type = HUI_EVT_BTN_TRASH; break; /* Deterministic unwind */
+                case SDLK_i:            hev.type = HUI_EVT_BTN_DISP; break;  /* L0 Full/Minimal/Clean */
+                case SDLK_s:            if (!st.overlay_open) hev.type = HUI_EVT_SPEED_SHUTTER; break;
+                case SDLK_a:            if (!st.overlay_open) hev.type = HUI_EVT_SPEED_APERTURE; break;
+                case SDLK_e:            if (!st.overlay_open) hev.type = HUI_EVT_SPEED_EV; break;
+                case SDLK_w:            if (!st.overlay_open) hev.type = HUI_EVT_SPEED_WB; break;
                 case SDLK_UP:           hev.type = HUI_EVT_BTN_UP; break;
                 case SDLK_DOWN:         hev.type = HUI_EVT_BTN_DOWN; break;
                 case SDLK_LEFT:         hev.type = HUI_EVT_BTN_LEFT; break;
                 case SDLK_RIGHT:        hev.type = HUI_EVT_BTN_RIGHT; break;
                 case SDLK_RETURN:
                 case SDLK_KP_ENTER:     hev.type = HUI_EVT_BTN_CENTER; break;
-                case SDLK_BACKSPACE:    hev.type = HUI_EVT_BTN_TRASH; break;
                 case SDLK_LEFTBRACKET:  hev.type = HUI_EVT_DIAL_FRONT_CCW; break;
                 case SDLK_RIGHTBRACKET: hev.type = HUI_EVT_DIAL_FRONT_CW; break;
                 case SDLK_MINUS:        hev.type = HUI_EVT_DIAL_REAR_CCW; break;
@@ -519,7 +531,7 @@ int main(int argc, char **argv) {
                     {
                         char ts[24], msg[48];
                         hui_setting_format_index(HUI_SET_THEME, st.cam.theme_idx, ts, (int)sizeof(ts));
-                        hui_str_copy(msg, (int)sizeof(msg), "Theme: ");
+                        hui_str_copy(msg, (int)sizeof(msg), "THEME: ");
                         hui_str_cat(msg, (int)sizeof(msg), ts);
                         hui_show_toast(&st, msg);
                     }
@@ -542,7 +554,7 @@ int main(int argc, char **argv) {
             }
         }
 
-        hui_tick_toast(&st);
+        hui_tick_timers(&st);
         tick++;
         if ((tick % 10u) == 0u && st.cam.shoot_mode == HUI_MODE_MOVIE) {
             st.cam.audio_level_l = 52 + (int)((tick / 10u * 7u) % 28u);

@@ -249,15 +249,15 @@ void hui_draw_icon(hui_surface_t *s, hui_icon_id_t id, int cx, int cy, int size,
 
 void hui_draw_battery_icon_pal(hui_surface_t *s, int x, int y, int pct, const hui_theme_colors_t *pal) {
     pct = hui_clampi(pct, 0, 100);
-    uint32_t outline = pal ? pal->text_second : HUI_COL_TEXT_SECOND;
+    uint32_t outline = pal ? pal->border_bright : HUI_COL_BORDER_BRIGHT;
     uint32_t col_ok  = pal ? pal->green : HUI_COL_GREEN;
     uint32_t col_low = pal ? pal->amber : HUI_COL_AMBER;
     uint32_t col_red = pal ? pal->red   : HUI_COL_RED;
 
-    hui_rect_t body = {x, y, 30, 16};
-    hui_stroke_round_rect(s, body, 3, 1.4f, outline);
-    hui_rect_t nub = {x + 31, y + 4, 3, 8};
-    hui_fill_round_rect(s, nub, 1, outline);
+    hui_rect_t body = {x, y, 28, 14};
+    hui_stroke_round_rect(s, body, 2, 1.0f, outline);
+    hui_rect_t nub = {x + 29, y + 4, 2, 6};
+    hui_fill_rect(s, nub, outline);
 
     uint32_t fill_col = col_ok;
     if (pct <= 20) fill_col = col_red;
@@ -267,14 +267,14 @@ void hui_draw_battery_icon_pal(hui_surface_t *s, int x, int y, int pct, const hu
     int fill_w = (max_w * pct + 50) / 100;
     if (fill_w < 2 && pct > 0) fill_w = 2;
     if (fill_w > 0) {
-        hui_rect_t bar = {x + 3, y + 3, fill_w, 10};
-        hui_fill_round_rect(s, bar, 1, fill_col);
+        hui_rect_t bar = {x + 2, y + 2, fill_w, 10};
+        hui_fill_rect(s, bar, fill_col);
     }
 }
 
 void hui_draw_card_badge_pal(hui_surface_t *s, int x, int y, int slot_num, int rem_count,
                              bool inserted, const hui_theme_colors_t *pal) {
-    uint32_t box_col = inserted ? (pal ? pal->surface_press : HUI_COL_SURFACE_PRESS)
+    uint32_t box_col = inserted ? (pal ? pal->surface_focus : HUI_COL_SURFACE_FOCUS)
                                 : (pal ? pal->surface_well  : HUI_COL_SURFACE_WELL);
     uint32_t bd_col  = pal ? pal->border_bright : HUI_COL_BORDER_BRIGHT;
     uint32_t txt_col = inserted ? (pal ? pal->text_primary  : HUI_COL_TEXT_PRIMARY)
@@ -282,8 +282,8 @@ void hui_draw_card_badge_pal(hui_surface_t *s, int x, int y, int slot_num, int r
     uint32_t cnt_col = inserted ? (pal ? pal->text_second   : HUI_COL_TEXT_SECOND)
                                 : (pal ? pal->text_tertiary : HUI_COL_TEXT_TERTIARY);
 
-    hui_rect_t slot_box = {x, y, 18, 18};
-    hui_draw_panel(s, slot_box, 4, box_col, bd_col, 1.0f);
+    hui_rect_t slot_box = {x, y, 16, 16};
+    hui_draw_panel(s, slot_box, 2, box_col, bd_col, 1.0f);
 
     char num_s[4];
     num_s[0] = (char)('0' + (slot_num == 1 ? 1 : 2));
@@ -299,22 +299,37 @@ void hui_draw_card_badge_pal(hui_surface_t *s, int x, int y, int slot_num, int r
         count_s[1] = '-';
         count_s[2] = '\0';
     }
-    hui_rect_t count_r = {x + 22, y, 36, 18};
+    hui_rect_t count_r = {x + 20, y, 36, 16};
     hui_draw_text_aligned(s, HUI_FONT_LABEL, count_r, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
                           cnt_col, count_s, 0);
 }
 
 void hui_draw_toggle_pill_pal(hui_surface_t *s, int x, int y, bool on, const hui_theme_colors_t *pal) {
-    hui_rect_t track = {x, y, 52, 28};
-    uint32_t bg = on ? (pal ? pal->accent : HUI_COL_ACCENT)
-                     : (pal ? pal->surface_well : HUI_COL_SURFACE_WELL);
-    uint32_t bd = on ? (pal ? pal->accent : HUI_COL_ACCENT)
-                     : (pal ? pal->border_bright : HUI_COL_BORDER_BRIGHT);
-    uint32_t thumb = pal ? pal->text_primary : HUI_COL_TEXT_PRIMARY;
-    hui_draw_panel(s, track, 14, bg, bd, 1.2f);
-    float thumb_cx = on ? (float)(x + 52 - 14) : (float)(x + 14);
-    float thumb_cy = (float)(y + 14);
-    hui_fill_circle(s, thumb_cx, thumb_cy, 10.0f, thumb);
+    /* Architectural 2px-radius flush OFF|ON hairline switch (zero puffy pill!) */
+    hui_rect_t box = {x, y, 64, 24};
+    uint32_t bg = pal ? pal->surface_well : HUI_COL_SURFACE_WELL;
+    uint32_t bd = pal ? pal->border_bright : HUI_COL_BORDER_BRIGHT;
+    uint32_t fg_hi = pal ? pal->text_primary : HUI_COL_TEXT_PRIMARY;
+    uint32_t fg_lo = pal ? pal->text_tertiary : HUI_COL_TEXT_TERTIARY;
+    uint32_t act_bg = pal ? pal->surface_focus : HUI_COL_SURFACE_FOCUS;
+    uint32_t accent = pal ? pal->accent : HUI_COL_ACCENT;
+
+    hui_draw_panel(s, box, 2, bg, bd, 1.0f);
+    hui_vline(s, x + 32, y + 1, 22, pal ? pal->border : HUI_COL_BORDER);
+
+    hui_rect_t left  = {x + 1,  y + 1, 31, 22};
+    hui_rect_t right = {x + 33, y + 1, 30, 22};
+    if (on) {
+        hui_fill_rect(s, right, act_bg);
+        hui_rect_t fil = {right.x, right.y + right.h - 2, right.w, 2};
+        hui_fill_rect(s, fil, accent);
+    } else {
+        hui_fill_rect(s, left, act_bg);
+        hui_rect_t fil = {left.x, left.y + left.h - 2, left.w, 2};
+        hui_fill_rect(s, fil, pal ? pal->text_second : HUI_COL_TEXT_SECOND);
+    }
+    hui_draw_text_aligned(s, HUI_FONT_LABEL, left,  HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE, on ? fg_lo : fg_hi, "OFF", 0);
+    hui_draw_text_aligned(s, HUI_FONT_LABEL, right, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE, on ? fg_hi : fg_lo, "ON",  0);
 }
 
 void hui_draw_battery_icon(hui_surface_t *s, int x, int y, int pct) {

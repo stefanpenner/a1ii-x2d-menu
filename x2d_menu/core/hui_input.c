@@ -13,6 +13,8 @@ void hui_close_modal(hui_state_t *st) {
     if (!st) return;
     st->dragging_scale = false;
     st->dragging_wb_pad = false;
+    st->dragging_l3_fader = false;
+    st->l3_drag_row = -1;
     st->drag_px_accum = 0;
 
     if (st->modal == HUI_MODAL_L3_SHEET && st->l3_return_modal != HUI_MODAL_NONE) {
@@ -45,6 +47,8 @@ void hui_switch_tab(hui_state_t *st, hui_tab_t tab) {
     st->direct_from_l0 = false;
     st->dragging_scale = false;
     st->dragging_wb_pad = false;
+    st->dragging_l3_fader = false;
+    st->l3_drag_row = -1;
     st->drag_px_accum = 0;
     st->pressed_tile = -1;
     if (st->active_tab != (hui_tab_t)t) {
@@ -70,6 +74,8 @@ void hui_open_l3_sheet(hui_state_t *st, hui_l3_sheet_t sheet, bool keep_return) 
     st->l3_focus = 0;
     st->dragging_scale = false;
     st->dragging_wb_pad = false;
+    st->dragging_l3_fader = false;
+    st->l3_drag_row = -1;
     st->dirty = true;
 }
 
@@ -81,6 +87,7 @@ void hui_open_profiles(hui_state_t *st) {
     st->profile_focus = (st->cam.active_profile >= 0) ? st->cam.active_profile : 0;
     st->dragging_scale = false;
     st->dragging_wb_pad = false;
+    st->dragging_l3_fader = false;
     st->dirty = true;
 }
 
@@ -93,12 +100,15 @@ void hui_open_find(hui_state_t *st, hui_find_cat_t cat) {
     st->find_focus = 0;
     st->dragging_scale = false;
     st->dragging_wb_pad = false;
+    st->dragging_l3_fader = false;
     st->dirty = true;
 }
 
 void hui_open_setting_modal(hui_state_t *st, hui_setting_id_t id) {
     st->dragging_scale = false;
     st->dragging_wb_pad = false;
+    st->dragging_l3_fader = false;
+    st->l3_drag_row = -1;
     st->drag_px_accum = 0;
     st->pressed_tile = -1;
     st->l3_sheet = HUI_L3_NONE;
@@ -143,7 +153,7 @@ void hui_open_setting_modal(hui_state_t *st, hui_setting_id_t id) {
     st->dirty = true;
 }
 
-/* ---- Shared Persistent Top Bar Touch Hit-Testing ---- */
+/* ---- Shared Persistent 42px Top Command Bar Touch Hit-Testing ---- */
 
 static bool handle_touch_top_bar(hui_state_t *st, int x, int y, bool from_l0) {
     if (y < 0 || y >= HUI_TOPBAR_H) return false;
@@ -187,7 +197,6 @@ static bool handle_touch_top_bar(hui_state_t *st, int x, int y, bool from_l0) {
         return true;
     }
 
-    /* Active-Risk Status Pills -> 1-tap jump to the causing setting! */
     hui_risk_pill_t pills[4];
     int pcnt = hui_get_active_risk_pills(st, pills, 4);
     for (int i = 0; i < pcnt; ++i) {
@@ -207,23 +216,62 @@ static bool handle_touch_top_bar(hui_state_t *st, int x, int y, bool from_l0) {
     return false;
 }
 
-/* ---- L0 Live View Interactive Touch Handling ---- */
+/* ---- Helper: Set setting from horizontal fader touch X ---- */
+
+static void apply_fader_touch(hui_state_t *st, hui_setting_id_t sid, hui_rect_t fr, int x) {
+    if (sid == HUI_SET_WHITE_BALANCE) sid = HUI_SET_WB_KELVIN;
+    int cnt = hui_setting_count(sid);
+    if (cnt <= 1 || fr.w <= 8) return;
+    int pad = 4;
+    float t = (float)(x - (fr.x + pad)) / (float)(fr.w - pad * 2);
+    if (t < 0.0f) t = 0.0f;
+    if (t > 1.0f) t = 1.0f;
+    int target = (int)(t * (float)(cnt - 1) + 0.5f);
+    hui_setting_set(st, sid, target);
+}
+
+/* ---- L0 Live View Interactive Touch & Speed-Edit Handling ---- */
 
 static bool handle_touch_l0(hui_state_t *st, hui_event_t ev) {
+    /* Zero-Chrome Speed-Edit Plate direct vernier scrubbing */
+    if (st->speed_edit_active) {
+        hui_rect_t plate = hui_layout_l0_speed_plate();
+        if (ev.type == HUI_EVT_TOUCH_DOWN && hui_rect_contains(plate, ev.x, ev.y)) {
+            st->dragging_scale = true;
+            apply_fader_touch(st, st->speed_edit_setting, hui_layout_l0_speed_fader(), ev.x);
+            st->speed_edit_ticks = 110;
+            return true;
+        }
+        if (ev.type == HUI_EVT_TOUCH_MOVE && st->dragging_scale) {
+            apply_fader_touch(st, st->speed_edit_setting, hui_layout_l0_speed_fader(), ev.x);
+            st->speed_edit_ticks = 110;
+            return true;
+        }
+        if (ev.type == HUI_EVT_TOUCH_UP && st->dragging_scale) {
+            st->dragging_scale = false;
+            return true;
+        }
+    }
+
+    if (st->l0_mode == HUI_L0_CLEAN) {
+        return false; /* 100% unobstructed viewfinder passes through to Sony Touch-AF */
+    }
+
+    int bot_y = (st->l0_mode == HUI_L0_FULL) ? (HUI_HEIGHT - 56) : (HUI_HEIGHT - 42);
+
     if (ev.type != HUI_EVT_TOUCH_DOWN) {
-        /* Only swallow touch-up if inside top/bottom L0 HUD strips */
-        if (ev.y < HUI_TOPBAR_H || ev.y >= HUI_DOCK_Y) return true;
+        if ((st->l0_mode == HUI_L0_FULL && ev.y < HUI_TOPBAR_H) || ev.y >= bot_y) return true;
         return false;
     }
 
-    /* Top interactive micro-bar */
-    if (ev.y < HUI_TOPBAR_H) {
+    /* Top interactive micro-bar (Full mode only) */
+    if (st->l0_mode == HUI_L0_FULL && ev.y < HUI_TOPBAR_H) {
         return handle_touch_top_bar(st, ev.x, ev.y, true);
     }
 
-    /* Bottom interactive exposure ribbon */
-    if (ev.y >= HUI_DOCK_Y) {
-        if (hui_rect_contains(hui_layout_l0_ribbon_pill(6), ev.x, ev.y)) {
+    /* Bottom interactive exposure ribbon (Full & Minimal modes) */
+    if (ev.y >= bot_y) {
+        if (ev.x >= 904) {
             hui_state_set_overlay(st, true);
             st->direct_from_l0 = false;
             return true;
@@ -235,13 +283,12 @@ static bool handle_touch_l0(hui_state_t *st, hui_event_t ev) {
             is_movie ? HUI_SET_AUDIO_GAIN : HUI_SET_EV_COMP,
             HUI_SET_WHITE_BALANCE, HUI_SET_AF_MODE
         };
-        for (int i = 0; i < 6; ++i) {
-            if (hui_rect_contains(hui_layout_l0_ribbon_pill(i), ev.x, ev.y)) {
-                hui_state_set_overlay(st, true);
-                st->direct_from_l0 = true;
-                hui_open_setting_modal(st, ids[i]);
-                return true;
-            }
+        int idx = ev.x / 150;
+        if (idx >= 0 && idx < 6) {
+            hui_state_set_overlay(st, true);
+            st->direct_from_l0 = true;
+            hui_open_setting_modal(st, ids[idx]);
+            return true;
         }
         return true;
     }
@@ -260,7 +307,6 @@ static bool handle_touch_inline_ctrls(hui_state_t *st, hui_setting_id_t parent_i
             hui_setting_id_t sid = ctrls[i].setting_id;
             hui_setting_cycle(st, sid);
             if (sid == HUI_SET_PRECAPTURE_ON && st->cam.precapture_on) {
-                /* Automatically ensure Electronic Shutter for Pre-Capture */
                 hui_setting_set(st, HUI_SET_SHUTTER_TYPE, 2);
                 hui_show_toast(st, "Pre-Capture Active (Electronic Shutter)");
             } else if (sid == HUI_SET_THEME) {
@@ -419,7 +465,7 @@ static void handle_touch_scale_picker(hui_state_t *st, hui_event_t ev) {
     }
 }
 
-/* ---- L2 Option Card Picker Touch Handling ---- */
+/* ---- L2 Option Grid Touch Handling ---- */
 
 static void handle_touch_option_picker(hui_state_t *st, hui_event_t ev) {
     if (ev.type != HUI_EVT_TOUCH_DOWN) return;
@@ -471,16 +517,20 @@ static void handle_touch_storage_modal(hui_state_t *st, hui_event_t ev) {
     }
 }
 
-/* ---- L3 Pro Drill-In Sheet Touch Handling ---- */
+/* ---- L3 Pro Drill-In 3-Column Swiss Table Touch & Scrubbing ---- */
 
-static void activate_l3_item(hui_state_t *st, const hui_l3_item_t *item) {
+static void activate_l3_item_step(hui_state_t *st, const hui_l3_item_t *item, int delta) {
     if (!item) return;
     if (item->kind == HUI_L3_ITEM_EXIT_STOCK) {
         trigger_exit_to_stock(st);
     } else if (item->kind == HUI_L3_ITEM_POOL_BIT) {
         hui_toggle_auto_pool_bit(st, item->pool_bit);
     } else if (item->kind == HUI_L3_ITEM_SETTING) {
-        hui_setting_cycle(st, item->setting_id);
+        if (delta == 0) {
+            hui_setting_cycle(st, item->setting_id);
+        } else {
+            hui_setting_step(st, item->setting_id, delta);
+        }
         if (item->setting_id == HUI_SET_THEME) {
             char ts[32], msg[64];
             hui_setting_format_index(HUI_SET_THEME, st->cam.theme_idx, ts, (int)sizeof(ts));
@@ -492,7 +542,23 @@ static void activate_l3_item(hui_state_t *st, const hui_l3_item_t *item) {
 }
 
 static void handle_touch_l3_sheet(hui_state_t *st, hui_event_t ev) {
+    hui_l3_item_t items[HUI_MAX_L3_ROWS];
+    int count = hui_l3_sheet_get_items(st, st->l3_sheet, items, HUI_MAX_L3_ROWS);
+
+    if (ev.type == HUI_EVT_TOUCH_MOVE) {
+        if (st->dragging_l3_fader && st->l3_drag_row >= 0 && st->l3_drag_row < count) {
+            hui_rect_t ctrl = hui_layout_l3_ctrl_col(st->l3_drag_row, count);
+            apply_fader_touch(st, items[st->l3_drag_row].setting_id, ctrl, ev.x);
+        }
+        return;
+    }
+    if (ev.type == HUI_EVT_TOUCH_UP) {
+        st->dragging_l3_fader = false;
+        st->l3_drag_row = -1;
+        return;
+    }
     if (ev.type != HUI_EVT_TOUCH_DOWN) return;
+
     if (handle_touch_top_bar(st, ev.x, ev.y, false)) return;
 
     if (hui_rect_contains(hui_layout_l3_breadcrumb_btn(), ev.x, ev.y)) {
@@ -500,21 +566,79 @@ static void handle_touch_l3_sheet(hui_state_t *st, hui_event_t ev) {
         return;
     }
     if (hui_rect_contains(hui_layout_picker_done_btn(), ev.x, ev.y)) {
-        /* DONE exits all the way back to L1 (or L0 if direct_from_l0) */
         st->l3_return_modal = HUI_MODAL_NONE;
         hui_close_modal(st);
         return;
     }
 
-    hui_l3_item_t items[HUI_MAX_L3_ROWS];
-    int count = hui_l3_sheet_get_items(st, st->l3_sheet, items, HUI_MAX_L3_ROWS);
     for (int i = 0; i < count; ++i) {
-        if (hui_rect_contains(hui_layout_l3_card(i, count), ev.x, ev.y)) {
-            st->l3_focus = i;
-            activate_l3_item(st, &items[i]);
-            st->dirty = true;
+        hui_rect_t row  = hui_layout_l3_card(i, count);
+        if (!hui_rect_contains(row, ev.x, ev.y)) continue;
+
+        st->l3_focus = i;
+        st->dirty = true;
+        hui_rect_t ctrl = hui_layout_l3_ctrl_col(i, count);
+
+        if (items[i].kind == HUI_L3_ITEM_EXIT_STOCK) {
+            trigger_exit_to_stock(st);
             return;
         }
+        if (items[i].kind == HUI_L3_ITEM_READONLY) {
+            return;
+        }
+        if (items[i].kind == HUI_L3_ITEM_POOL_BIT) {
+            hui_rect_t seg = {ctrl.x, ctrl.y, 180, ctrl.h};
+            if (hui_rect_contains(seg, ev.x, ev.y)) {
+                bool want_on = (ev.x >= seg.x + 90);
+                bool cur_on  = ((st->cam.auto_pool_mask & (1u << items[i].pool_bit)) != 0);
+                if (want_on != cur_on) hui_toggle_auto_pool_bit(st, items[i].pool_bit);
+            } else {
+                hui_toggle_auto_pool_bit(st, items[i].pool_bit);
+            }
+            return;
+        }
+
+        hui_setting_id_t sid = items[i].setting_id;
+        int opt_cnt = hui_setting_count(sid);
+
+        if (hui_setting_is_toggle(sid)) {
+            hui_rect_t seg = {ctrl.x, ctrl.y, 180, ctrl.h};
+            if (hui_rect_contains(seg, ev.x, ev.y)) {
+                hui_setting_set(st, sid, (ev.x >= seg.x + 90) ? 1 : 0);
+            } else {
+                hui_setting_cycle(st, sid);
+            }
+            return;
+        }
+
+        if (hui_setting_is_l3_fader(sid) || opt_cnt > 4) {
+            if (ev.x >= ctrl.x - 8 && ev.x <= ctrl.x + ctrl.w + 8) {
+                st->dragging_l3_fader = true;
+                st->l3_drag_row = i;
+                apply_fader_touch(st, sid, ctrl, ev.x);
+            } else {
+                activate_l3_item_step(st, &items[i], 0);
+            }
+            return;
+        }
+
+        /* 2..4 option flush segmented hairline strip -> direct segment click! */
+        if (hui_rect_contains(ctrl, ev.x, ev.y) && opt_cnt >= 2) {
+            int seg_idx = ((ev.x - ctrl.x) * opt_cnt) / ctrl.w;
+            seg_idx = hui_clampi(seg_idx, 0, opt_cnt - 1);
+            hui_setting_set(st, sid, seg_idx);
+            if (sid == HUI_SET_THEME) {
+                char ts[32], msg[64];
+                hui_setting_format_index(HUI_SET_THEME, st->cam.theme_idx, ts, (int)sizeof(ts));
+                hui_str_copy(msg, (int)sizeof(msg), "Theme: ");
+                hui_str_cat(msg, (int)sizeof(msg), ts);
+                hui_show_toast(st, msg);
+            }
+            return;
+        }
+
+        activate_l3_item_step(st, &items[i], 0);
+        return;
     }
 }
 
@@ -677,11 +801,8 @@ static void handle_physical_modal(hui_state_t *st, hui_event_t ev) {
             hui_setting_step(st, scale_id, +stride);
             break;
         case HUI_EVT_BTN_TRASH:
-            if (setting == HUI_SET_EV_COMP && st->cam.ev_idx != 15) {
-                hui_setting_set(st, HUI_SET_EV_COMP, 15); /* ±0.0 */
-            } else {
-                hui_close_modal(st);
-            }
+            /* Deterministic Esc/Trash unwind back to L1/L0 */
+            hui_close_modal(st);
             break;
         case HUI_EVT_BTN_CENTER:
             hui_close_modal(st);
@@ -743,26 +864,27 @@ static void handle_physical_modal(hui_state_t *st, hui_event_t ev) {
         hui_l3_item_t items[HUI_MAX_L3_ROWS];
         int count = hui_l3_sheet_get_items(st, st->l3_sheet, items, HUI_MAX_L3_ROWS);
         if (count <= 0) { hui_close_modal(st); return; }
+        int fi = hui_clampi(st->l3_focus, 0, count - 1);
 
         switch (ev.type) {
-        case HUI_EVT_BTN_LEFT:
-            st->l3_focus = (st->l3_focus > 0) ? (st->l3_focus - 1) : (count - 1);
-            st->dirty = true;
-            break;
-        case HUI_EVT_BTN_RIGHT:
-            st->l3_focus = (st->l3_focus + 1) % count;
-            st->dirty = true;
-            break;
         case HUI_EVT_BTN_UP:
-            if (st->l3_focus >= 2) { st->l3_focus -= 2; st->dirty = true; }
+            st->l3_focus = (fi > 0) ? (fi - 1) : (count - 1);
+            st->dirty = true;
             break;
         case HUI_EVT_BTN_DOWN:
-            if (st->l3_focus + 2 < count) { st->l3_focus += 2; st->dirty = true; }
+            st->l3_focus = (fi + 1) % count;
+            st->dirty = true;
+            break;
+        case HUI_EVT_BTN_LEFT:
+        case HUI_EVT_DIAL_FRONT_CCW:
+            activate_l3_item_step(st, &items[fi], -1);
+            break;
+        case HUI_EVT_BTN_RIGHT:
+        case HUI_EVT_DIAL_FRONT_CW:
+            activate_l3_item_step(st, &items[fi], +1);
             break;
         case HUI_EVT_BTN_CENTER:
-        case HUI_EVT_DIAL_FRONT_CW:
-        case HUI_EVT_DIAL_FRONT_CCW:
-            activate_l3_item(st, &items[hui_clampi(st->l3_focus, 0, count - 1)]);
+            activate_l3_item_step(st, &items[fi], 0);
             break;
         case HUI_EVT_BTN_TRASH:
             hui_close_modal(st);
@@ -933,8 +1055,44 @@ bool hui_handle_event(hui_state_t *st, hui_event_t ev) {
                      ev.type == HUI_EVT_TOUCH_MOVE ||
                      ev.type == HUI_EVT_TOUCH_UP);
 
-    /* When overlay is closed (L0 Live View): handle L0 HUD strip taps, pass everything else through! */
+    /* ---- L0 Live View State (overlay_open == false) ---- */
     if (!st->overlay_open) {
+        if (ev.type == HUI_EVT_BTN_DISP) {
+            st->l0_mode = (hui_l0_hud_mode_t)(((int)st->l0_mode + 1) % HUI_L0_MODE_COUNT);
+            const char *m_lbl = (st->l0_mode == HUI_L0_FULL)    ? "L0 HUD: FULL" :
+                                (st->l0_mode == HUI_L0_MINIMAL) ? "L0 HUD: MINIMAL" :
+                                                                  "L0 HUD: CLEAN";
+            hui_show_toast(st, m_lbl);
+            return true;
+        }
+        if (ev.type == HUI_EVT_SPEED_SHUTTER)  { hui_trigger_speed_edit(st, HUI_SET_SHUTTER);       return true; }
+        if (ev.type == HUI_EVT_SPEED_APERTURE) { hui_trigger_speed_edit(st, HUI_SET_APERTURE);      return true; }
+        if (ev.type == HUI_EVT_SPEED_EV)       { hui_trigger_speed_edit(st, HUI_SET_EV_COMP);       return true; }
+        if (ev.type == HUI_EVT_SPEED_WB)       { hui_trigger_speed_edit(st, HUI_SET_WHITE_BALANCE); return true; }
+
+        if (ev.type == HUI_EVT_DIAL_FRONT_CW || ev.type == HUI_EVT_DIAL_FRONT_CCW) {
+            hui_setting_id_t sid = st->speed_edit_active ? st->speed_edit_setting : HUI_SET_SHUTTER;
+            hui_trigger_speed_edit(st, sid);
+            hui_setting_step(st, sid, (ev.type == HUI_EVT_DIAL_FRONT_CW) ? +1 : -1);
+            return true;
+        }
+        if (ev.type == HUI_EVT_DIAL_REAR_CW || ev.type == HUI_EVT_DIAL_REAR_CCW) {
+            hui_setting_id_t sid = st->speed_edit_active ? st->speed_edit_setting : HUI_SET_APERTURE;
+            hui_trigger_speed_edit(st, sid);
+            hui_setting_step(st, sid, (ev.type == HUI_EVT_DIAL_REAR_CW) ? +1 : -1);
+            return true;
+        }
+        if (st->speed_edit_active) {
+            if (ev.type == HUI_EVT_BTN_LEFT || ev.type == HUI_EVT_BTN_RIGHT) {
+                hui_setting_step(st, st->speed_edit_setting, (ev.type == HUI_EVT_BTN_RIGHT) ? +1 : -1);
+                st->speed_edit_ticks = 110;
+                return true;
+            }
+            if (ev.type == HUI_EVT_BTN_TRASH || ev.type == HUI_EVT_BTN_CENTER) {
+                hui_dismiss_speed_edit(st);
+                return true;
+            }
+        }
         if (is_touch) {
             return handle_touch_l0(st, ev);
         }

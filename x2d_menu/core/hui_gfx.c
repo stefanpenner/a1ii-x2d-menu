@@ -578,3 +578,169 @@ void hui_draw_text_fit(hui_surface_t *s, hui_font_id_t primary, hui_font_id_t fa
     }
     hui_draw_text_aligned(s, chosen, r, ah, av, color, text, tracking);
 }
+
+/* ---- Optical Monolith Signature Primitives ---- */
+
+static inline uint32_t hui_lerp_col(uint32_t c0, uint32_t c1, float t, uint8_t alpha) {
+    t = hui_clampf(t, 0.0f, 1.0f);
+    float r0 = (float)((c0 >> 16) & 0xFFu), g0 = (float)((c0 >> 8) & 0xFFu), b0 = (float)(c0 & 0xFFu);
+    float r1 = (float)((c1 >> 16) & 0xFFu), g1 = (float)((c1 >> 8) & 0xFFu), b1 = (float)(c1 & 0xFFu);
+    uint32_t r = (uint32_t)(r0 + (r1 - r0) * t + 0.5f);
+    uint32_t g = (uint32_t)(g0 + (g1 - g0) * t + 0.5f);
+    uint32_t b = (uint32_t)(b0 + (b1 - b0) * t + 0.5f);
+    return ((uint32_t)alpha << 24) | (r << 16) | (g << 8) | b;
+}
+
+void hui_draw_spectral_filament(hui_surface_t *s, int x, int y, int w, int h,
+                                uint8_t alpha, bool night_red) {
+    if (w <= 0 || h <= 0 || alpha == 0u) return;
+
+    /* SpaceTime 5-stop chromatic dispersion: #7AA2F0 -> #B48CF0 -> #F08AB8 -> #F0D070 -> #6ECFB0 */
+    static const uint32_t k_spec[5] = {
+        0x007AA2F0u, 0x00B48CF0u, 0x00F08AB8u, 0x00F0D070u, 0x006ECFB0u
+    };
+    /* Night Red dark-adapted optical filament (zero blue/green emission) */
+    static const uint32_t k_night[5] = {
+        0x007A1C19u, 0x00B52B26u, 0x00FF3B30u, 0x00D94A38u, 0x008A1E1Bu
+    };
+    const uint32_t *stops = night_red ? k_night : k_spec;
+
+    int x0 = hui_clampi(x, s->clip.x, s->clip.x + s->clip.w);
+    int x1 = hui_clampi(x + w, s->clip.x, s->clip.x + s->clip.w);
+    int y0 = hui_clampi(y, s->clip.y, s->clip.y + s->clip.h);
+    int y1 = hui_clampi(y + h, s->clip.y, s->clip.y + s->clip.h);
+    if (x1 <= x0 || y1 <= y0) return;
+
+    float inv_w = (w > 1) ? (1.0f / (float)(w - 1)) : 0.0f;
+    for (int px = x0; px < x1; ++px) {
+        float u = (float)(px - x) * inv_w * 4.0f;
+        int idx = (int)u;
+        if (idx < 0) idx = 0;
+        if (idx > 3) idx = 3;
+        float frac = u - (float)idx;
+        uint32_t col = hui_lerp_col(stops[idx], stops[idx + 1], frac, alpha);
+        for (int py = y0; py < y1; ++py) {
+            uint32_t *dst = &s->pixels[py * s->stride + px];
+            *dst = hui_blend_argb(*dst, col, alpha);
+        }
+    }
+}
+
+void hui_draw_vernier_fader(hui_surface_t *s, hui_rect_t r, float norm01,
+                            bool bipolar, int tick_count, bool active,
+                            const hui_theme_colors_t *pal) {
+    if (r.w < 16 || r.h < 8) return;
+    norm01 = hui_clampf(norm01, 0.0f, 1.0f);
+
+    uint32_t col_rail   = pal ? pal->border_bright : HUI_COL_BORDER_BRIGHT;
+    uint32_t col_tick   = pal ? pal->border_bright : HUI_COL_BORDER_BRIGHT;
+    uint32_t col_zero   = pal ? pal->text_second   : HUI_COL_TEXT_SECOND;
+    uint32_t col_accent = pal ? pal->accent        : HUI_COL_ACCENT;
+    uint32_t col_needle = active ? col_accent : (pal ? pal->text_primary : HUI_COL_TEXT_PRIMARY);
+    uint32_t col_span   = active ? ((col_accent & 0x00FFFFFFu) | 0x88000000u)
+                                 : ((col_zero   & 0x00FFFFFFu) | 0x55000000u);
+
+    int pad = 4;
+    int tx0 = r.x + pad;
+    int tw  = r.w - pad * 2;
+    int cy  = r.y + r.h / 2;
+
+    /* 2px hairline rail */
+    hui_rect_t rail = {tx0, cy - 1, tw, 2};
+    hui_fill_rect(s, rail, col_rail);
+
+    /* Subtle reference ticks (7px tall) + 9px zero-center tick for bipolar */
+    if (tick_count >= 2) {
+        int steps = tick_count - 1;
+        for (int i = 0; i <= steps; ++i) {
+            int kx = tx0 + (tw * i) / steps;
+            bool is_zero = bipolar && (i * 2 == steps);
+            int th = is_zero ? 11 : 7;
+            hui_rect_t tk = {kx, cy - th / 2, 1, th};
+            hui_fill_rect(s, tk, is_zero ? col_zero : col_tick);
+        }
+    } else if (bipolar) {
+        hui_rect_t z = {tx0 + tw / 2, cy - 5, 1, 11};
+        hui_fill_rect(s, z, col_zero);
+    }
+
+    /* Illuminated active span */
+    int nx = tx0 + (int)((float)tw * norm01 + 0.5f);
+    int ox = bipolar ? (tx0 + tw / 2) : tx0;
+    if (nx != ox) {
+        int sx0 = nx < ox ? nx : ox;
+        int sx1 = nx > ox ? nx : ox;
+        hui_rect_t span = {sx0, cy - 1, sx1 - sx0, 2};
+        hui_fill_rect(s, span, col_span);
+    }
+
+    /* Razor-sharp 2px x 14px illuminated vernier needle (zero rounded pill thumb!) */
+    hui_rect_t needle = {nx - 1, cy - 7, 2, 14};
+    hui_fill_rect(s, needle, col_needle);
+}
+
+void hui_draw_histogram(hui_surface_t *s, hui_rect_t r, const uint8_t bins[48],
+                        bool shadow_clip, bool highlight_clip, bool show_spectral,
+                        const hui_theme_colors_t *pal) {
+    if (r.w < 48 || r.h < 24 || !bins) return;
+
+    uint32_t bg_well = pal ? pal->bg_hist : HUI_COL_BG_HIST;
+    uint32_t bd      = pal ? pal->border  : HUI_COL_BORDER;
+    uint32_t q_line  = pal ? pal->border_subtle : HUI_COL_BORDER_SUBTLE;
+    uint32_t ink_rgb  = (pal ? pal->text_primary : HUI_COL_TEXT_PRIMARY) & 0x00FFFFFFu;
+    uint32_t fill_c   = ink_rgb | 0x36000000u;
+    uint32_t stroke_c = ink_rgb | 0xCC000000u;
+
+    hui_draw_panel(s, r, 2, bg_well, bd, 1.0f);
+
+    if (show_spectral) {
+        hui_draw_spectral_filament(s, r.x + 1, r.y, r.w - 2, 1, 0xCCu,
+                                   pal ? pal->is_night_red : false);
+    }
+
+    /* Vertical quartile hairlines (25% / 50% / 75%) */
+    int ix = r.x + 4;
+    int iw = r.w - 8;
+    int iy = r.y + 6;
+    int ih = r.h - 10;
+    for (int q = 1; q <= 3; ++q) {
+        hui_vline(s, ix + (iw * q) / 4, r.y + 3, r.h - 6, q_line);
+    }
+
+    /* Smoothly interpolate 48 bins across every pixel column */
+    int prev_y = -1;
+    int bot_y = iy + ih;
+    for (int col = 0; col < iw; ++col) {
+        float pos = (iw > 1) ? ((float)col / (float)(iw - 1)) * 47.0f : 0.0f;
+        int b0 = (int)pos;
+        int b1 = b0 < 47 ? (b0 + 1) : 47;
+        float frac = pos - (float)b0;
+        float val = ((float)bins[b0] * (1.0f - frac) + (float)bins[b1] * frac) / 255.0f;
+        int top_y = bot_y - (int)(val * (float)ih + 0.5f);
+        top_y = hui_clampi(top_y, iy, bot_y);
+
+        /* Filled translucent area below curve */
+        if (bot_y > top_y) {
+            hui_vline(s, ix + col, top_y, bot_y - top_y, fill_c);
+        }
+
+        /* Crisp 1px AA upper curve stroke */
+        if (prev_y >= 0) {
+            hui_draw_line_aa(s, (float)(ix + col - 1), (float)prev_y,
+                             (float)(ix + col), (float)top_y, 1.15f, stroke_c);
+        } else {
+            hui_blend_pixel(s, ix + col, top_y, stroke_c, 255);
+        }
+        prev_y = top_y;
+    }
+
+    /* Subtle 6px shadow / highlight clip warning dots */
+    if (shadow_clip) {
+        hui_fill_circle(s, (float)(r.x + 9), (float)(r.y + 9), 3.0f,
+                        pal ? pal->teal : HUI_COL_TEAL);
+    }
+    if (highlight_clip) {
+        hui_fill_circle(s, (float)(r.x + r.w - 9), (float)(r.y + 9), 3.0f,
+                        pal ? pal->red : HUI_COL_RED);
+    }
+}

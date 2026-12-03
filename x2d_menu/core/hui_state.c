@@ -51,86 +51,95 @@ void hui_int_to_str(int val, char *out, int cap) {
     out[pos] = '\0';
 }
 
-/* ---- 3 Readability Themes (Obsidian Matte / Sunlight Boost / Night Red) ---- */
+/* ---- 3 Optical Monolith Readability Themes (Obsidian / Sunlight / Night Red) ---- */
 
 static const hui_theme_colors_t k_themes[HUI_THEME_COUNT] = {
-    /* 0: OBSIDIAN MATTE (Default Hasselblad X2D II — APCA Lc > 95) */
+    /* 0: OBSIDIAN MONOLITH (SpaceTime Optical Monolith × Hasselblad HUI) */
     {
-        .bg_canvas     = 0xFF0E0F11u,
-        .bg_chrome     = 0xFF0B0C0Eu,
-        .surface       = 0xFF17191Du,
-        .surface_focus = 0xFF1C1F25u,
-        .surface_press = 0xFF232730u,
-        .surface_well  = 0xFF131519u,
-        .border        = 0xFF262A30u,
-        .border_subtle = 0xFF1E2228u,
-        .border_bright = 0xFF383E48u,
+        .bg_canvas     = 0xFF040406u,
+        .bg_chrome     = 0xFF09090Bu,
+        .bg_hist       = 0xFF070709u,
+        .surface       = 0xFF0C0C0Fu,
+        .surface_lift  = 0xFF101015u,
+        .surface_focus = 0xFF131318u,
+        .surface_press = 0xFF17181Fu,
+        .surface_well  = 0xFF070709u,
+        .border        = 0xFF1D1E22u,
+        .border_subtle = 0xFF15161Au,
+        .border_bright = 0xFF2A2B32u,
         .accent        = 0xFFF26522u,
-        .accent_dim    = 0xFF331B11u,
-        .text_primary  = 0xFFF5F6F8u,
-        .text_second   = 0xFF8A909Au,
-        .text_tertiary = 0xFF585E69u,
-        .green         = 0xFF38C172u,
-        .green_bg      = 0xFF12261Bu,
-        .amber         = 0xFFE5A93Bu,
-        .amber_bg      = 0xFF281F11u,
-        .teal          = 0xFF4DA3FFu,
-        .teal_bg       = 0xFF132234u,
-        .red           = 0xFFE84C4Cu,
-        .red_bg        = 0xFF2B1416u,
-        .toast_bg      = 0xEE1A1E24u
+        .accent_dim    = 0xFF24130Bu,
+        .text_primary  = 0xFFF5F5F7u,
+        .text_second   = 0xFF9595A0u,
+        .text_tertiary = 0xFF62626Bu,
+        .green         = 0xFF6ECFB0u, /* OPTICAL_SAGE */
+        .green_bg      = 0xFF0E1B17u,
+        .amber         = 0xFFF0D070u, /* OPTICAL_WARM */
+        .amber_bg      = 0xFF1C180Du,
+        .teal          = 0xFF7AA2F0u, /* OPTICAL_COOL */
+        .teal_bg       = 0xFF0E1422u,
+        .red           = 0xFFDF585Du, /* OPTICAL_RED  */
+        .red_bg        = 0xFF210E10u,
+        .toast_bg      = 0xEB09090Bu,
+        .is_night_red  = false
     },
-    /* 1: SUNLIGHT BOOST (High-contrast outdoor noon visibility) */
+    /* 1: SUNLIGHT BOOST (Ultra-crisp outdoor noon visibility, 2px geometry) */
     {
-        .bg_canvas     = 0xFF07080Au,
-        .bg_chrome     = 0xFF040507u,
-        .surface       = 0xFF1B1F26u,
-        .surface_focus = 0xFF232833u,
-        .surface_press = 0xFF2B313Eu,
-        .surface_well  = 0xFF111419u,
-        .border        = 0xFF4F5766u,
-        .border_subtle = 0xFF343B47u,
-        .border_bright = 0xFF6B7587u,
+        .bg_canvas     = 0xFF020203u,
+        .bg_chrome     = 0xFF08090Bu,
+        .bg_hist       = 0xFF060709u,
+        .surface       = 0xFF13161Cu,
+        .surface_lift  = 0xFF191D26u,
+        .surface_focus = 0xFF1F242Fu,
+        .surface_press = 0xFF272D3Au,
+        .surface_well  = 0xFF0B0D11u,
+        .border        = 0xFF424957u,
+        .border_subtle = 0xFF2B303Au,
+        .border_bright = 0xFF667084u,
         .accent        = 0xFFFF7426u,
-        .accent_dim    = 0xFF422110u,
+        .accent_dim    = 0xFF361B0Du,
         .text_primary  = 0xFFFFFFFFu,
-        .text_second   = 0xFFC8CFD9u,
-        .text_tertiary = 0xFF8F98A6u,
-        .green         = 0xFF4BE089u,
-        .green_bg      = 0xFF133322u,
-        .amber         = 0xFFFFC14Du,
-        .amber_bg      = 0xFF38280Eu,
-        .teal          = 0xFF6BB7FFu,
-        .teal_bg       = 0xFF142B47u,
-        .red           = 0xFFFF6666u,
-        .red_bg        = 0xFF3B1518u,
-        .toast_bg      = 0xF2242A35u
+        .text_second   = 0xFFD0D5DFu,
+        .text_tertiary = 0xFF96A0B0u,
+        .green         = 0xFF7CE8C5u,
+        .green_bg      = 0xFF0E2920u,
+        .amber         = 0xFFFFDE7Au,
+        .amber_bg      = 0xFF2E250Eu,
+        .teal          = 0xFF8BB4FFu,
+        .teal_bg       = 0xFF11223Du,
+        .red           = 0xFFFF6E73u,
+        .red_bg        = 0xFF331114u,
+        .toast_bg      = 0xF212151Cu,
+        .is_night_red  = false
     },
     /* 2: NIGHT RED (Dark-adapted astro / theater — zero blue/green glare) */
     {
-        .bg_canvas     = 0xFF090303u,
-        .bg_chrome     = 0xFF060202u,
-        .surface       = 0xFF160808u,
-        .surface_focus = 0xFF220C0Cu,
-        .surface_press = 0xFF2B1010u,
-        .surface_well  = 0xFF100505u,
-        .border        = 0xFF4A1818u,
-        .border_subtle = 0xFF301010u,
-        .border_bright = 0xFF6E2525u,
+        .bg_canvas     = 0xFF050101u,
+        .bg_chrome     = 0xFF090202u,
+        .bg_hist       = 0xFF070202u,
+        .surface       = 0xFF100404u,
+        .surface_lift  = 0xFF170707u,
+        .surface_focus = 0xFF1E0909u,
+        .surface_press = 0xFF260C0Cu,
+        .surface_well  = 0xFF0B0303u,
+        .border        = 0xFF3B1313u,
+        .border_subtle = 0xFF260C0Cu,
+        .border_bright = 0xFF5E1E1Eu,
         .accent        = 0xFFFF3B30u,
-        .accent_dim    = 0xFF3B1010u,
+        .accent_dim    = 0xFF2E0B0Bu,
         .text_primary  = 0xFFE85D55u,
         .text_second   = 0xFFA6413Cu,
         .text_tertiary = 0xFF732B28u,
         .green         = 0xFFD94A43u,
-        .green_bg      = 0xFF260B0Bu,
+        .green_bg      = 0xFF210909u,
         .amber         = 0xFFFF6B57u,
-        .amber_bg      = 0xFF2D0E0Bu,
+        .amber_bg      = 0xFF260B09u,
         .teal          = 0xFFE0524Cu,
-        .teal_bg       = 0xFF260B0Bu,
+        .teal_bg       = 0xFF210909u,
         .red           = 0xFFFF3B30u,
-        .red_bg        = 0xFF330C0Cu,
-        .toast_bg      = 0xEE260B0Bu
+        .red_bg        = 0xFF2D0A0Au,
+        .toast_bg      = 0xEE1A0606u,
+        .is_night_red  = true
     }
 };
 
@@ -585,14 +594,20 @@ void hui_state_init(hui_state_t *st, const hui_camera_backend_t *backend) {
     uint8_t *p = (uint8_t *)st;
     for (size_t i = 0; i < sizeof(*st); ++i) p[i] = 0;
 
-    st->overlay_open   = true;
-    st->dirty          = true;
-    st->direct_from_l0 = false;
-    st->active_tab     = HUI_TAB_CONTROL;
-    st->focused_tile   = 0;
-    st->pressed_tile   = -1;
-    st->modal          = HUI_MODAL_NONE;
-    st->l3_sheet       = HUI_L3_NONE;
+    st->overlay_open       = true;
+    st->dirty              = true;
+    st->direct_from_l0     = false;
+    st->l0_mode            = HUI_L0_FULL;
+    st->speed_edit_active  = false;
+    st->speed_edit_setting = HUI_SET_SHUTTER;
+    st->speed_edit_ticks   = 0;
+    st->active_tab         = HUI_TAB_CONTROL;
+    st->focused_tile       = 0;
+    st->pressed_tile       = -1;
+    st->modal              = HUI_MODAL_NONE;
+    st->l3_sheet           = HUI_L3_NONE;
+    st->dragging_l3_fader  = false;
+    st->l3_drag_row        = -1;
 
     hui_default_camera_state(&st->cam);
 
@@ -618,8 +633,11 @@ void hui_state_set_overlay(hui_state_t *st, bool open) {
         st->direct_from_l0 = false;
         st->dragging_scale = false;
         st->dragging_wb_pad = false;
+        st->dragging_l3_fader = false;
         st->pressed_tile = -1;
     } else {
+        st->speed_edit_active = false;
+        st->speed_edit_ticks = 0;
         hui_state_sync_from_backend(st);
     }
     st->dirty = true;
@@ -628,12 +646,12 @@ void hui_state_set_overlay(hui_state_t *st, bool open) {
     }
 }
 
-/* ---- Feedback Toast ---- */
+/* ---- Feedback Toast & Zero-Chrome Speed-Edit Timers ---- */
 
 void hui_show_toast(hui_state_t *st, const char *msg) {
     if (!st || !msg) return;
     hui_str_copy(st->toast_text, (int)sizeof(st->toast_text), msg);
-    st->toast_ticks = 90; /* ~1.5-2s in sim */
+    st->toast_ticks = 90;
     st->dirty = true;
 }
 
@@ -643,6 +661,107 @@ void hui_tick_toast(hui_state_t *st) {
     if (st->toast_ticks == 0) {
         st->toast_text[0] = '\0';
         st->dirty = true;
+    }
+}
+
+void hui_trigger_speed_edit(hui_state_t *st, hui_setting_id_t id) {
+    if (!st) return;
+    st->speed_edit_active  = true;
+    st->speed_edit_setting = id;
+    st->speed_edit_ticks   = 110; /* ~1.8s auto-dismiss */
+    st->dirty = true;
+}
+
+void hui_dismiss_speed_edit(hui_state_t *st) {
+    if (!st || !st->speed_edit_active) return;
+    st->speed_edit_active = false;
+    st->speed_edit_ticks  = 0;
+    st->dirty = true;
+}
+
+void hui_tick_timers(hui_state_t *st) {
+    hui_tick_toast(st);
+    if (!st || !st->speed_edit_active || st->speed_edit_ticks <= 0) return;
+    st->speed_edit_ticks--;
+    if (st->speed_edit_ticks == 0) {
+        st->speed_edit_active = false;
+        st->dirty = true;
+    }
+}
+
+/* ---- Dynamic 48-Bin Live Luminance Histogram (Freestanding, Zero libm) ---- */
+
+static float hui_gauss_approx(float x, float mu, float sigma) {
+    float z = (x - mu) / sigma;
+    float z2 = z * z;
+    /* Smooth rational Gaussian approximation 1 / (1 + z^2/2 + z^4/8)^2 */
+    float denom = 1.0f + 0.5f * z2 + 0.125f * z2 * z2;
+    return 1.0f / (denom * denom);
+}
+
+void hui_compute_histogram(const hui_state_t *st, uint8_t bins_out[48],
+                           bool *shadow_clip, bool *highlight_clip) {
+    if (!bins_out) return;
+
+    /* Exposure shift in bins from EV (-5..+5), Shutter, Aperture, and ISO */
+    float ev_stops = st ? ((float)(st->cam.ev_idx - 15) / 3.0f) : 0.0f;
+    float sh_stops = st ? ((float)(45 - st->cam.shutter_idx) / 9.0f) : 0.0f;
+    float ap_stops = st ? ((float)(1 - st->cam.aperture_idx) / 9.0f) : 0.0f;
+    float iso_stops = (st && st->cam.iso_idx > 0) ? ((float)(st->cam.iso_idx - 13) / 9.0f) : 0.0f;
+    float total_ev = ev_stops + 0.45f * (sh_stops + ap_stops + iso_stops);
+    float shift = total_ev * 4.6f; /* ~4.6 bins per EV stop across 48 bins */
+
+    float raw[48];
+    float peak = 0.01f;
+    for (int i = 0; i < 48; ++i) {
+        float x = (float)i;
+        /* Bimodal Nordic twilight scene: dark mountain/water shadows + warm horizon sky midtones */
+        float v = 0.78f * hui_gauss_approx(x, 12.0f + shift, 5.8f)
+                + 0.96f * hui_gauss_approx(x, 24.5f + shift, 6.4f)
+                + 0.48f * hui_gauss_approx(x, 35.0f + shift, 4.6f);
+        raw[i] = v;
+        if (v > peak) peak = v;
+    }
+
+    /* Accumulate clipped energy into extreme bins 0 and 47 when pushed past edges */
+    if (shift < -4.0f) {
+        float extra = (-shift - 4.0f) * 0.18f;
+        raw[0] += extra;
+        raw[1] += extra * 0.55f;
+        if (raw[0] > peak) peak = raw[0];
+    }
+    if (shift > 4.0f) {
+        float extra = (shift - 4.0f) * 0.18f;
+        raw[47] += extra;
+        raw[46] += extra * 0.55f;
+        if (raw[47] > peak) peak = raw[47];
+    }
+
+    for (int i = 0; i < 48; ++i) {
+        float norm = raw[i] / peak;
+        int b = (int)(norm * 238.0f + 0.5f);
+        bins_out[i] = (uint8_t)hui_clampi(b, 0, 255);
+    }
+
+    if (shadow_clip)    *shadow_clip    = (bins_out[0] > 78);
+    if (highlight_clip) *highlight_clip = (bins_out[47] > 78);
+}
+
+bool hui_setting_is_l3_fader(hui_setting_id_t id) {
+    switch (id) {
+    case HUI_SET_REC_PERSISTENCE:
+    case HUI_SET_AF_TRANS_SPEED:
+    case HUI_SET_AF_SHIFT_SENS:
+    case HUI_SET_LOOK_CONTRAST:
+    case HUI_SET_LOOK_SAT:
+    case HUI_SET_LOOK_SHARP:
+    case HUI_SET_FLASH_COMP:
+    case HUI_SET_SQ_FPS:
+    case HUI_SET_DESQUEEZE:
+    case HUI_SET_ASPECT_MARKER:
+        return true;
+    default:
+        return false;
     }
 }
 

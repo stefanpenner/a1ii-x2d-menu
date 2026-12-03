@@ -49,7 +49,17 @@ void hui_draw_line_aa(hui_surface_t *s, float x0, float y0, float x1, float y1,
 void hui_fill_triangle_aa(hui_surface_t *s, float x0, float y0,
                           float x1, float y1, float x2, float y2, uint32_t color);
 
-/* Typography (UTF-8 + 8-bit antialiased Avenir Next atlas) */
+/* Optical Monolith Signature Primitives */
+void hui_draw_spectral_filament(hui_surface_t *s, int x, int y, int w, int h,
+                                uint8_t alpha, bool night_red);
+void hui_draw_vernier_fader(hui_surface_t *s, hui_rect_t r, float norm01,
+                            bool bipolar, int tick_count, bool active,
+                            const hui_theme_colors_t *pal);
+void hui_draw_histogram(hui_surface_t *s, hui_rect_t r, const uint8_t bins[48],
+                        bool shadow_clip, bool highlight_clip, bool show_spectral,
+                        const hui_theme_colors_t *pal);
+
+/* Typography (UTF-8 + 8-bit antialiased Inter v4.1 atlas) */
 int  hui_text_width(hui_font_id_t font_id, const char *text, int tracking);
 int  hui_font_cap_height(hui_font_id_t font_id);
 void hui_draw_text(hui_surface_t *s, hui_font_id_t font_id, int x, int baseline_y,

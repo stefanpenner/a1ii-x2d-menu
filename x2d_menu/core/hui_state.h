@@ -30,11 +30,19 @@ typedef struct {
     int                  drag_start_val;
     int                  drag_px_accum;    /* Sub-step pixel offset for smooth scale feel */
 
+    /* L0 3-Mode HUD & Zero-Chrome Speed-Edit Plate */
+    hui_l0_hud_mode_t    l0_mode;          /* Full -> Minimal -> Clean */
+    bool                 speed_edit_active;
+    hui_setting_id_t     speed_edit_setting;
+    int                  speed_edit_ticks; /* Auto-dismiss countdown */
+
     /* L3 Pro Drill-In Sheet state */
     hui_l3_sheet_t       l3_sheet;
     hui_modal_t          l3_return_modal;
     hui_setting_id_t     l3_return_setting;
     int                  l3_focus;
+    bool                 dragging_l3_fader;
+    int                  l3_drag_row;
 
     /* Quick Profiles (MR1-MR4) & FIND state */
     int                  profile_focus;
@@ -126,9 +134,19 @@ void hui_state_set_overlay(hui_state_t *st, bool open);
 /* Theme palette */
 const hui_theme_colors_t *hui_theme_palette(hui_theme_t theme);
 
-/* Feedback toast */
+/* Feedback toast & Speed-Edit timers */
 void hui_show_toast(hui_state_t *st, const char *msg);
 void hui_tick_toast(hui_state_t *st);
+void hui_trigger_speed_edit(hui_state_t *st, hui_setting_id_t id);
+void hui_dismiss_speed_edit(hui_state_t *st);
+void hui_tick_timers(hui_state_t *st);
+
+/* Dynamic 48-bin live luminance histogram curve (responds to EV, Shutter, Aperture, ISO) */
+void hui_compute_histogram(const hui_state_t *st, uint8_t bins_out[48],
+                           bool *shadow_clip, bool *highlight_clip);
+
+/* L3 Swiss table control-style classifier */
+bool hui_setting_is_l3_fader(hui_setting_id_t id);
 
 /* Layout & tab mapping */
 hui_setting_id_t hui_tab_tile_setting(hui_tab_t tab, int tile_idx);
