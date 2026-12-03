@@ -1,0 +1,8 @@
+# Native macOS build executables & intermediates
+platform/mac_sim/hui_sim
+platform/mac_sim/test_hui_core
+platform/mac_sim/hui_capture.png
+platform/mac_sim/build_aarch64/
+*.o
+__pycache__/
+*.pyc

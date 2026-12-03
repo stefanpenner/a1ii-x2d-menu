@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Sony A1 II (ILCE-1M2, fw 4.00) — RAM-Only HUI USB Launcher & Putback Tool.
+
+Usage:
+  python x2d_menu/tools/hui_camera_launch.py recon   --dry-run
+  python x2d_menu/tools/hui_camera_launch.py install --dry-run
+  python x2d_menu/tools/hui_camera_launch.py putback --dry-run
+  python x2d_menu/tools/hui_camera_launch.py recon   --go --firmware-shown 4.00
+  python x2d_menu/tools/hui_camera_launch.py install --go --writes-memory --firmware-shown 4.00
+  python x2d_menu/tools/hui_camera_launch.py putback --go --writes-memory --firmware-shown 4.00
+
+SAFETY (AGENTS.md):
+  - Strictly RAM-only USB service mode. Nothing survives a battery pull / cold boot.
+  - Refuses to touch flash, /etc/ld.so.preload, /setting/, Backup.bin, or format tools.
+  - Always run `recon` FIRST on physical A1 II 4.00 hardware before attempting `install`.
+"""
+import argparse
+import hashlib
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+PROBE_SO = REPO_ROOT / "x2d_menu" / "probe" / "libJit_a1m2_hui_recon.so"
+A1M2_DIR = REPO_ROOT / "x2d_menu" / "platform" / "a1m2"
+OVERLAY_SO = A1M2_DIR / "libHuiOverlay.so"
+INSTALL_SO = A1M2_DIR / "libJit_a1m2_hui_install.so"
+PUTBACK_SO = A1M2_DIR / "libJit_a1m2_hui_putback.so"
+
+FORBIDDEN = (b"ld.so.preload", b"Backup_write", b"mkdosfs", b"uc_mkfs", b"pformat", b"/dev/nflash", b"/dev/mmcb")
+
+
+def check_artifact(p: Path, max_bytes: int | None = None) -> tuple[int, str]:
+    if not p.exists():
+        raise SystemExit(f"Missing binary: {p}. Run build scripts first.")
+    b = p.read_bytes()
+    for bad in FORBIDDEN:
+        if bad in b:
+            raise SystemExit(f"SAFETY REFUSAL: forbidden token {bad!r} found in {p.name}")
+    if max_bytes is not None and len(b) >= max_bytes:
+        raise SystemExit(f"Size limit exceeded for {p.name}: {len(b)} >= {max_bytes}")
+    return len(b), hashlib.sha256(b).hexdigest()
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Sony A1 II 4.00 RAM-only HUI USB launcher")
+    ap.add_argument("action", choices=("recon", "install", "putback"))
+    ap.add_argument("--dry-run", action="store_true", help="Verify binary hashes, sizes, safety invariants, and print USB plan")
+    ap.add_argument("--go", action="store_true", help="Execute on connected ILCE-1M2 in USB service mode")
+    ap.add_argument("--writes-memory", action="store_true", help="Required confirmation flag for install/putback")
+    ap.add_argument("--firmware-shown", default="", help="Camera firmware version shown on body (must be 4.00)")
+    args = ap.parse_args()
+
+    recon_sz, recon_sha = check_artifact(PROBE_SO, 51200)
+    ov_sz, ov_sha = check_artifact(OVERLAY_SO, None)
+    ins_sz, ins_sha = check_artifact(INSTALL_SO, 51200)
+    pb_sz, pb_sha = check_artifact(PUTBACK_SO, 51200)
+
+    if args.dry_run or not args.go:
+        print(f"DRY-RUN PLAN ({args.action.upper()}) — ILCE-1M2 fw 4.00 (RAM-ONLY):")
+        print(f"  recon   : {PROBE_SO.name:30s} {recon_sz:7d} B  sha256={recon_sha[:16]}...")
+        print(f"  overlay : {OVERLAY_SO.name:30s} {ov_sz:7d} B  sha256={ov_sha[:16]}...")
+        print(f"  install : {INSTALL_SO.name:30s} {ins_sz:7d} B  sha256={ins_sha[:16]}...")
+        print(f"  putback : {PUTBACK_SO.name:30s} {pb_sz:7d} B  sha256={pb_sha[:16]}...")
+        print("  Safety  : 0 forbidden tokens, RAM-only /tmp_wbshd + /proc/self/mem, battery pull reverts all.")
+        if args.action == "install":
+            print("  Steps   : 1) Read-only recon check -> 2) Stage /tmp_wbshd/libHuiOverlay.so -> 3) Load libJit_a1m2_hui_install.so")
+        elif args.action == "putback":
+            print("  Steps   : 1) Load libJit_a1m2_hui_putback.so (restores 0x1d22164 first, zeros cave 0x4d0d8b0 second)")
+        else:
+            print("  Steps   : 1) Load libJit_a1m2_hui_recon.so (read-only) -> 2) Fetch /tmp_wbshd/readcheck_result.txt")
+        return 0
+
+    if args.firmware_shown != "4.00":
+        raise SystemExit("Refused: --firmware-shown must be 4.00 for ILCE-1M2.")
+    if args.action in ("install", "putback") and not args.writes_memory:
+        raise SystemExit(f"Refused: '{args.action}' modifies running RAM and requires --writes-memory.")
+
+    if args.action == "recon":
+        from hui_recon_run import run_usb
+        return run_usb("4.00", None)
+
+    ct6_dir = REPO_ROOT / "windows" / "tools" / "camera_tests" / "CT6_memory_read_check"
+    sys.path.insert(0, str(ct6_dir.parent / "CT1_usb_first_contact"))
+    sys.path.insert(0, str(ct6_dir))
+    import ct6_level1_run as R  # type: ignore
+
+    target_so, target_sha = (INSTALL_SO, ins_sha) if args.action == "install" else (PUTBACK_SO, pb_sha)
+    if args.action == "install":
+        print("NOTE: Ensure /tmp_wbshd/libHuiOverlay.so is staged in the same service session before running install.")
+    R.LIB = target_so
+    R.LIB_SHA256 = target_sha
+    R.LEVEL = 419 if args.action == "install" else 420
+    return R.main(["--go", "--firmware-shown", "4.00"]) if hasattr(R, "main") else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
