@@ -148,6 +148,11 @@
  * ========================================================================== */
 #define A1M2_LCD_WIDTH                   1024U
 #define A1M2_LCD_HEIGHT                  682U
+/* Live hardware OSD bitmap plane dimensions & pixel formats (libObj.so GRM) */
+#define A1M2_OSD_PLANE_WIDTH             640U
+#define A1M2_OSD_PLANE_HEIGHT            480U
+#define A1M2_BMP_FMT_RGBA4444            1     /* 16bpp packed RGBA4444 (hardware OSD mode A) */
+#define A1M2_BMP_FMT_RGBA8888            2     /* 32bpp RGBA8888 (hardware OSD mode B) */
 
 /* libObj.so relative offsets (also exported in .dynsym for dlsym(RTLD_DEFAULT, name)) */
 #define A1M2_LIBOBJ_GRM_SCREEN_GET_ON_BMP     0x000F5314UL  /* int GRM_screenGetOnBitmap(void **out_bmp) */

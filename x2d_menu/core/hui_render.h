@@ -7,21 +7,60 @@
 /* Render complete HUI frame into caller-supplied 1024x682 ARGB8888 buffer */
 void hui_render(const hui_state_t *st, uint32_t *fb_argb8888);
 
-/* Shared layout geometry (used by both hui_render.c and hui_input.c) */
+/* Render L0 Live View HUD overlay (top micro-bar + bottom interactive exposure ribbon) on top of live view */
+void hui_render_l0_hud(const hui_state_t *st, uint32_t *fb_argb8888);
+
+/* Shared Persistent Top Bar Geometry */
+hui_rect_t hui_layout_mode_mr_btn(const hui_state_t *st);
+hui_rect_t hui_layout_risk_pill(const hui_state_t *st, int idx);
+hui_rect_t hui_layout_find_btn(void);
+hui_rect_t hui_layout_ibis_btn(void);
+hui_rect_t hui_layout_cards_btn(void);
 hui_rect_t hui_layout_close_btn(void);
+
+/* L0 Bottom Interactive Exposure Ribbon (0..5 = exposure pills, 6 = MENU pill) */
+hui_rect_t hui_layout_l0_ribbon_pill(int idx);
+
+/* L1 Dashboard Geometry */
 hui_rect_t hui_layout_dock_tab(int tab_idx);
 hui_rect_t hui_layout_tile(hui_tab_t tab, int tile_idx);
 hui_rect_t hui_layout_system_exit_btn(void);
 
-/* Picker layout geometry */
+/* L2 Picker Header & Scale Geometry */
 hui_rect_t hui_layout_picker_back_btn(void);
+hui_rect_t hui_layout_picker_more_btn(void);
 hui_rect_t hui_layout_picker_done_btn(void);
 hui_rect_t hui_layout_picker_scale_track(void);
 hui_rect_t hui_layout_picker_minus_btn(void);
 hui_rect_t hui_layout_picker_plus_btn(void);
 hui_rect_t hui_layout_picker_preset_btn(int idx, int count);
+hui_rect_t hui_layout_picker_inline_btn(int idx, int count);
+
+/* L2 White Balance Unified Kelvin + 2D A-B / G-M Tint Pad Geometry */
+hui_rect_t hui_layout_wb_scale_track(void);
+hui_rect_t hui_layout_wb_minus_btn(void);
+hui_rect_t hui_layout_wb_plus_btn(void);
+hui_rect_t hui_layout_wb_preset_btn(int idx, int count);
+hui_rect_t hui_layout_wb_tint_pad(void);
+hui_rect_t hui_layout_wb_tint_reset_btn(void);
 hui_rect_t hui_layout_picker_wb_mode_btn(int idx, int count);
-hui_rect_t hui_layout_picker_option_card(int idx, int count);
+hui_rect_t hui_layout_wb_awb_prio_btn(int idx);
+
+/* L2 Option Card & Read-Only Storage Geometry */
+hui_rect_t hui_layout_picker_option_card(int idx, int count, bool has_inline);
+hui_rect_t hui_layout_storage_routing_btn(void);
+
+/* L3 Pro Drill-In Sheet Geometry */
+hui_rect_t hui_layout_l3_breadcrumb_btn(void);
+hui_rect_t hui_layout_l3_card(int idx, int count);
+
+/* Quick Profiles (MR1-MR4) Geometry */
+hui_rect_t hui_layout_profile_mode_btn(int idx);
+hui_rect_t hui_layout_profile_card(int idx);
+
+/* FIND Plain-English Quick-Jump Index Geometry */
+hui_rect_t hui_layout_find_cat_tab(int idx);
+hui_rect_t hui_layout_find_card(int idx);
 
 /* Pixel spacing between ticks in scale picker */
 int hui_layout_scale_step_px(hui_setting_id_t id);

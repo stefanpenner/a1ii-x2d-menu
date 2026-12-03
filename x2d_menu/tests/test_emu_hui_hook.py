@@ -259,6 +259,75 @@ class AppFwEmu:
         return out_ev_id, received
 
 
+def test_overlay_osd_downscale_and_touch(ov_bytes: bytes):
+    """Emulate compiled AArch64 libHuiOverlay.so's hui_a1m2_blit_convert & hui_a1m2_map_touch in Unicorn."""
+    e = ELFFile(io.BytesIO(ov_bytes))
+    dynsym = e.get_section_by_name(".dynsym")
+    syms = {s.name: s["st_value"] for s in dynsym.iter_symbols() if s["st_shndx"] != "SHN_UNDEF" and s.name}
+    assert "hui_a1m2_blit_convert" in syms and "hui_a1m2_map_touch" in syms
+
+    mu = U.Uc(U.UC_ARCH_ARM64, U.UC_MODE_ARM)
+    OV_BASE = 0x40000000
+    STACK_TOP = 0x70080000
+    SENTINEL_LR = 0x7FFFF000
+    SRC_VA = 0x71000000  # 1024 * 682 * 4 = ~2.79 MB
+    DST_VA = 0x72000000  # 640 * 480 * 4 = ~1.23 MB
+    OUT_VA = 0x73000000
+
+    max_end = 0
+    for seg in e.iter_segments():
+        if seg["p_type"] == "PT_LOAD":
+            max_end = max(max_end, (seg["p_vaddr"] + seg["p_memsz"] + 0xFFF) & ~0xFFF)
+    mu.mem_map(OV_BASE, max_end)
+    for seg in e.iter_segments():
+        if seg["p_type"] == "PT_LOAD":
+            mu.mem_write(OV_BASE + seg["p_vaddr"], seg.data())
+    mu.mem_map(0x70000000, 0x100000)
+    mu.mem_map(SENTINEL_LR, 0x1000)
+    mu.mem_map(SRC_VA, 0x300000)
+    mu.mem_map(DST_VA, 0x200000)
+    mu.mem_map(OUT_VA, 0x1000)
+
+    def call_fn(va, args, max_steps=5000000):
+        mu.reg_write(A.UC_ARM64_REG_SP, STACK_TOP)
+        mu.reg_write(A.UC_ARM64_REG_X30, SENTINEL_LR)
+        for i, v in enumerate(args):
+            mu.reg_write(getattr(A, f"UC_ARM64_REG_X{i}"), v & 0xFFFFFFFFFFFFFFFF)
+        mu.emu_start(va, SENTINEL_LR, count=max_steps)
+        assert mu.reg_read(A.UC_ARM64_REG_PC) == SENTINEL_LR
+
+    # 1. Test hui_a1m2_map_touch: 640x480 center (320, 240) -> (512, 341); native (900, 600) -> (900, 600)
+    call_fn(OV_BASE + syms["hui_a1m2_map_touch"], [320, 240, 640, 480, OUT_VA, OUT_VA + 4], max_steps=5000)
+    tx, ty = struct.unpack("<ii", bytes(mu.mem_read(OUT_VA, 8)))
+    assert (tx, ty) == (512, 341), f"640x480 center mapped to {(tx, ty)}"
+
+    call_fn(OV_BASE + syms["hui_a1m2_map_touch"], [640, 480, 640, 480, OUT_VA, OUT_VA + 4], max_steps=5000)
+    tx, ty = struct.unpack("<ii", bytes(mu.mem_read(OUT_VA, 8)))
+    assert (tx, ty) == (1023, 681), f"640x480 corner mapped to {(tx, ty)}"
+
+    call_fn(OV_BASE + syms["hui_a1m2_map_touch"], [900, 600, 640, 480, OUT_VA, OUT_VA + 4], max_steps=5000)
+    tx, ty = struct.unpack("<ii", bytes(mu.mem_read(OUT_VA, 8)))
+    assert (tx, ty) == (900, 600), f"1024x682 native passthrough mapped to {(tx, ty)}"
+
+    # 2. Test hui_a1m2_blit_convert: solid Hasselblad orange (0xFFF26522 ARGB) downscaled to 64x48 (same box-filter path, fast in Unicorn)
+    #    in BOTH fmt=2 (RGBA8888) and fmt=1 (RGBA4444)!
+    orange_argb = 0xFFF26522
+    # Fill top half rows of 1024x682 with orange (just enough for 64x48 downscale: fill whole 1024*682)
+    row_bytes = struct.pack("<I", orange_argb) * 1024
+    # Write 1024x682 buffer in one call
+    mu.mem_write(SRC_VA, row_bytes * 682)
+
+    # fmt=2 (RGBA8888): memory bytes [R=0xF2, G=0x65, B=0x22, A=0xFF] => LE u32 0xFF2265F2
+    call_fn(OV_BASE + syms["hui_a1m2_blit_convert"], [SRC_VA, DST_VA, 64, 48, 64, 2], max_steps=40000000)
+    px_rgba = struct.unpack("<I", bytes(mu.mem_read(DST_VA + (24 * 64 + 32) * 4, 4)))[0]
+    assert px_rgba == 0xFF2265F2, f"Expected RGBA8888 0xFF2265F2, got {px_rgba:#010x}"
+
+    # fmt=1 (RGBA4444): R=0xF, G=0x6, B=0x2, A=0xF => 0xF62F
+    call_fn(OV_BASE + syms["hui_a1m2_blit_convert"], [SRC_VA, DST_VA, 64, 48, 64, 1], max_steps=40000000)
+    px_4444 = struct.unpack("<H", bytes(mu.mem_read(DST_VA + (24 * 64 + 32) * 2, 2)))[0]
+    assert px_4444 == 0xF62F, f"Expected RGBA4444 0xF62F, got {px_4444:#06x}"
+
+
 def main() -> int:
     appfw = FW_APPFW.read_bytes()
     ins_so = INSTALL_SO.read_bytes()
@@ -276,12 +345,12 @@ def main() -> int:
             if dynsym:
                 undefs = [s.name for s in dynsym.iter_symbols() if s["st_shndx"] == "SHN_UNDEF" and s.name]
                 assert not undefs, f"{name} must have zero imports: {undefs}"
-    print("[1/9] PASS static safety audit (install/putback < 50 KB, 0 imports, 0 forbidden tokens)")
+    print("[1/10] PASS static safety audit (install/putback < 50 KB, 0 imports, 0 forbidden tokens)")
 
     # 2. Stock appFw.so check
     assert struct.unpack_from("<I", appfw, HOOK_VA)[0] == STOCK_INSN
     assert not any(appfw[CAVE_VA:CAVE_VA + CAVE_LEN])
-    print("[2/9] PASS stock A1 II 4.00 appFw.so hook & 120-byte zero cave verified")
+    print("[2/10] PASS stock A1 II 4.00 appFw.so hook & 120-byte zero cave verified")
 
     # 3. Install on stock appFw.so
     emu = AppFwEmu(appfw)
@@ -290,12 +359,12 @@ def main() -> int:
     assert len(log) == 2 and log[0][0] == CAVE_VA and log[1][0] == HOOK_VA, f"Wrong apply order: {log}"
     assert emu.init_called_with == emu.APP_BASE
     assert struct.unpack_from("<I", emu.pages[HOOK_VA & ~0xFFF], HOOK_VA & 0xFFF)[0] == BRANCH_INSN
-    print("[3/9] PASS install: cave written FIRST, hook branch written SECOND, overlay init called")
+    print("[3/10] PASS install: cave written FIRST, hook branch written SECOND, overlay init called")
 
     # 4. Install idempotency
     txt2, log2 = emu.run_ctl(ins_so)
     assert "NOTHING TO DO" in txt2 and not log2
-    print("[4/9] PASS re-install idempotency: NOTHING TO DO, 0 writes")
+    print("[4/10] PASS re-install idempotency: NOTHING TO DO, 0 writes")
 
     # 5. Live trampoline execution in Unicorn ARM64!
     hui_open = [False]
@@ -325,7 +394,7 @@ def main() -> int:
     assert out_ev == NOOP_EV and hui_open[0] is False
     out_ev, rec = emu.exec_hook(0x02050002, py_handler=mock_hui)
     assert out_ev == 0x02050002
-    print("[5/9] PASS live trampoline execution: closed pass-through, MENU toggle, Touch(x,y)/Dial/D-pad swallow, all regs preserved")
+    print("[5/10] PASS live trampoline execution: closed pass-through, MENU toggle, Touch(x,y)/Dial/D-pad swallow, all regs preserved")
 
     # 6. Putback restores stock FIRST, zeros cave SECOND, matches stock appFw.so byte-for-byte
     txt_pb, log_pb = emu.run_ctl(pb_so)
@@ -334,12 +403,12 @@ def main() -> int:
     assert len(log_pb) == 2 and log_pb[0][0] == HOOK_VA and log_pb[1][0] == CAVE_VA, f"Wrong putback order: {log_pb}"
     for pg, data in emu.pages.items():
         assert bytes(data) == appfw[pg:pg + 0x1000], f"Page {pg:#x} differs from stock after putback!"
-    print("[6/9] PASS putback: shutdown called, hook restored FIRST, cave zeroed SECOND, byte-for-byte identical to stock")
+    print("[6/10] PASS putback: shutdown called, hook restored FIRST, cave zeroed SECOND, byte-for-byte identical to stock")
 
     # 7. Putback idempotency
     txt_pb2, log_pb2 = emu.run_ctl(pb_so)
     assert "NOTHING TO DO" in txt_pb2 and not log_pb2
-    print("[7/9] PASS putback idempotency: NOTHING TO DO, 0 writes")
+    print("[7/10] PASS putback idempotency: NOTHING TO DO, 0 writes")
 
     # 8. Guard refusals (tampered hook word, tampered guard word, tampered ISO getter, non-zero cave)
     for label, pg, off, val in (
@@ -352,7 +421,7 @@ def main() -> int:
         struct.pack_into("<I", e_bad.pages[pg], off, val)
         t_bad, l_bad = e_bad.run_ctl(ins_so)
         assert "nothing is written" in t_bad and not l_bad, f"{label}: {t_bad}"
-    print("[8/9] PASS all 4 guard-refusal cases wrote ZERO bytes")
+    print("[8/10] PASS all 4 guard-refusal cases wrote ZERO bytes")
 
     # 9. Rollback on simulated hook write failure
     e_rb = AppFwEmu(appfw)
@@ -360,9 +429,13 @@ def main() -> int:
     assert "rolled back cleanly" in t_rb, t_rb
     for pg, data in e_rb.pages.items():
         assert bytes(data) == appfw[pg:pg + 0x1000], "Rollback left modified bytes!"
-    print("[9/9] PASS automatic rollback on simulated hook write failure restored stock appFw.so cleanly")
+    print("[9/10] PASS automatic rollback on simulated hook write failure restored stock appFw.so cleanly")
 
-    print("\nALL 9 UNICORN ARM64 EMULATION SUITES PASSED.")
+    # 10. Box-filtered 640x480 OSD downscale (RGBA8888 + RGBA4444) & dual-space touch mapping in libHuiOverlay.so
+    test_overlay_osd_downscale_and_touch(ov_so)
+    print("[10/10] PASS libHuiOverlay.so box-filtered RGBA8888/RGBA4444 downscale & 640x480/1024x682 touch mapping")
+
+    print("\nALL 10 UNICORN ARM64 EMULATION SUITES PASSED.")
     return 0
 
 

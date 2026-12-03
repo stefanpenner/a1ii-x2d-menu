@@ -14,7 +14,6 @@
 #include "hui_png.h"
 
 /* Static 1024x682 ARGB8888 framebuffers (zero malloc in render path) */
-static uint32_t g_fb_live[HUI_WIDTH * HUI_HEIGHT];
 static uint32_t g_fb_hui[HUI_WIDTH * HUI_HEIGHT];
 static uint32_t g_fb_comp[HUI_WIDTH * HUI_HEIGHT];
 
@@ -64,7 +63,6 @@ static void render_simulated_liveview(const hui_state_t *st, uint32_t *fb) {
 
     /* Distant mountain ridge silhouettes */
     for (int x = 0; x < HUI_WIDTH; ++x) {
-        /* Far ridge */
         int ridge1 = 395 - (int)(45.0f * (1.0f - ((float)((x - 280) * (x - 280)) / 180000.0f)));
         if (ridge1 > 418) ridge1 = 418;
         int ridge2 = 382 - (int)(58.0f * (1.0f - ((float)((x - 760) * (x - 760)) / 210000.0f)));
@@ -74,7 +72,6 @@ static void render_simulated_liveview(const hui_state_t *st, uint32_t *fb) {
         for (int y = top; y < horizon; ++y) {
             fb[y * HUI_WIDTH + x] = 0xFF151C26u;
         }
-        /* Foreground dark coastal ridge */
         int fg = 436 - (int)(26.0f * (1.0f - ((float)((x - 160) * (x - 160)) / 95000.0f)));
         if (fg < 428) {
             for (int y = fg; y < 448; ++y) {
@@ -98,72 +95,27 @@ static void render_simulated_liveview(const hui_state_t *st, uint32_t *fb) {
 
     /* Respect camera Grid Lines setting */
     if (st->cam.grid_lines_idx == 1 || st->cam.grid_lines_idx == 3) {
-        /* Rule of thirds */
-        hui_vline(&s, HUI_WIDTH / 3, 0, HUI_HEIGHT, 0x30FFFFFFu);
-        hui_vline(&s, (HUI_WIDTH * 2) / 3, 0, HUI_HEIGHT, 0x30FFFFFFu);
-        hui_hline(&s, 0, HUI_HEIGHT / 3, HUI_WIDTH, 0x30FFFFFFu);
-        hui_hline(&s, 0, (HUI_HEIGHT * 2) / 3, HUI_WIDTH, 0x30FFFFFFu);
+        hui_vline(&s, HUI_WIDTH / 3, HUI_TOPBAR_H, HUI_CANVAS_H, 0x2CFFFFFFu);
+        hui_vline(&s, (HUI_WIDTH * 2) / 3, HUI_TOPBAR_H, HUI_CANVAS_H, 0x2CFFFFFFu);
+        hui_hline(&s, 0, HUI_HEIGHT / 3, HUI_WIDTH, 0x2CFFFFFFu);
+        hui_hline(&s, 0, (HUI_HEIGHT * 2) / 3, HUI_WIDTH, 0x2CFFFFFFu);
     } else if (st->cam.grid_lines_idx == 2) {
-        for (int i = 1; i < 6; ++i) hui_vline(&s, (HUI_WIDTH * i) / 6, 0, HUI_HEIGHT, 0x24FFFFFFu);
-        for (int j = 1; j < 4; ++j) hui_hline(&s, 0, (HUI_HEIGHT * j) / 4, HUI_WIDTH, 0x24FFFFFFu);
+        for (int i = 1; i < 6; ++i) hui_vline(&s, (HUI_WIDTH * i) / 6, HUI_TOPBAR_H, HUI_CANVAS_H, 0x22FFFFFFu);
+        for (int j = 1; j < 4; ++j) hui_hline(&s, 0, (HUI_HEIGHT * j) / 4, HUI_WIDTH, 0x22FFFFFFu);
     }
 
-    /* Subtle AF tracking reticle over horizon subject */
+    /* Subtle horizon level indicator if enabled */
+    if (st->cam.level_on) {
+        hui_hline(&s, HUI_WIDTH / 2 - 46, HUI_HEIGHT / 2, 32, 0x7738C172u);
+        hui_hline(&s, HUI_WIDTH / 2 + 14, HUI_HEIGHT / 2, 32, 0x7738C172u);
+    }
+
+    /* Subtle Real-time Recognition AF+ tracking reticle over horizon subject */
     hui_rect_t af_box = {638, 368, 84, 84};
-    hui_stroke_round_rect(&s, af_box, 4, 1.5f, 0xCC38C172u);
+    hui_stroke_round_rect(&s, af_box, 4, 1.6f, 0xCC38C172u);
 
-    /* Minimal Sony Live View Top Strip */
-    hui_rect_t top_pill = {24, 18, 90, 28};
-    hui_draw_panel(&s, top_pill, 6, 0xAA0B0C0Eu, 0x55FFFFFFu, 1.0f);
-    hui_draw_text_aligned(&s, HUI_FONT_LABEL, top_pill, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
-                          HUI_COL_TEXT_PRIMARY, "α1 II LIVE", 1);
-
-    /* Hint pill to open Hasselblad HUI overlay */
-    hui_rect_t hint = {(HUI_WIDTH - 460) / 2, 18, 460, 32};
-    hui_draw_panel(&s, hint, 16, 0xCC0E0F11u, HUI_COL_ACCENT, 1.2f);
-    hui_draw_text_aligned(&s, HUI_FONT_LABEL, hint, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
-                          HUI_COL_TEXT_PRIMARY, "PRESS  M  OR  MENU  TO OPEN HASSELBLAD HUI OVERLAY", 1);
-
-    /* Battery on top-right */
-    hui_draw_battery_icon(&s, 922, 24, st->cam.battery_pct);
-    char b_s[12];
-    hui_int_to_str(st->cam.battery_pct, b_s, (int)sizeof(b_s));
-    hui_str_cat(b_s, (int)sizeof(b_s), "%");
-    hui_rect_t br = {962, 18, 44, 28};
-    hui_draw_text_aligned(&s, HUI_FONT_LABEL, br, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
-                          HUI_COL_TEXT_PRIMARY, b_s, 0);
-
-    /* Minimal Live View Bottom Exposure HUD Strip */
-    hui_rect_t hud = {0, HUI_HEIGHT - 54, HUI_WIDTH, 54};
-    hui_fill_rect(&s, hud, 0xCC0A0B0Du);
-    hui_hline(&s, 0, HUI_HEIGHT - 54, HUI_WIDTH, 0x33FFFFFFu);
-
-    char sh_s[20], ap_s[20], ev_s[20], iso_s[20], wb_s[20];
-    hui_setting_format_value(st, HUI_SET_SHUTTER, sh_s, (int)sizeof(sh_s));
-    hui_setting_format_value(st, HUI_SET_APERTURE, ap_s, (int)sizeof(ap_s));
-    hui_setting_format_value(st, HUI_SET_EV_COMP, ev_s, (int)sizeof(ev_s));
-    hui_setting_format_value(st, HUI_SET_ISO, iso_s, (int)sizeof(iso_s));
-    hui_setting_format_value(st, HUI_SET_WHITE_BALANCE, wb_s, (int)sizeof(wb_s));
-
-    hui_rect_t r_mode = {28,  HUI_HEIGHT - 44, 52,  34};
-    hui_rect_t r_sh   = {110, HUI_HEIGHT - 44, 140, 34};
-    hui_rect_t r_ap   = {270, HUI_HEIGHT - 44, 120, 34};
-    hui_rect_t r_ev   = {420, HUI_HEIGHT - 44, 140, 34};
-    hui_rect_t r_iso  = {590, HUI_HEIGHT - 44, 160, 34};
-    hui_rect_t r_wb   = {790, HUI_HEIGHT - 44, 180, 34};
-
-    hui_draw_panel(&s, r_mode, 6, HUI_COL_SURFACE_PRESS, HUI_COL_BORDER_BRIGHT, 1.0f);
-    hui_draw_text_aligned(&s, HUI_FONT_BODY, r_mode, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
-                          HUI_COL_TEXT_PRIMARY, hui_shoot_mode_str(st->cam.shoot_mode), 0);
-    hui_draw_text_aligned(&s, HUI_FONT_BODY, r_sh,  HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE, HUI_COL_TEXT_PRIMARY, sh_s, 0);
-    hui_draw_text_aligned(&s, HUI_FONT_BODY, r_ap,  HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE, HUI_COL_TEXT_PRIMARY, ap_s, 0);
-    hui_draw_text_aligned(&s, HUI_FONT_BODY, r_ev,  HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE, HUI_COL_ACCENT,       ev_s, 0);
-
-    char iso_full[32];
-    hui_str_copy(iso_full, (int)sizeof(iso_full), "ISO ");
-    hui_str_cat(iso_full, (int)sizeof(iso_full), iso_s);
-    hui_draw_text_aligned(&s, HUI_FONT_BODY, r_iso, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE, HUI_COL_TEXT_PRIMARY, iso_full, 0);
-    hui_draw_text_aligned(&s, HUI_FONT_BODY, r_wb,  HUI_ALIGN_RIGHT, HUI_VALIGN_MIDDLE, HUI_COL_TEXT_SECOND, wb_s, 0);
+    /* Composite L0 Interactive HUD overlay directly on top of live view */
+    hui_render_l0_hud(st, fb);
 }
 
 static void composite_frame(const hui_state_t *st, uint32_t *out_fb) {
@@ -198,7 +150,7 @@ static bool sim_apply_setting(void *ctx, hui_setting_id_t id, int value) {
 static void sim_overlay_toggle(void *ctx, bool open) {
     sim_backend_ctx_t *b = (sim_backend_ctx_t *)ctx;
     if (b && b->verbose) {
-        printf("[HUI] Overlay %s\n", open ? "OPEN" : "CLOSED (Live View)");
+        printf("[HUI] Overlay %s\n", open ? "OPEN" : "L0 LIVE VIEW");
     }
 }
 
@@ -209,7 +161,7 @@ static void sim_exit_to_stock(void *ctx) {
     }
 }
 
-/* ---- Headless --dump-all-screens Mode ---- */
+/* ---- Headless --dump-all-screens Mode (All 14 Spec Screens) ---- */
 
 static int dump_one(const hui_state_t *st, const char *dir, const char *name) {
     char path[512];
@@ -235,58 +187,232 @@ static int run_dump_all_screens(const char *out_dir) {
 
     int err = 0;
 
-    /* 01: Live View (overlay closed) */
+    /* 01: L0 Live View HUD with interactive exposure ribbon & active risk pills */
     hui_state_set_overlay(&st, false);
-    err |= dump_one(&st, out_dir, "01_liveview_closed.png");
+    err |= dump_one(&st, out_dir, "01_l0_liveview_hud.png");
 
-    /* 02: CONTROL home dashboard */
+    /* 02: L1 Control (Still) with dial legend, FIND, risk pills, › chevrons */
     hui_state_set_overlay(&st, true);
     hui_switch_tab(&st, HUI_TAB_CONTROL);
     st.focused_tile = 0;
-    err |= dump_one(&st, out_dir, "02_control.png");
+    err |= dump_one(&st, out_dir, "02_l1_control_still.png");
 
-    /* 03: Precision Scale Picker — SHUTTER */
-    hui_open_setting_modal(&st, HUI_SET_SHUTTER);
-    err |= dump_one(&st, out_dir, "03_picker_shutter.png");
+    /* 03: L1 Control (Movie) adaptive layout with 180° shutter, Base ISO, live Audio dB meter */
+    hui_apply_profile(&st, 2); /* MR3 Open Gate 24p (Movie) */
+    st.toast_ticks = 0; st.toast_text[0] = '\0';
+    hui_switch_tab(&st, HUI_TAB_CONTROL);
+    st.focused_tile = 3; /* Audio dB */
+    err |= dump_one(&st, out_dir, "03_l1_control_movie.png");
 
-    /* 04: Precision Scale Picker — ISO */
-    hui_open_setting_modal(&st, HUI_SET_ISO);
-    err |= dump_one(&st, out_dir, "04_picker_iso.png");
+    /* Reset back to Still defaults for remaining screens */
+    hui_state_init(&st, &backend);
 
-    /* 05: CAPTURE screen */
-    hui_switch_tab(&st, HUI_TAB_CAPTURE);
-    st.focused_tile = 2;
-    err |= dump_one(&st, out_dir, "05_capture.png");
-
-    /* 06: FOCUS screen */
-    hui_switch_tab(&st, HUI_TAB_FOCUS);
-    st.focused_tile = 1;
-    err |= dump_one(&st, out_dir, "06_focus.png");
-
-    /* 07: VIDEO screen */
-    hui_switch_tab(&st, HUI_TAB_VIDEO);
-    st.focused_tile = 0;
-    err |= dump_one(&st, out_dir, "07_video.png");
-
-    /* 08: SYSTEM screen */
-    hui_switch_tab(&st, HUI_TAB_SYSTEM);
-    st.focused_tile = 0;
-    err |= dump_one(&st, out_dir, "08_system.png");
-
-    /* 09: Read-Only Storage Media modal */
-    hui_open_setting_modal(&st, HUI_SET_STORAGE_INFO);
-    err |= dump_one(&st, out_dir, "09_storage_readonly.png");
-
-    /* 10: Discrete Option Card Picker (Subject Recognition — 8 cards) */
+    /* 04: L2 Subject Recognition with Auto first + Eye Priority + MORE › */
     hui_switch_tab(&st, HUI_TAB_FOCUS);
     hui_open_setting_modal(&st, HUI_SET_SUBJECT_REC);
-    err |= dump_one(&st, out_dir, "10_picker_options.png");
+    err |= dump_one(&st, out_dir, "04_l2_subject_auto.png");
 
-    /* 11: White Balance unified Kelvin + Mode picker */
+    /* 05: L2 ISO with AUTO + ISO Min/Max + Auto ISO Min Shutter strip + Base ISO markers */
+    hui_switch_tab(&st, HUI_TAB_CONTROL);
+    hui_setting_set(&st, HUI_SET_ISO, 0); /* AUTO */
+    hui_open_setting_modal(&st, HUI_SET_ISO);
+    err |= dump_one(&st, out_dir, "05_l2_iso_automin.png");
+
+    /* 06: L2 Drive & Speed with Pre-Capture 0.5s + C5 Speed Boost */
+    hui_switch_tab(&st, HUI_TAB_CAPTURE);
+    hui_open_setting_modal(&st, HUI_SET_DRIVE_MODE);
+    err |= dump_one(&st, out_dir, "06_l2_drive_precapture.png");
+
+    /* 07: L2 White Balance with Kelvin scale + 2D A-B/G-M Tint Pad + AWB Priority */
+    hui_switch_tab(&st, HUI_TAB_CONTROL);
+    hui_set_wb_shift(&st, 3, 1); /* A1.5 G0.5 */
+    hui_open_setting_modal(&st, HUI_SET_WHITE_BALANCE);
+    err |= dump_one(&st, out_dir, "07_l2_wb_tintpad.png");
+
+    /* 08: L3 Pro Drill-In Sheet (< FOCUS · SUBJECT REC breadcrumb + Auto-Subject Pool toggles) */
+    hui_switch_tab(&st, HUI_TAB_FOCUS);
+    hui_open_setting_modal(&st, HUI_SET_SUBJECT_REC);
+    hui_open_l3_sheet(&st, HUI_L3_AUTO_SUBJECT_POOL, true);
+    err |= dump_one(&st, out_dir, "08_l3_pro_sheet.png");
+
+    /* 09: FIND Plain-English Quick-Jump Index */
+    hui_open_find(&st, HUI_FIND_ACTION);
+    err |= dump_one(&st, out_dir, "09_find_index.png");
+
+    /* 10: Quick Profiles Drawer (MR1-MR4) with active MR1 + feedback toast */
+    hui_open_profiles(&st);
+    hui_apply_profile(&st, 0); /* MR1 Birds 30fps */
+    err |= dump_one(&st, out_dir, "10_profiles_mr.png");
+
+    /* 11: L2 Video Frame Rate picker showing calm conflict dimming ("Locked by Open Gate") */
+    hui_state_init(&st, &backend);
+    hui_switch_tab(&st, HUI_TAB_VIDEO);
+    hui_open_setting_modal(&st, HUI_SET_VIDEO_FPS);
+    err |= dump_one(&st, out_dir, "11_l1_video_conflicts.png");
+
+    /* 12: L1 System + Read-Only Storage Safety (dump both L1 System and RO Storage modal!) */
+    hui_state_init(&st, &backend);
+    hui_switch_tab(&st, HUI_TAB_SYSTEM);
+    st.focused_tile = 1; /* Storage & Slots */
+    err |= dump_one(&st, out_dir, "12_l1_system_storage.png");
+
+    /* 13: Sunlight Boost Theme (on L1 Control) */
+    hui_state_init(&st, &backend);
+    hui_setting_set(&st, HUI_SET_THEME, HUI_THEME_SUNLIGHT);
+    hui_switch_tab(&st, HUI_TAB_CONTROL);
+    st.focused_tile = 0;
+    err |= dump_one(&st, out_dir, "13_theme_sunlight.png");
+
+    /* 14: Night Red Dark-Adapted Theme (on L1 Control) */
+    hui_setting_set(&st, HUI_SET_THEME, HUI_THEME_NIGHT_RED);
+    hui_switch_tab(&st, HUI_TAB_CONTROL);
+    st.focused_tile = 0;
+    err |= dump_one(&st, out_dir, "14_theme_night_red.png");
+
+    return err;
+}
+
+/* ---- Deterministic Scripted Demo Walkthrough (--record-demo <dir>) ---- */
+
+typedef struct {
+    const char *dir;
+    int         frame_idx;
+} demo_rec_t;
+
+static int demo_emit(demo_rec_t *rec, hui_state_t *st, int repeat_frames) {
+    char path[512];
+    for (int i = 0; i < repeat_frames; ++i) {
+        /* Subtle animated stereo audio levels in Movie mode */
+        st->cam.audio_level_l = 52 + ((rec->frame_idx * 7) % 28);
+        st->cam.audio_level_r = 48 + ((rec->frame_idx * 11) % 26);
+
+        composite_frame(st, g_fb_comp);
+        snprintf(path, sizeof(path), "%s/frame_%04d.png", rec->dir, rec->frame_idx);
+        if (!hui_write_png_argb8888(path, g_fb_comp, HUI_WIDTH, HUI_HEIGHT)) {
+            fprintf(stderr, "ERROR: Failed writing %s\n", path);
+            return 1;
+        }
+        rec->frame_idx++;
+        hui_tick_toast(st);
+    }
+    return 0;
+}
+
+static int run_record_demo(const char *out_dir) {
+    mkdir(out_dir, 0755);
+
+    sim_backend_ctx_t bctx = {false, 0};
+    hui_camera_backend_t backend = {
+        &bctx, NULL, sim_apply_setting, sim_overlay_toggle, sim_exit_to_stock
+    };
+    hui_state_t st;
+    hui_state_init(&st, &backend);
+
+    demo_rec_t rec = {out_dir, 0};
+    int err = 0;
+
+    /* Beat 1: L0 Live View HUD -> tap Shutter ribbon pill -> smooth scale drag -> return to L0 */
+    hui_state_set_overlay(&st, false);
+    err |= demo_emit(&rec, &st, 10);
+
+    hui_rect_t sh_pill = hui_layout_l0_ribbon_pill(0);
+    hui_event_t tap_sh = {HUI_EVT_TOUCH_DOWN, sh_pill.x + 40, sh_pill.y + 24};
+    hui_handle_event(&st, tap_sh);
+    err |= demo_emit(&rec, &st, 6);
+
+    hui_rect_t trk = hui_layout_picker_scale_track();
+    int sx = trk.x + trk.w / 2;
+    hui_event_t d_down = {HUI_EVT_TOUCH_DOWN, sx, trk.y + 80};
+    hui_handle_event(&st, d_down);
+    for (int step = 1; step <= 10; ++step) {
+        hui_event_t d_mv = {HUI_EVT_TOUCH_MOVE, sx - step * 16, trk.y + 80};
+        hui_handle_event(&st, d_mv);
+        err |= demo_emit(&rec, &st, 1);
+    }
+    hui_event_t d_up = {HUI_EVT_TOUCH_UP, sx - 160, trk.y + 80};
+    hui_handle_event(&st, d_up);
+    err |= demo_emit(&rec, &st, 4);
+
+    hui_close_modal(&st); /* Returns straight back to L0 Live View! */
+    err |= demo_emit(&rec, &st, 6);
+
+    /* Beat 2: Open L1 Control (Still) -> Front Dial ISO scrub -> Subject Rec (Auto+) -> L3 Pool */
+    hui_state_set_overlay(&st, true);
+    hui_switch_tab(&st, HUI_TAB_CONTROL);
+    st.focused_tile = 2; /* ISO */
+    err |= demo_emit(&rec, &st, 6);
+
+    for (int k = 0; k < 5; ++k) {
+        hui_event_t cw = {HUI_EVT_DIAL_FRONT_CW, 0, 0};
+        hui_handle_event(&st, cw);
+        err |= demo_emit(&rec, &st, 2);
+    }
+
+    hui_switch_tab(&st, HUI_TAB_FOCUS);
+    st.focused_tile = 1;
+    err |= demo_emit(&rec, &st, 4);
+    hui_open_setting_modal(&st, HUI_SET_SUBJECT_REC);
+    err |= demo_emit(&rec, &st, 8);
+
+    hui_open_l3_sheet(&st, HUI_L3_AUTO_SUBJECT_POOL, true);
+    err |= demo_emit(&rec, &st, 6);
+    hui_toggle_auto_pool_bit(&st, 5); /* Toggle Train off briefly */
+    err |= demo_emit(&rec, &st, 5);
+    hui_toggle_auto_pool_bit(&st, 5); /* Back on */
+
+    /* Beat 3: Tap [Mode/MR] -> recall MR3 Open Gate 24p -> adaptive Movie Control screen */
+    hui_open_profiles(&st);
+    err |= demo_emit(&rec, &st, 6);
+    hui_apply_profile(&st, 2); /* MR3 Open Gate 24p (Movie) */
+    err |= demo_emit(&rec, &st, 6);
+    hui_switch_tab(&st, HUI_TAB_CONTROL);
+    st.focused_tile = 3; /* Live Audio dB meter */
+    err |= demo_emit(&rec, &st, 10);
+
+    /* Beat 4: Drive & Speed (Pre-Capture 0.5s + C5 Boost) -> WB Picker (drag 2D Tint Pad) */
+    hui_state_init(&st, &backend);
+    hui_switch_tab(&st, HUI_TAB_CAPTURE);
+    hui_open_setting_modal(&st, HUI_SET_DRIVE_MODE);
+    err |= demo_emit(&rec, &st, 8);
+
     hui_switch_tab(&st, HUI_TAB_CONTROL);
     hui_open_setting_modal(&st, HUI_SET_WHITE_BALANCE);
-    err |= dump_one(&st, out_dir, "11_picker_wb.png");
+    err |= demo_emit(&rec, &st, 4);
+    hui_rect_t pad = hui_layout_wb_tint_pad();
+    int pcx = pad.x + pad.w / 2;
+    int pcy = pad.y + pad.h / 2;
+    hui_event_t p_dn = {HUI_EVT_TOUCH_DOWN, pcx, pcy};
+    hui_handle_event(&st, p_dn);
+    for (int k = 1; k <= 8; ++k) {
+        hui_event_t p_mv = {HUI_EVT_TOUCH_MOVE, pcx + k * 7, pcy - k * 4};
+        hui_handle_event(&st, p_mv);
+        err |= demo_emit(&rec, &st, 1);
+    }
+    hui_event_t p_up = {HUI_EVT_TOUCH_UP, pcx + 56, pcy - 32};
+    hui_handle_event(&st, p_up);
+    err |= demo_emit(&rec, &st, 4);
 
+    /* Beat 5: FIND Quick-Jump Index -> Theme Showcase (Sunlight -> Night Red -> Obsidian) */
+    hui_open_find(&st, HUI_FIND_ACTION);
+    err |= demo_emit(&rec, &st, 6);
+    st.find_cat = HUI_FIND_VIDEO;
+    err |= demo_emit(&rec, &st, 6);
+
+    hui_switch_tab(&st, HUI_TAB_CONTROL);
+    st.focused_tile = 0;
+    hui_setting_set(&st, HUI_SET_THEME, HUI_THEME_SUNLIGHT);
+    hui_show_toast(&st, "Theme: Sunlight Boost");
+    err |= demo_emit(&rec, &st, 8);
+
+    hui_setting_set(&st, HUI_SET_THEME, HUI_THEME_NIGHT_RED);
+    hui_show_toast(&st, "Theme: Night Red (Dark-Adapted)");
+    err |= demo_emit(&rec, &st, 8);
+
+    hui_setting_set(&st, HUI_SET_THEME, HUI_THEME_OBSIDIAN);
+    hui_show_toast(&st, "Theme: Obsidian Matte");
+    err |= demo_emit(&rec, &st, 8);
+
+    printf("Recorded %d demo frames to %s\n", rec.frame_idx, out_dir);
     return err;
 }
 
@@ -295,6 +421,9 @@ static int run_dump_all_screens(const char *out_dir) {
 int main(int argc, char **argv) {
     if (argc >= 3 && strcmp(argv[1], "--dump-all-screens") == 0) {
         return run_dump_all_screens(argv[2]);
+    }
+    if (argc >= 3 && strcmp(argv[1], "--record-demo") == 0) {
+        return run_record_demo(argv[2]);
     }
 
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
@@ -331,14 +460,14 @@ int main(int argc, char **argv) {
     };
     hui_state_t st;
     hui_state_init(&st, &backend);
-    (void)g_fb_live;
 
-    printf("Hasselblad X2D II (HUI) Simulator Ready (1024x682)\n");
-    printf("  Mouse: Touch & Drag | Arrows/Enter/Backspace: D-pad\n");
-    printf("  [/]: Front Dial | -/=: Rear Dial | 1-5: Tabs | M/Esc: Toggle Overlay | P: Save PNG\n");
+    printf("Hasselblad X2D II (HUI) 2026 Simulator Ready (1024x682)\n");
+    printf("  Mouse: Touch & Drag (L0 Ribbon, Tiles, Scales, 2D WB Pad) | Arrows/Enter/Backspace: D-pad\n");
+    printf("  [/]: Front Dial | -/=: Rear Dial | 1-5: Tabs | G: FIND | R: Profiles | T: Theme | M/Esc: Live View | P: PNG\n");
 
     bool running = true;
     bool mouse_down = false;
+    uint32_t tick = 0;
 
     while (running) {
         SDL_Event sev;
@@ -366,23 +495,35 @@ int main(int argc, char **argv) {
             } else if (sev.type == SDL_KEYDOWN) {
                 switch (sev.key.keysym.sym) {
                 case SDLK_m:
-                case SDLK_ESCAPE:    hev.type = HUI_EVT_BTN_MENU; break;
-                case SDLK_UP:        hev.type = HUI_EVT_BTN_UP; break;
-                case SDLK_DOWN:      hev.type = HUI_EVT_BTN_DOWN; break;
-                case SDLK_LEFT:      hev.type = HUI_EVT_BTN_LEFT; break;
-                case SDLK_RIGHT:     hev.type = HUI_EVT_BTN_RIGHT; break;
+                case SDLK_ESCAPE:       hev.type = HUI_EVT_BTN_MENU; break;
+                case SDLK_UP:           hev.type = HUI_EVT_BTN_UP; break;
+                case SDLK_DOWN:         hev.type = HUI_EVT_BTN_DOWN; break;
+                case SDLK_LEFT:         hev.type = HUI_EVT_BTN_LEFT; break;
+                case SDLK_RIGHT:        hev.type = HUI_EVT_BTN_RIGHT; break;
                 case SDLK_RETURN:
-                case SDLK_KP_ENTER:  hev.type = HUI_EVT_BTN_CENTER; break;
-                case SDLK_BACKSPACE: hev.type = HUI_EVT_BTN_TRASH; break;
+                case SDLK_KP_ENTER:     hev.type = HUI_EVT_BTN_CENTER; break;
+                case SDLK_BACKSPACE:    hev.type = HUI_EVT_BTN_TRASH; break;
                 case SDLK_LEFTBRACKET:  hev.type = HUI_EVT_DIAL_FRONT_CCW; break;
                 case SDLK_RIGHTBRACKET: hev.type = HUI_EVT_DIAL_FRONT_CW; break;
                 case SDLK_MINUS:        hev.type = HUI_EVT_DIAL_REAR_CCW; break;
                 case SDLK_EQUALS:       hev.type = HUI_EVT_DIAL_REAR_CW; break;
-                case SDLK_1: hui_switch_tab(&st, HUI_TAB_CONTROL); break;
-                case SDLK_2: hui_switch_tab(&st, HUI_TAB_CAPTURE); break;
-                case SDLK_3: hui_switch_tab(&st, HUI_TAB_FOCUS); break;
-                case SDLK_4: hui_switch_tab(&st, HUI_TAB_VIDEO); break;
-                case SDLK_5: hui_switch_tab(&st, HUI_TAB_SYSTEM); break;
+                case SDLK_1: hui_state_set_overlay(&st, true); hui_switch_tab(&st, HUI_TAB_CONTROL); break;
+                case SDLK_2: hui_state_set_overlay(&st, true); hui_switch_tab(&st, HUI_TAB_CAPTURE); break;
+                case SDLK_3: hui_state_set_overlay(&st, true); hui_switch_tab(&st, HUI_TAB_FOCUS); break;
+                case SDLK_4: hui_state_set_overlay(&st, true); hui_switch_tab(&st, HUI_TAB_VIDEO); break;
+                case SDLK_5: hui_state_set_overlay(&st, true); hui_switch_tab(&st, HUI_TAB_SYSTEM); break;
+                case SDLK_g: hui_state_set_overlay(&st, true); hui_open_find(&st, st.find_cat); break;
+                case SDLK_r: hui_state_set_overlay(&st, true); hui_open_profiles(&st); break;
+                case SDLK_t:
+                    hui_setting_cycle(&st, HUI_SET_THEME);
+                    {
+                        char ts[24], msg[48];
+                        hui_setting_format_index(HUI_SET_THEME, st.cam.theme_idx, ts, (int)sizeof(ts));
+                        hui_str_copy(msg, (int)sizeof(msg), "Theme: ");
+                        hui_str_cat(msg, (int)sizeof(msg), ts);
+                        hui_show_toast(&st, msg);
+                    }
+                    break;
                 case SDLK_f: hev.type = HUI_EVT_BTN_FN; break;
                 case SDLK_p:
                     composite_frame(&st, g_fb_comp);
@@ -401,6 +542,14 @@ int main(int argc, char **argv) {
             }
         }
 
+        hui_tick_toast(&st);
+        tick++;
+        if ((tick % 10u) == 0u && st.cam.shoot_mode == HUI_MODE_MOVIE) {
+            st.cam.audio_level_l = 52 + (int)((tick / 10u * 7u) % 28u);
+            st.cam.audio_level_r = 46 + (int)((tick / 10u * 11u) % 26u);
+            st.dirty = true;
+        }
+
         if (st.dirty) {
             composite_frame(&st, g_fb_comp);
             SDL_UpdateTexture(tex, NULL, g_fb_comp, HUI_WIDTH * (int)sizeof(uint32_t));
@@ -410,7 +559,7 @@ int main(int argc, char **argv) {
         SDL_RenderClear(ren);
         SDL_RenderCopy(ren, tex, NULL, NULL);
         SDL_RenderPresent(ren);
-        SDL_Delay(8);
+        SDL_Delay(16);
     }
 
     SDL_DestroyTexture(tex);

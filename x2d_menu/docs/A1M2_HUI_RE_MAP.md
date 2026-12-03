@@ -47,8 +47,12 @@ Because every function below is exported in `libObj.so`'s `.dynsym`, camera-side
 | `GraphicsEngine::drawFramebuffer()` | `0x17151c` | `void drawFramebuffer(void *self)` | Triggers OSD flush/composition onto the LCD/EVF (`_ZN2ux6gfxeng14GraphicsEngine15drawFramebufferEv`) |
 
 **Blit strategy (`x2d_menu/platform/a1m2/`):**
-1. The read-only recon probe (`libJit_a1m2_hui_recon.so`) calls `GRM_screenGetOnBitmap`, `GRM_bitmapGetFormat`, `GRM_bitmapGetSize`, `GRM_bitmapGetRowPixelCount`, and `GraphicsEngine::getFramebufferWidth/Height` (zero writes!) to confirm the live OSD dimensions, stride, and `BMP_PixelFormat` enum on physical hardware.
-2. When HUI is active, the A1 II backend locks the OSD bitmap with `GRM_fbrmLockSwap` + `GRM_bitmapWriteLockBits(bmp, 0, &dst)`, scales/converts our `1024 × 682` `ARGB8888` framebuffer into the OSD pixel format/dimensions (direct 1:1 copy if `1024×682` ARGB8888, or clean bilinear/nearest resample + channel-order conversion if the OSD plane runs at `640×480` or `RGBA8888`/`BGRA8888`), unlocks with `GRM_bitmapWriteUnlockBits` + `GRM_fbrmUnlockSwap`, and notifies `GraphicsEngine::drawFramebuffer()`.
+1. Cross-firmware analysis of `libObj.so` confirms the A1 II live OSD plane runs at **`640 × 480`** (hardware-scaled by the display engine onto the `1024 × 682` rear LCD), using `BMP_PixelFormat` `fmt=1` (**`RGBA4444`**, 16bpp) or `fmt=2` (**`RGBA8888`**, 32bpp).
+2. The read-only recon probe (`libJit_a1m2_hui_recon.so`) calls `GRM_screenGetOnBitmap`, `GRM_bitmapGetFormat`, `GRM_bitmapGetSize`, `GRM_bitmapGetRowPixelCount`, and `GraphicsEngine::getFramebufferWidth/Height` (zero writes!) to confirm the exact runtime mode on physical hardware.
+3. When HUI is active, `hui_a1m2_overlay.c` locks the OSD bitmap with `GRM_fbrmLockSwap` + `GRM_bitmapWriteLockBits(bmp, 0, &dst)` and adapts automatically:
+   - **1024×682 native**: direct 1:1 channel-converted copy (`ARGB8888` → `RGBA8888` / `RGBA4444` / `ARGB8888`).
+   - **640×480 hardware OSD plane**: area-averaged **box-filtered downscale** from our internal `1024 × 682` high-res `ARGB8888` render buffer into `640 × 480` (preserving crisp anti-aliased typography and 1px hairlines without nearest-neighbor aliasing!), packed directly into `RGBA8888` (`fmt=2`) or `RGBA4444` (`fmt=1`).
+   - Touch `(x, y)` coordinates from `ds_event` (`+0x20`, `+0x24`) are auto-mapped from `640 × 480` (or native `1024 × 682`) into HUI's `1024 × 682` logical layout space.
 
 ---
 

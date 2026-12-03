@@ -5,6 +5,16 @@
  * (staged in RAM disk, loaded with RTLD_NOW | RTLD_GLOBAL | RTLD_NODELETE by
  * libJit_a1m2_hui_install.so).
  *
+ * Display / OSD Support (verified against libObj.so):
+ *   - Supports BOTH native 1024x682 AND A1 II's 640x480 hardware OSD plane
+ *     (hardware-scaled by Sony's display engine to the 1024x682 rear LCD).
+ *   - Uses area-averaged box-filtered downscaling from the internal 1024x682
+ *     ARGB8888 framebuffer to 640x480 so anti-aliased Avenir Next typography
+ *     and 1px hairlines remain crisp without nearest-neighbor aliasing.
+ *   - Supports BMP_PixelFormat fmt=1 (RGBA4444, 16bpp) and fmt=2 (RGBA8888, 32bpp)
+ *     plus ARGB8888 fallback, auto-detected via GRM_bitmapGetFormat().
+ *   - Auto-maps incoming ds_event touch (x, y) from 640x480 or 1024x682 space.
+ *
  * SAFETY (AGENTS.md):
  *   - Strictly RAM-only. Zero writes to flash, /etc, /setting, Backup.bin, or media.
  *   - NEVER calls Backup_write* or any card format/partition tool.
@@ -73,15 +83,153 @@ typedef struct {
     pfn_gfx_get_u16       gfx_get_h;
     pfn_gfx_draw_fb       gfx_draw_fb;
 
-    /* Live detected OSD dimensions (updated on blit, defaults to 1024x682) */
+    /* Live detected OSD dimensions & format (defaults to A1 II hardware 640x480 RGBA8888) */
     int osd_w;
     int osd_h;
+    int osd_fmt;
 } a1m2_runtime_t;
 
-/* Static zero-malloc buffers (2.79 MB ARGB8888 framebuffer in BSS) */
+/* Static zero-malloc buffers (2.79 MB ARGB8888 internal render framebuffer in BSS) */
 static uint32_t       g_fb[HUI_WIDTH * HUI_HEIGHT];
 static hui_state_t    g_hui;
 static a1m2_runtime_t g_rt;
+
+/* ------------------------------------------------------------------ Pixel Format & Box-Filtered Downscaler */
+static inline uint16_t pack_rgba4444(uint32_t a, uint32_t r, uint32_t g, uint32_t b)
+{
+    return (uint16_t)(((r >> 4) << 12) | ((g >> 4) << 8) | ((b >> 4) << 4) | (a >> 4));
+}
+
+static inline uint32_t pack_rgba8888(uint32_t a, uint32_t r, uint32_t g, uint32_t b)
+{
+    /* Little-endian memory order R, G, B, A */
+    return (a << 24) | (b << 16) | (g << 8) | r;
+}
+
+static inline uint32_t pack_argb8888(uint32_t a, uint32_t r, uint32_t g, uint32_t b)
+{
+    return (a << 24) | (r << 16) | (g << 8) | b;
+}
+
+/*
+ * Blit and convert our 1024x682 ARGB8888 framebuffer into the hardware OSD bitmap.
+ * Supports:
+ *   - 1024x682 native (1:1 channel pack)
+ *   - 640x480 (or any smaller size) using exact integer box-filtered area averaging
+ *   - fmt == A1M2_BMP_FMT_RGBA4444 (16bpp), fmt == A1M2_BMP_FMT_RGBA8888 (32bpp),
+ *     or fallback ARGB8888 (32bpp).
+ */
+__attribute__((visibility("default")))
+void hui_a1m2_blit_convert(const uint32_t *src_argb,
+                           void *dst_raw,
+                           int dst_w, int dst_h, int stride_px,
+                           int bmp_fmt)
+{
+    if (!src_argb || !dst_raw || dst_w <= 0 || dst_h <= 0 || stride_px < dst_w) return;
+
+    const bool is_16bpp = (bmp_fmt == A1M2_BMP_FMT_RGBA4444);
+    const bool is_rgba  = (bmp_fmt == A1M2_BMP_FMT_RGBA8888);
+
+    if (dst_w == HUI_WIDTH && dst_h == HUI_HEIGHT) {
+        for (int y = 0; y < HUI_HEIGHT; y++) {
+            const uint32_t *srow = src_argb + y * HUI_WIDTH;
+            if (is_16bpp) {
+                uint16_t *drow = (uint16_t *)dst_raw + y * stride_px;
+                for (int x = 0; x < HUI_WIDTH; x++) {
+                    uint32_t p = srow[x];
+                    drow[x] = pack_rgba4444((p >> 24) & 0xFFu, (p >> 16) & 0xFFu,
+                                            (p >> 8) & 0xFFu, p & 0xFFu);
+                }
+            } else {
+                uint32_t *drow = (uint32_t *)dst_raw + y * stride_px;
+                if (is_rgba) {
+                    for (int x = 0; x < HUI_WIDTH; x++) {
+                        uint32_t p = srow[x];
+                        drow[x] = pack_rgba8888((p >> 24) & 0xFFu, (p >> 16) & 0xFFu,
+                                                (p >> 8) & 0xFFu, p & 0xFFu);
+                    }
+                } else {
+                    for (int x = 0; x < HUI_WIDTH; x++) {
+                        drow[x] = srow[x];
+                    }
+                }
+            }
+        }
+        return;
+    }
+
+    /* Area-averaged box-filtered downscale (e.g. 1024x682 -> 640x480) */
+    for (int y = 0; y < dst_h; y++) {
+        int sy0 = (y * HUI_HEIGHT) / dst_h;
+        int sy1 = ((y + 1) * HUI_HEIGHT) / dst_h;
+        if (sy1 <= sy0) sy1 = sy0 + 1;
+        if (sy1 > HUI_HEIGHT) sy1 = HUI_HEIGHT;
+
+        uint16_t *drow16 = (uint16_t *)dst_raw + y * stride_px;
+        uint32_t *drow32 = (uint32_t *)dst_raw + y * stride_px;
+
+        for (int x = 0; x < dst_w; x++) {
+            int sx0 = (x * HUI_WIDTH) / dst_w;
+            int sx1 = ((x + 1) * HUI_WIDTH) / dst_w;
+            if (sx1 <= sx0) sx1 = sx0 + 1;
+            if (sx1 > HUI_WIDTH) sx1 = HUI_WIDTH;
+
+            uint32_t sa = 0, sr = 0, sg = 0, sb = 0, cnt = 0;
+            for (int sy = sy0; sy < sy1; sy++) {
+                const uint32_t *srow = src_argb + sy * HUI_WIDTH;
+                for (int sx = sx0; sx < sx1; sx++) {
+                    uint32_t p = srow[sx];
+                    sa += (p >> 24) & 0xFFu;
+                    sr += (p >> 16) & 0xFFu;
+                    sg += (p >> 8)  & 0xFFu;
+                    sb +=  p        & 0xFFu;
+                    cnt++;
+                }
+            }
+            if (cnt > 1u) {
+                uint32_t half = cnt >> 1;
+                sa = (sa + half) / cnt;
+                sr = (sr + half) / cnt;
+                sg = (sg + half) / cnt;
+                sb = (sb + half) / cnt;
+            }
+
+            if (is_16bpp) {
+                drow16[x] = pack_rgba4444(sa, sr, sg, sb);
+            } else if (is_rgba) {
+                drow32[x] = pack_rgba8888(sa, sr, sg, sb);
+            } else {
+                drow32[x] = pack_argb8888(sa, sr, sg, sb);
+            }
+        }
+    }
+}
+
+/*
+ * Map incoming hardware touch coordinates into HUI's 1024x682 logical coordinate space.
+ * Handles BOTH 640x480 OSD-space coordinates and native 1024x682 panel-space coordinates.
+ */
+__attribute__((visibility("default")))
+void hui_a1m2_map_touch(int raw_x, int raw_y, int osd_w, int osd_h, int *out_x, int *out_y)
+{
+    int tx = raw_x;
+    int ty = raw_y;
+
+    /* If OSD plane is e.g. 640x480 and incoming coordinates fit within it, scale cleanly to 1024x682.
+     * If firmware already delivers native 1024x682 coordinates (tx > osd_w or ty > osd_h), keep 1:1. */
+    if (osd_w > 0 && osd_h > 0 && (osd_w != HUI_WIDTH || osd_h != HUI_HEIGHT)) {
+        if (raw_x >= 0 && raw_x <= osd_w && raw_y >= 0 && raw_y <= osd_h) {
+            tx = (raw_x * HUI_WIDTH + (osd_w / 2)) / osd_w;
+            ty = (raw_y * HUI_HEIGHT + (osd_h / 2)) / osd_h;
+        }
+    }
+    if (tx < 0) tx = 0;
+    if (tx >= HUI_WIDTH) tx = HUI_WIDTH - 1;
+    if (ty < 0) ty = 0;
+    if (ty >= HUI_HEIGHT) ty = HUI_HEIGHT - 1;
+    if (out_x) *out_x = tx;
+    if (out_y) *out_y = ty;
+}
 
 /* ------------------------------------------------------------------ OSD Blit via libObj.so GRM */
 static void a1m2_resolve_grm(a1m2_runtime_t *rt)
@@ -99,8 +247,9 @@ static void a1m2_resolve_grm(a1m2_runtime_t *rt)
     rt->gfx_get_w         = (pfn_gfx_get_u16)      dlsym(NULL, "_ZNK2ux6gfxeng14GraphicsEngine19getFramebufferWidthEv");
     rt->gfx_get_h         = (pfn_gfx_get_u16)      dlsym(NULL, "_ZNK2ux6gfxeng14GraphicsEngine20getFramebufferHeightEv");
     rt->gfx_draw_fb       = (pfn_gfx_draw_fb)      dlsym(NULL, "_ZN2ux6gfxeng14GraphicsEngine15drawFramebufferEv");
-    rt->osd_w = HUI_WIDTH;
-    rt->osd_h = HUI_HEIGHT;
+    rt->osd_w   = (int)A1M2_OSD_PLANE_WIDTH;
+    rt->osd_h   = (int)A1M2_OSD_PLANE_HEIGHT;
+    rt->osd_fmt = A1M2_BMP_FMT_RGBA8888;
 }
 
 static void a1m2_blit_fb(a1m2_runtime_t *rt, const uint32_t *src_argb)
@@ -110,9 +259,10 @@ static void a1m2_blit_fb(a1m2_runtime_t *rt, const uint32_t *src_argb)
     void *bmp = NULL;
     if (rt->grm_get_on_bmp(&bmp) != 0 || !bmp) return;
 
-    int dst_w = HUI_WIDTH;
-    int dst_h = HUI_HEIGHT;
-    int stride_px = HUI_WIDTH;
+    int dst_w = (int)A1M2_OSD_PLANE_WIDTH;
+    int dst_h = (int)A1M2_OSD_PLANE_HEIGHT;
+    int stride_px = dst_w;
+    int bmp_fmt = A1M2_BMP_FMT_RGBA8888;
     size_t bmp_bytes = 0;
 
     if (rt->gfx_get_inst && rt->gfx_get_w && rt->gfx_get_h) {
@@ -123,6 +273,18 @@ static void a1m2_blit_fb(a1m2_runtime_t *rt, const uint32_t *src_argb)
             if (fw >= 320 && fw <= 2048 && fh >= 240 && fh <= 1200) {
                 dst_w = (int)fw;
                 dst_h = (int)fh;
+                stride_px = dst_w;
+            }
+        }
+    }
+    if (rt->grm_bmp_get_rect) {
+        void *rec = NULL;
+        if (rt->grm_bmp_get_rect(bmp, &rec) == 0 && rec) {
+            const int16_t *q = (const int16_t *)rec;
+            if (q[2] >= 320 && q[2] <= 2048 && q[3] >= 240 && q[3] <= 1200) {
+                dst_w = (int)q[2];
+                dst_h = (int)q[3];
+                stride_px = dst_w;
             }
         }
     }
@@ -132,38 +294,30 @@ static void a1m2_blit_fb(a1m2_runtime_t *rt, const uint32_t *src_argb)
             stride_px = (int)rp;
         }
     }
+    if (rt->grm_bmp_get_fmt) {
+        int32_t f = -1;
+        if (rt->grm_bmp_get_fmt(bmp, &f) == 0 && f >= 0) {
+            bmp_fmt = (int)f;
+        }
+    }
     if (rt->grm_bmp_get_size) {
         rt->grm_bmp_get_size(bmp, &bmp_bytes);
     }
 
-    rt->osd_w = dst_w;
-    rt->osd_h = dst_h;
+    rt->osd_w   = dst_w;
+    rt->osd_h   = dst_h;
+    rt->osd_fmt = bmp_fmt;
 
-    /* Only blit directly into 32bpp OSD bitmaps (guard against buffer overrun) */
-    size_t needed = (size_t)stride_px * (size_t)dst_h * 4u;
+    /* Guard against buffer overrun for both 16bpp RGBA4444 and 32bpp RGBA8888 */
+    size_t bpp = (bmp_fmt == A1M2_BMP_FMT_RGBA4444) ? 2u : 4u;
+    size_t needed = (size_t)stride_px * (size_t)dst_h * bpp;
     if (bmp_bytes != 0 && bmp_bytes < needed) return;
 
     if (rt->grm_lock_swap) rt->grm_lock_swap();
 
     void *dst_raw = NULL;
     if (rt->grm_bmp_wlock(bmp, 0, &dst_raw) == 0 && dst_raw) {
-        uint32_t *dst = (uint32_t *)dst_raw;
-        if (dst_w == HUI_WIDTH && dst_h == HUI_HEIGHT && stride_px == HUI_WIDTH) {
-            for (int i = 0; i < HUI_WIDTH * HUI_HEIGHT; i++) {
-                dst[i] = src_argb[i];
-            }
-        } else {
-            /* Clean fixed-point nearest-neighbor resample for scaled OSD planes (e.g. 640x480) */
-            for (int y = 0; y < dst_h; y++) {
-                int sy = (y * HUI_HEIGHT) / dst_h;
-                const uint32_t *srow = src_argb + sy * HUI_WIDTH;
-                uint32_t *drow = dst + y * stride_px;
-                for (int x = 0; x < dst_w; x++) {
-                    int sx = (x * HUI_WIDTH) / dst_w;
-                    drow[x] = srow[sx];
-                }
-            }
-        }
+        hui_a1m2_blit_convert(src_argb, dst_raw, dst_w, dst_h, stride_px, bmp_fmt);
         rt->grm_bmp_wunlock(bmp);
     }
 
@@ -293,14 +447,11 @@ static hui_event_t translate_ds_event(const uint8_t *raw)
     ev.y = 0;
 
     uint32_t code = *(const uint32_t *)(raw + A1M2_DSEVENT_OFF_EVENT_ID);
-    int32_t tx = *(const int32_t *)(raw + A1M2_DSEVENT_OFF_TOUCH_X);
-    int32_t ty = *(const int32_t *)(raw + A1M2_DSEVENT_OFF_TOUCH_Y);
+    int32_t raw_x = *(const int32_t *)(raw + A1M2_DSEVENT_OFF_TOUCH_X);
+    int32_t raw_y = *(const int32_t *)(raw + A1M2_DSEVENT_OFF_TOUCH_Y);
 
-    /* Scale touch coordinates if OSD plane differs from 1024x682 */
-    if (g_rt.osd_w > 0 && g_rt.osd_h > 0 && (g_rt.osd_w != HUI_WIDTH || g_rt.osd_h != HUI_HEIGHT)) {
-        tx = (tx * HUI_WIDTH) / g_rt.osd_w;
-        ty = (ty * HUI_HEIGHT) / g_rt.osd_h;
-    }
+    int tx = 0, ty = 0;
+    hui_a1m2_map_touch((int)raw_x, (int)raw_y, g_rt.osd_w, g_rt.osd_h, &tx, &ty);
 
     switch (code) {
         case A1M2_EV_TOUCH_PRESS:      ev.type = HUI_EVT_TOUCH_DOWN; ev.x = tx; ev.y = ty; break;
