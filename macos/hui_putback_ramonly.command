@@ -1,5 +1,6 @@
 #!/bin/bash
 # A1 II (firmware 4.00): RAM-ONLY HUI Menu Putback (restores stock appFw.so in RAM without rebooting).
+# Options: -y/--yes (no prompts, defaults to 4.00), --dry-run, --selftest
 printf '\033]0;%s\007' "A1 II HUI Menu Putback (RAM-only)"
 cd "$(dirname "$0")" || exit 1
 close() { echo; read -r -p "Press Return to close. "; exit "$1"; }
@@ -12,12 +13,25 @@ if [ -z "$PY" ]; then
   echo "No Python with pyusb, pycryptodomex, unicorn and pyelftools found. Set HUI_PY to one."
   close 1
 fi
-case " $* " in
-  *" --dry-run "*|*" --selftest "*) "$PY" -B "$SCRIPT" putback "$@"; close $? ;;
+AUTO=0; EXTRA=()
+for arg in "$@"; do
+  case "$arg" in
+    -y|--yes) AUTO=1 ;;
+    *) EXTRA+=("$arg") ;;
+  esac
+done
+case " ${EXTRA[*]} " in
+  *" --dry-run "*|*" --selftest "*) "$PY" -B "$SCRIPT" putback "${EXTRA[@]}"; close $? ;;
 esac
-read -r -p "Firmware version shown in the camera's menu (Setup, Version), e.g. 4.00: " FWV
+FWV="4.00"
+if [ "$AUTO" -eq 0 ]; then
+  read -r -p "Firmware version [4.00]: " INPUT_FW
+  FWV="${INPUT_FW:-4.00}"
+fi
 echo "macOS asks for your password: taking the camera over from its own USB driver needs admin rights."
 sudo /bin/bash -c 'trap : INT; private=$1; shift; "$@"; status=$?
   [ -d "$private" ] && chown -R "$SUDO_UID:$SUDO_GID" "$private"; exit $status' \
-  run "$PRIVATE" "$PY" -B "$SCRIPT" putback --go --writes-memory --firmware-shown "$FWV" "$@"
-close $?
+  run "$PRIVATE" "$PY" -B "$SCRIPT" putback --go --writes-memory --firmware-shown "$FWV" "${EXTRA[@]}"
+rc=$?
+[ "$AUTO" -eq 1 ] && exit "$rc"
+close "$rc"
