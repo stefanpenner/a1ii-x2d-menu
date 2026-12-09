@@ -775,21 +775,54 @@ int hui_a1m2_on_input_event(void *ds_event)
         if (ev.type != HUI_EVT_BTN_MENU) return 0;
     }
 
-    uint32_t cat  = *(const uint32_t *)(raw + A1M2_DSEVENT_OFF_CATEGORY);
     uint32_t code = *(const uint32_t *)(raw + A1M2_DSEVENT_OFF_EVENT_ID);
-    /* Only swallow physical key/dial (cat 0 / 0x02xxxxxx) and touch (cat 5 / 0x03xxxxxx) events.
-     * NEVER swallow system/USB/power/lens events (cat 1..4) — swallowing USB-connect prevented
-     * Sony from entering USB Mass Storage mode when plugging in the cable while HUI was open! */
-    bool is_input_ev = (ev.type != HUI_EVT_NONE) || (cat == 0u) || (cat == 5u) ||
-                       ((code >> 24) == 0x02u) || ((code >> 24) == 0x03u);
     bool consumed = false;
     if (ev.type != HUI_EVT_NONE) {
         consumed = hui_handle_event(&g_hui, ev);
-    } else if (is_input_ev) {
-        consumed = true;
     } else {
-        /* Non-input system/USB event while overlay open: pass through to Sony untouched */
-        consumed = false;
+        /* Only swallow release/repeat halves of the exact navigation keys HUI already consumes.
+         * EVERY other physical camera button (shutter S1/S2, power switch, movie rec, AF-ON,
+         * mode/drive/EV dials, lens buttons, USB/system events) passes straight through to Sony! */
+        switch (code) {
+            case 0x02010001U: /* UP_OFF */
+            case 0x02010004U: /* DOWN_OFF */
+            case 0x02010007U: /* LEFT_OFF */
+            case 0x0201000AU: /* RIGHT_OFF */
+            case 0x0201000DU: /* ENTER_OFF */
+            case 0x0201000EU: /* ENTER_REPEAT */
+            case 0x02010010U: /* MENU_OFF */
+            case 0x02010012U: /* JOY_UP_OFF */
+            case 0x02010015U: /* JOY_DOWN_OFF */
+            case 0x02010018U: /* JOY_LEFT_OFF */
+            case 0x0201001BU: /* JOY_RIGHT_OFF */
+            case 0x0201001EU: /* JOY_ENTER_OFF */
+            case 0x0201001FU: /* JOY_ENTER_REPEAT */
+            case 0x02020001U: /* FN_OFF */
+            case 0x02020002U: /* FN_REPEAT */
+            case 0x02020004U: /* PLAY_OFF */
+            case 0x02030001U: /* DELETE_OFF */
+            case 0x02150001U: /* C1_OFF */
+            case 0x02150004U: /* C2_OFF */
+            case 0x02150007U: /* C3_OFF */
+            case 0x0215000AU: /* C4_OFF */
+            case 0x0215000DU: /* C5_OFF */
+                consumed = true;
+                break;
+            case 0x02070000U: /* CAP_ON (shutter) */
+            case 0x02060002U: /* MOVIE_ON */
+            case 0x020F0003U: /* MODEL_POWER */
+            case 0x020F0004U: /* POWER_ON */
+            case 0x020F0005U: /* POWER_OFF */
+            case 0x020F0006U: /* POWER */
+            case 0x020F00FAU: /* S1_AND_S2_ON */
+                /* Auto-close HUI cleanly (unfreeze swap, clear OSD) and let Sony handle it! */
+                hui_state_set_overlay(&g_hui, false);
+                consumed = false;
+                break;
+            default:
+                consumed = false;
+                break;
+        }
     }
     if (consumed && g_hui.overlay_open && g_hui.dirty) {
         hui_render(&g_hui, g_fb);
