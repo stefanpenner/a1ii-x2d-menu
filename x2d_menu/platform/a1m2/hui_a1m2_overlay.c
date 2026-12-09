@@ -102,13 +102,84 @@ static uint16_t       g_osd16[A1M2_OSD_PLANE_WIDTH * A1M2_OSD_PLANE_HEIGHT];
 static hui_state_t    g_hui;
 static a1m2_runtime_t g_rt;
 
+/* Compact RAM-disk flight recorder (/tmp_wbshd/hui_trace.txt, flushed on MENU toggle & every 8 events) */
+#define HUI_TRACE_CAP 4096U
+static char     g_trace_buf[HUI_TRACE_CAP];
+static uint32_t g_trace_len = 0;
+static uint32_t g_trace_ev_cnt = 0;
+
+static long hui_sc(long n, long a, long b, long c, long d)
+{
+    register long x8 __asm__("x8") = n;
+    register long x0 __asm__("x0") = a;
+    register long x1 __asm__("x1") = b;
+    register long x2 __asm__("x2") = c;
+    register long x3 __asm__("x3") = d;
+    __asm__ volatile("svc #0" : "+r"(x0) : "r"(x8), "r"(x1), "r"(x2), "r"(x3) : "memory", "cc");
+    return x0;
+}
+
+static void trace_str(const char *s)
+{
+    while (*s) {
+        if (g_trace_len >= HUI_TRACE_CAP - 128U) {
+            /* Drop oldest half cleanly at newline boundary */
+            uint32_t cut = HUI_TRACE_CAP / 2U;
+            while (cut < g_trace_len && g_trace_buf[cut] != '\n') cut++;
+            if (cut < g_trace_len) cut++;
+            uint32_t rem = g_trace_len - cut;
+            for (uint32_t i = 0; i < rem; i++) g_trace_buf[i] = g_trace_buf[cut + i];
+            g_trace_len = rem;
+        }
+        g_trace_buf[g_trace_len++] = *s++;
+    }
+}
+
+static void trace_hex32(uint32_t v)
+{
+    static const char hx[] = "0123456789abcdef";
+    char b[11];
+    b[0] = '0'; b[1] = 'x';
+    for (int i = 0; i < 8; i++) b[2 + i] = hx[(v >> (28 - 4 * i)) & 0xFu];
+    b[10] = 0;
+    trace_str(b);
+}
+
+static void trace_int(int v)
+{
+    char b[16]; int i = 15, neg = v < 0;
+    unsigned int u = neg ? (unsigned int)(-v) : (unsigned int)v;
+    b[i] = 0;
+    do { b[--i] = (char)('0' + (u % 10u)); u /= 10u; } while (u);
+    if (neg) b[--i] = '-';
+    trace_str(b + i);
+}
+
+static void trace_flush(void)
+{
+    if (!g_rt.grm_present || g_trace_len == 0) return; /* only write on real camera */
+    /* NR_openat=56, AT_FDCWD=-100, O_WRONLY|O_CREAT|O_TRUNC = 1|0x40|0x200 */
+    long fd = hui_sc(56, -100, (long)"/tmp_wbshd/hui_trace.txt", 1 | 0x40 | 0x200, 0644);
+    if (fd >= 0) {
+        (void)hui_sc(64, fd, (long)g_trace_buf, (long)g_trace_len, 0);
+        (void)hui_sc(57, fd, 0, 0, 0);
+    }
+}
+
 extern void *memcpy(void *dst, const void *src, size_t n);
 extern void *memset(void *dst, int c, size_t n);
 
 /* ------------------------------------------------------------------ Pixel Format & Box-Filtered Downscaler */
+static inline uint32_t quant4(uint32_t c)
+{
+    /* Fast zero-division nearest-level 8-bit -> 4-bit quantization */
+    uint32_t q = (c + 8u) >> 4;
+    return (q > 15u) ? 15u : q;
+}
+
 static inline uint16_t pack_rgba4444(uint32_t a, uint32_t r, uint32_t g, uint32_t b)
 {
-    return (uint16_t)(((r >> 4) << 12) | ((g >> 4) << 8) | ((b >> 4) << 4) | (a >> 4));
+    return (uint16_t)((quant4(r) << 12) | (quant4(g) << 8) | (quant4(b) << 4) | quant4(a));
 }
 
 static inline uint32_t pack_rgba8888(uint32_t a, uint32_t r, uint32_t g, uint32_t b)
@@ -201,14 +272,21 @@ void hui_a1m2_blit_convert(const uint32_t *src_argb,
             int sx1 = sx1_lut[x];
 
             uint32_t sa = 0, sr = 0, sg = 0, sb = 0, cnt = 0;
+            uint32_t mr = 0, mg = 0, mb = 0;
             for (int sy = sy0; sy < sy1; sy++) {
                 const uint32_t *srow = src_argb + sy * HUI_WIDTH;
                 for (int sx = sx0; sx < sx1; sx++) {
                     uint32_t p = srow[sx];
+                    uint32_t cr = (p >> 16) & 0xFFu;
+                    uint32_t cg = (p >> 8)  & 0xFFu;
+                    uint32_t cb =  p        & 0xFFu;
                     sa += (p >> 24) & 0xFFu;
-                    sr += (p >> 16) & 0xFFu;
-                    sg += (p >> 8)  & 0xFFu;
-                    sb +=  p        & 0xFFu;
+                    sr += cr;
+                    sg += cg;
+                    sb += cb;
+                    if (cr > mr) mr = cr;
+                    if (cg > mg) mg = cg;
+                    if (cb > mb) mb = cb;
                     cnt++;
                 }
             }
@@ -226,6 +304,10 @@ void hui_a1m2_blit_convert(const uint32_t *src_argb,
                     sg = (sg + half) / cnt;
                     sb = (sb + half) / cnt;
                 }
+                /* Subtle 3:1 avg:peak edge preservation keeps 1px hairlines & thin text crisp on 640x480 */
+                sr = (sr * 3u + mr + 2u) >> 2;
+                sg = (sg * 3u + mg + 2u) >> 2;
+                sb = (sb * 3u + mb + 2u) >> 2;
             }
 
             if (is_16bpp) {
@@ -552,15 +634,17 @@ static hui_event_t translate_ds_event(const uint8_t *raw)
     ev.y = 0;
 
     uint32_t code = *(const uint32_t *)(raw + A1M2_DSEVENT_OFF_EVENT_ID);
-    int32_t raw_x = *(const int32_t *)(raw + A1M2_DSEVENT_OFF_TOUCH_X);
-    int32_t raw_y = *(const int32_t *)(raw + A1M2_DSEVENT_OFF_TOUCH_Y);
+    int16_t raw_x = *(const int16_t *)(raw + A1M2_DSEVENT_OFF_TOUCH_X);
+    int16_t raw_y = *(const int16_t *)(raw + A1M2_DSEVENT_OFF_TOUCH_Y);
 
     int tx = 0, ty = 0;
     hui_a1m2_map_touch((int)raw_x, (int)raw_y, g_rt.osd_w, g_rt.osd_h, &tx, &ty);
 
     switch (code) {
-        case A1M2_EV_TOUCH_PRESS:      ev.type = HUI_EVT_TOUCH_DOWN; ev.x = tx; ev.y = ty; break;
-        case A1M2_EV_TOUCH_MOVE:       ev.type = HUI_EVT_TOUCH_MOVE; ev.x = tx; ev.y = ty; break;
+        case A1M2_EV_TOUCH_PRESS:
+        case A1M2_EV_TOUCH_DOUBLE_TAP: ev.type = HUI_EVT_TOUCH_DOWN; ev.x = tx; ev.y = ty; break;
+        case A1M2_EV_TOUCH_MOVE:
+        case A1M2_EV_TOUCH_FLICK:      ev.type = HUI_EVT_TOUCH_MOVE; ev.x = tx; ev.y = ty; break;
         case A1M2_EV_TOUCH_RELEASE:    ev.type = HUI_EVT_TOUCH_UP;   ev.x = tx; ev.y = ty; break;
 
         case A1M2_EV_KEY_MENU_ON:      ev.type = HUI_EVT_BTN_MENU;   break;
@@ -579,11 +663,13 @@ static hui_event_t translate_ds_event(const uint8_t *raw)
         case A1M2_EV_KEY_ENTER_ON:
         case A1M2_EV_JOY_ENTER_ON:     ev.type = HUI_EVT_BTN_CENTER; break;
         case A1M2_EV_KEY_FN_ON:        ev.type = HUI_EVT_BTN_FN;     break;
-        case A1M2_EV_KEY_DELETE_ON:    ev.type = HUI_EVT_BTN_TRASH;  break;
+        case A1M2_EV_KEY_DELETE_ON:
+        case A1M2_EV_KEY_PLAY_ON:      ev.type = HUI_EVT_BTN_TRASH;  break;
         case A1M2_EV_KEY_C1_ON:        ev.type = HUI_EVT_BTN_C1;     break;
         case A1M2_EV_KEY_C2_ON:        ev.type = HUI_EVT_BTN_C2;     break;
         case A1M2_EV_KEY_C3_ON:        ev.type = HUI_EVT_BTN_C3;     break;
-        case A1M2_EV_KEY_C4_ON:        ev.type = HUI_EVT_BTN_C4;     break;
+        case A1M2_EV_KEY_C4_ON:
+        case A1M2_EV_KEY_C5_ON:        ev.type = HUI_EVT_BTN_C4;     break;
 
         case A1M2_EV_FRONT_DIAL_RIGHT:
         case A1M2_EV_WHEEL_RIGHT:      ev.type = HUI_EVT_DIAL_FRONT_CW;  break;
@@ -609,22 +695,36 @@ int hui_a1m2_on_input_event(void *ds_event)
     if (!ds_event || g_rt.shutting_down) return 0;
     if (!g_rt.initialized) hui_a1m2_init(0);
 
-    hui_event_t ev = translate_ds_event((const uint8_t *)ds_event);
+    const uint8_t *raw = (const uint8_t *)ds_event;
+    hui_event_t ev = translate_ds_event(raw);
 
     /* When overlay is CLOSED, ONLY the MENU button enters HUI. Everything else passes through
      * untouched to Sony's stock firmware (prevents L0 speed-edit from swallowing stock dials). */
-    if (!g_hui.overlay_open) {
+    bool was_open = g_hui.overlay_open;
+    if (!was_open) {
         if (ev.type != HUI_EVT_BTN_MENU) return 0;
-    } else if (ev.type == HUI_EVT_NONE) {
-        /* When overlay is OPEN, swallow unrecognized key/touch noise so stock UI never moves */
-        return 1;
     }
 
-    bool consumed = hui_handle_event(&g_hui, ev);
+    bool consumed = (ev.type == HUI_EVT_NONE) ? true : hui_handle_event(&g_hui, ev);
     if (consumed && g_hui.overlay_open && g_hui.dirty) {
         hui_render(&g_hui, g_fb);
         g_hui.dirty = false;
         a1m2_blit_fb(&g_rt, g_fb);
+    }
+
+    /* Record compact flight-recorder line for every handled/open event */
+    trace_str("ev="); trace_hex32(*(const uint32_t *)(raw + A1M2_DSEVENT_OFF_EVENT_ID));
+    trace_str(" c="); trace_int((int)*(const uint32_t *)(raw + 0));
+    trace_str(" r="); trace_int((int)*(const int16_t *)(raw + A1M2_DSEVENT_OFF_TOUCH_X));
+    trace_str(",");   trace_int((int)*(const int16_t *)(raw + A1M2_DSEVENT_OFF_TOUCH_Y));
+    trace_str(" m="); trace_int(ev.x); trace_str(","); trace_int(ev.y);
+    trace_str(" t="); trace_int((int)ev.type);
+    trace_str(" o="); trace_int(was_open ? 1 : 0); trace_str("->"); trace_int(g_hui.overlay_open ? 1 : 0);
+    trace_str(" con="); trace_int(consumed ? 1 : 0);
+    trace_str("\n");
+    g_trace_ev_cnt++;
+    if (was_open != g_hui.overlay_open || (g_trace_ev_cnt & 7U) == 0) {
+        trace_flush();
     }
     return consumed ? 1 : 0;
 }

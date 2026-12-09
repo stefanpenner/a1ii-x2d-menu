@@ -34,16 +34,22 @@ JIT_FLAGS=(
 )
 
 rm -f "$HERE"/libJit_a1m2_hui_stage_*.so
+PIDS=()
 for hdr in "$HERE"/stage_chunks/chunk_*.h; do
     base="$(basename "$hdr" .h)"
     idx="${base#chunk_}"
     "$PY" -m ziglang cc "${JIT_FLAGS[@]}" \
         "-DSTAGE_CHUNK_HDR=\"stage_chunks/${base}.h\"" \
-        "$HERE/hui_stage.c" -o "$HERE/libJit_a1m2_hui_stage_${idx}.so"
+        "$HERE/hui_stage.c" -o "$HERE/libJit_a1m2_hui_stage_${idx}.so" &
+    PIDS+=($!)
 done
-
-"$PY" -m ziglang cc "${JIT_FLAGS[@]}" -DACTION_INSTALL=1 "$HERE/hui_jit_ctl.c" -o "$HERE/libJit_a1m2_hui_install.so"
-"$PY" -m ziglang cc "${JIT_FLAGS[@]}" -DACTION_PUTBACK=1 "$HERE/hui_jit_ctl.c" -o "$HERE/libJit_a1m2_hui_putback.so"
+"$PY" -m ziglang cc "${JIT_FLAGS[@]}" -DACTION_INSTALL=1 "$HERE/hui_jit_ctl.c" -o "$HERE/libJit_a1m2_hui_install.so" &
+PIDS+=($!)
+"$PY" -m ziglang cc "${JIT_FLAGS[@]}" -DACTION_PUTBACK=1 "$HERE/hui_jit_ctl.c" -o "$HERE/libJit_a1m2_hui_putback.so" &
+PIDS+=($!)
+for pid in "${PIDS[@]}"; do
+    wait "$pid"
+done
 
 # 5. Audit sizes and emit pinned manifest (hui_pins.json)
 "$PY" - "$HERE" <<'PYEOF'

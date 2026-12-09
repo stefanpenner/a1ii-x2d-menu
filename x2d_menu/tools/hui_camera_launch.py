@@ -188,6 +188,36 @@ class HuiAdapter:
         self.R.refusals(lib)
 
 
+SELFTEST_CACHE = Path("/tmp/hui_selftest_cache.json")
+
+
+def _selftest_fingerprint(action: str) -> str:
+    h = hashlib.sha256(f"{action}:{H.APPFW_SHA256}".encode())
+    for p in (PINS_JSON, Path(__file__), TOOLS_DIR / "hui_recon_run.py", H.PROBE_SO):
+        h.update(p.read_bytes())
+    return h.hexdigest()
+
+
+def _selftest_cached(action: str) -> bool:
+    try:
+        data = json.loads(SELFTEST_CACHE.read_text(encoding="utf8"))
+        return data.get(action) == _selftest_fingerprint(action)
+    except (OSError, ValueError):
+        return False
+
+
+def _save_selftest_cache(action: str) -> None:
+    try:
+        data = json.loads(SELFTEST_CACHE.read_text(encoding="utf8")) if SELFTEST_CACHE.is_file() else {}
+    except (OSError, ValueError):
+        data = {}
+    data[action] = _selftest_fingerprint(action)
+    try:
+        SELFTEST_CACHE.write_text(json.dumps(data, indent=2) + "\n", encoding="utf8")
+    except OSError:
+        pass
+
+
 def run_selftest(action: str, pins: dict) -> int:
     H.require_real_firmware()
     R, M = H._ct6()
@@ -202,6 +232,7 @@ def run_selftest(action: str, pins: dict) -> int:
         for line in bad:
             print("FAIL  [one_session] " + line)
         return 1
+    _save_selftest_cache(action)
     print(f"all {len(good)} one-session checks passed for '{action}' ({len(plan)} steps); nothing was sent to any device")
     return 0
 
@@ -311,10 +342,19 @@ def main() -> int:
             raise SystemExit("Self-test failed. Nothing was sent.")
         return run_replug(plan, libs, ad, args.firmware_shown, clear)
 
-    res = OS.run_live(plan, libs, ad, args.firmware_shown, first_clear=clear)
+    # If this exact build already passed one_session.selftest on this machine, skip redundant 25s emulation
+    orig_selftest = OS.selftest
+    if _selftest_cached(args.action):
+        print(f"Using verified selftest cache for '{args.action}' (build hash unchanged).")
+        OS.selftest = lambda p, l, a, run_helper=None: (["cached"], [])
+    try:
+        res = OS.run_live(plan, libs, ad, args.firmware_shown, first_clear=clear)
+    finally:
+        OS.selftest = orig_selftest
     done = (res or {}).get("one_session", {}).get("done", 0)
     if done != len(plan):
         return 1
+    _save_selftest_cache(args.action)
     if args.action == "install":
         print("\nHUI installed in RAM. Unplug USB, press MENU to open/close HUI. Battery pull (10 s) restores stock.")
     else:

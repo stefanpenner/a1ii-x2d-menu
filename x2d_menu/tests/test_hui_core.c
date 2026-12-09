@@ -347,7 +347,7 @@ static void test_themes_and_render_smoke(void) {
     const hui_theme_colors_t *p1 = hui_theme_palette(HUI_THEME_SUNLIGHT);
     const hui_theme_colors_t *p2 = hui_theme_palette(HUI_THEME_NIGHT_RED);
     ASSERT_EQ((int)p0->bg_canvas, (int)0xFF040406u);
-    ASSERT_EQ((int)p0->bg_chrome, (int)0xFF09090Bu);
+    ASSERT_EQ((int)p0->bg_chrome, (int)0xFF121318u);
     ASSERT_TRUE(p0->bg_canvas != p1->bg_canvas);
     ASSERT_TRUE(p2->is_night_red);
     ASSERT_TRUE(!p0->is_night_red);

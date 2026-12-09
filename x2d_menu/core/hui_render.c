@@ -150,17 +150,17 @@ hui_rect_t hui_layout_system_exit_btn(void) {
 /* ---- L2 Picker Sub-Header & Scale Geometry ---- */
 
 hui_rect_t hui_layout_picker_back_btn(void) {
-    hui_rect_t r = {16, 51, 114, 38};
+    hui_rect_t r = {16, 48, 132, 44};
     return r;
 }
 
 hui_rect_t hui_layout_picker_more_btn(void) {
-    hui_rect_t r = {756, 51, 118, 38};
+    hui_rect_t r = {734, 48, 128, 44};
     return r;
 }
 
 hui_rect_t hui_layout_picker_done_btn(void) {
-    hui_rect_t r = {886, 51, 122, 38};
+    hui_rect_t r = {872, 48, 136, 44};
     return r;
 }
 
@@ -1013,7 +1013,7 @@ static void render_modal_header(hui_surface_t *s, const hui_theme_colors_t *pal,
     hui_rect_t done = hui_layout_picker_done_btn();
     hui_draw_panel(s, done, 2, pal->accent, pal->accent, 0.0f);
     hui_draw_text_aligned(s, HUI_FONT_LABEL, done, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
-                          pal->text_primary, "DONE", 2);
+                          pal->bg_canvas, "DONE", 2);
 }
 
 /* ---- Inline Sub-Controls Bar (Architectural 2px Hairline Cells) ---- */
