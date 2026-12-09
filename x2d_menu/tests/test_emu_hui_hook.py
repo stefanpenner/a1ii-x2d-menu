@@ -395,26 +395,24 @@ def test_overlay_osd_downscale_and_touch(ov_bytes: bytes):
         mu.emu_start(va, SENTINEL_LR, count=max_steps)
         assert mu.reg_read(A.UC_ARM64_REG_PC) == SENTINEL_LR
 
-    # 1. Test hui_a1m2_map_touch: 640x480 center (320, 240) -> (512, 341); native (900, 600) -> (900, 600)
+    # 1. Test hui_a1m2_map_touch: native 1:1 640x480 space (center 320,240 -> 320,240; clamp at bounds)
     call_fn(OV_BASE + syms["hui_a1m2_map_touch"], [320, 240, 640, 480, OUT_VA, OUT_VA + 4], max_steps=5000)
     tx, ty = struct.unpack("<ii", bytes(mu.mem_read(OUT_VA, 8)))
-    assert (tx, ty) == (512, 341), f"640x480 center mapped to {(tx, ty)}"
+    assert (tx, ty) == (320, 240), f"640x480 center mapped to {(tx, ty)}"
 
     call_fn(OV_BASE + syms["hui_a1m2_map_touch"], [640, 480, 640, 480, OUT_VA, OUT_VA + 4], max_steps=5000)
     tx, ty = struct.unpack("<ii", bytes(mu.mem_read(OUT_VA, 8)))
-    assert (tx, ty) == (1023, 681), f"640x480 corner mapped to {(tx, ty)}"
+    assert (tx, ty) == (639, 479), f"640x480 corner mapped to {(tx, ty)}"
 
-    call_fn(OV_BASE + syms["hui_a1m2_map_touch"], [900, 600, 640, 480, OUT_VA, OUT_VA + 4], max_steps=5000)
+    call_fn(OV_BASE + syms["hui_a1m2_map_touch"], [-10, -5, 640, 480, OUT_VA, OUT_VA + 4], max_steps=5000)
     tx, ty = struct.unpack("<ii", bytes(mu.mem_read(OUT_VA, 8)))
-    assert (tx, ty) == (900, 600), f"1024x682 native passthrough mapped to {(tx, ty)}"
+    assert (tx, ty) == (0, 0), f"negative touch clamped to {(tx, ty)}"
 
-    # 2. Test hui_a1m2_blit_convert: solid Hasselblad orange (0xFFF26522 ARGB) downscaled to 64x48 (same box-filter path, fast in Unicorn)
+    # 2. Test hui_a1m2_blit_convert: solid Hasselblad orange (0xFFF26522 ARGB) downscaled to 64x48
     #    in BOTH fmt=2 (RGBA8888) and fmt=1 (RGBA4444)!
     orange_argb = 0xFFF26522
-    # Fill top half rows of 1024x682 with orange (just enough for 64x48 downscale: fill whole 1024*682)
-    row_bytes = struct.pack("<I", orange_argb) * 1024
-    # Write 1024x682 buffer in one call
-    mu.mem_write(SRC_VA, row_bytes * 682)
+    row_bytes = struct.pack("<I", orange_argb) * 640
+    mu.mem_write(SRC_VA, row_bytes * 480)
 
     # fmt=2 (RGBA8888): memory bytes [R=0xF2, G=0x65, B=0x22, A=0xFF] => LE u32 0xFF2265F2
     call_fn(OV_BASE + syms["hui_a1m2_blit_convert"], [SRC_VA, DST_VA, 64, 48, 64, 2], max_steps=40000000)

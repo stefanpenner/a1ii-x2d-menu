@@ -293,8 +293,8 @@ void hui_draw_panel(hui_surface_t *s, hui_rect_t r, int radius,
      * under -mgeneral-regs-only, and razor-sharp 1-2px borders on 640x480 OSD! */
     if (radius <= 2) {
         hui_fill_rect(s, r, fill_col);
-        if (border_w > 0.0f && ((border_col >> 24) & 0xFFu) > 0u && r.w > 3 && r.h > 3) {
-            int bw = (border_w >= 1.5f) ? 3 : 2;
+        if (border_w > 0.0f && ((border_col >> 24) & 0xFFu) > 0u && r.w > 1 && r.h > 1) {
+            int bw = (border_w >= 1.5f) ? 2 : 1;
             hui_rect_t top = {r.x, r.y, r.w, bw};
             hui_rect_t bot = {r.x, r.y + r.h - bw, r.w, bw};
             hui_rect_t lft = {r.x, r.y + bw, bw, r.h - 2 * bw};

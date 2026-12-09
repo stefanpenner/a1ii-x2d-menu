@@ -271,7 +271,8 @@ static bool handle_touch_l0(hui_state_t *st, hui_event_t ev) {
 
     /* Bottom interactive exposure ribbon (Full & Minimal modes) */
     if (ev.y >= bot_y) {
-        if (ev.x >= 904) {
+        hui_rect_t menu_r = hui_layout_l0_ribbon_pill(6);
+        if (ev.x >= menu_r.x) {
             hui_state_set_overlay(st, true);
             st->direct_from_l0 = false;
             return true;
@@ -283,12 +284,14 @@ static bool handle_touch_l0(hui_state_t *st, hui_event_t ev) {
             is_movie ? HUI_SET_AUDIO_GAIN : HUI_SET_EV_COMP,
             HUI_SET_WHITE_BALANCE, HUI_SET_AF_MODE
         };
-        int idx = ev.x / 150;
-        if (idx >= 0 && idx < 6) {
-            hui_state_set_overlay(st, true);
-            st->direct_from_l0 = true;
-            hui_open_setting_modal(st, ids[idx]);
-            return true;
+        for (int idx = 0; idx < 6; ++idx) {
+            hui_rect_t pr = hui_layout_l0_ribbon_pill(idx);
+            if (ev.x >= pr.x && ev.x < pr.x + pr.w) {
+                hui_state_set_overlay(st, true);
+                st->direct_from_l0 = true;
+                hui_open_setting_modal(st, ids[idx]);
+                return true;
+            }
         }
         return true;
     }

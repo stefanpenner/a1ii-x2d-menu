@@ -12,10 +12,10 @@ FONT_DIR = "/Users/stef/src/ArcaneLantern/a1ii-work/fonts"
 OUT_PATH = os.path.join(os.path.dirname(__file__), "..", "core", "hui_font_atlas.h")
 
 FACES = [
-    ("HUI_FONT_LABEL",    os.path.join(FONT_DIR, "Inter-SemiBold.ttf"),        19),
-    ("HUI_FONT_BODY",     os.path.join(FONT_DIR, "Inter-SemiBold.ttf"),        24),
-    ("HUI_FONT_VALUE_MD", os.path.join(FONT_DIR, "InterDisplay-SemiBold.ttf"), 34),
-    ("HUI_FONT_VALUE_LG", os.path.join(FONT_DIR, "InterDisplay-SemiBold.ttf"), 56),
+    ("HUI_FONT_LABEL",    os.path.join(FONT_DIR, "Inter-SemiBold.ttf"),        13),
+    ("HUI_FONT_BODY",     os.path.join(FONT_DIR, "Inter-SemiBold.ttf"),        17),
+    ("HUI_FONT_VALUE_MD", os.path.join(FONT_DIR, "InterDisplay-SemiBold.ttf"), 24),
+    ("HUI_FONT_VALUE_LG", os.path.join(FONT_DIR, "InterDisplay-SemiBold.ttf"), 40),
 ]
 
 # Extra Unicode codepoints appended after ASCII 32..126

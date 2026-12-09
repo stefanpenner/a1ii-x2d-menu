@@ -155,6 +155,17 @@ static void trace_int(int v)
     trace_str(b + i);
 }
 
+static uint64_t hui_now_ms(void)
+{
+    if (!g_rt.grm_present) return 0; /* skip syscall in unit/Unicorn emulator */
+    struct { long tv_sec; long tv_nsec; } ts = { 0, 0 };
+    /* Linux AArch64 SYS_clock_gettime = 113, CLOCK_MONOTONIC = 1 */
+    if (hui_sc(113, 1, (long)&ts, 0, 0) != 0) return 0;
+    return (uint64_t)ts.tv_sec * 1000ULL + (uint64_t)(ts.tv_nsec / 1000000L);
+}
+
+static uint64_t g_last_drag_blit_ms = 0;
+
 static void trace_flush(void)
 {
     if (!g_rt.grm_present || g_trace_len == 0) return; /* only write on real camera */
@@ -217,10 +228,20 @@ void hui_a1m2_blit_convert(const uint32_t *src_argb,
             const uint32_t *srow = src_argb + y * HUI_WIDTH;
             if (is_16bpp) {
                 uint16_t *drow = (uint16_t *)dst_raw + y * stride_px;
-                for (int x = 0; x < HUI_WIDTH; x++) {
+                int x = 0;
+                for (; x + 3 < HUI_WIDTH; x += 4) {
+                    uint32_t p0 = srow[x + 0];
+                    uint32_t p1 = srow[x + 1];
+                    uint32_t p2 = srow[x + 2];
+                    uint32_t p3 = srow[x + 3];
+                    drow[x + 0] = pack_rgba4444((p0 >> 24) & 0xFFu, (p0 >> 16) & 0xFFu, (p0 >> 8) & 0xFFu, p0 & 0xFFu);
+                    drow[x + 1] = pack_rgba4444((p1 >> 24) & 0xFFu, (p1 >> 16) & 0xFFu, (p1 >> 8) & 0xFFu, p1 & 0xFFu);
+                    drow[x + 2] = pack_rgba4444((p2 >> 24) & 0xFFu, (p2 >> 16) & 0xFFu, (p2 >> 8) & 0xFFu, p2 & 0xFFu);
+                    drow[x + 3] = pack_rgba4444((p3 >> 24) & 0xFFu, (p3 >> 16) & 0xFFu, (p3 >> 8) & 0xFFu, p3 & 0xFFu);
+                }
+                for (; x < HUI_WIDTH; x++) {
                     uint32_t p = srow[x];
-                    drow[x] = pack_rgba4444((p >> 24) & 0xFFu, (p >> 16) & 0xFFu,
-                                            (p >> 8) & 0xFFu, p & 0xFFu);
+                    drow[x] = pack_rgba4444((p >> 24) & 0xFFu, (p >> 16) & 0xFFu, (p >> 8) & 0xFFu, p & 0xFFu);
                 }
             } else {
                 uint32_t *drow = (uint32_t *)dst_raw + y * stride_px;
@@ -838,9 +859,15 @@ void hui_a1m2_on_touch(int finger, int raw_x, int raw_y, int action)
     bool was_open = g_hui.overlay_open;
     bool consumed = hui_handle_event(&g_hui, ev);
     if (consumed && g_hui.overlay_open && g_hui.dirty) {
-        hui_render(&g_hui, g_fb);
-        g_hui.dirty = false;
-        a1m2_blit_fb(&g_rt, g_fb);
+        uint64_t now = hui_now_ms();
+        /* Throttle TOUCH_MOVE blits to <= ~35 fps so queued moves drain in <0.01 ms (zero drag lag!).
+         * Always render immediately on TOUCH_DOWN (1) and TOUCH_UP (0). */
+        if (action != 2 || now == 0 || (now - g_last_drag_blit_ms) >= 28ULL) {
+            hui_render(&g_hui, g_fb);
+            g_hui.dirty = false;
+            a1m2_blit_fb(&g_rt, g_fb);
+            g_last_drag_blit_ms = now;
+        }
     }
 
     trace_str("touch a="); trace_int(action);

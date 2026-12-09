@@ -364,15 +364,15 @@ static void test_themes_and_render_smoke(void) {
     /* Smoke render EV Histogram, WB Spectral Pad, L3 Swiss Table, L0 Full/Minimal/Clean + Speed-Edit */
     hui_open_setting_modal(&st, HUI_SET_EV_COMP);
     hui_render(&st, fb);
-    ASSERT_EQ((int)(fb[HUI_WIDTH * 150 + 700] >> 24), 0xFF);
+    ASSERT_EQ((int)(fb[HUI_WIDTH * 120 + (HUI_WIDTH * 3) / 4] >> 24), 0xFF);
 
     hui_open_setting_modal(&st, HUI_SET_WHITE_BALANCE);
     hui_render(&st, fb);
-    ASSERT_EQ((int)(fb[HUI_WIDTH * 260 + 820] >> 24), 0xFF);
+    ASSERT_EQ((int)(fb[HUI_WIDTH * 200 + (HUI_WIDTH * 4) / 5] >> 24), 0xFF);
 
     hui_open_l3_sheet(&st, HUI_L3_VIDEO_LOG_OPTICS, false);
     hui_render(&st, fb);
-    ASSERT_EQ((int)(fb[HUI_WIDTH * 300 + 512] >> 24), 0xFF);
+    ASSERT_EQ((int)(fb[HUI_WIDTH * 240 + (HUI_WIDTH / 2)] >> 24), 0xFF);
 
     hui_state_set_overlay(&st, false);
     hui_render(&st, fb);
@@ -380,7 +380,8 @@ static void test_themes_and_render_smoke(void) {
     st.l0_mode = HUI_L0_FULL;
     hui_trigger_speed_edit(&st, HUI_SET_EV_COMP);
     hui_render_l0_hud(&st, fb);
-    ASSERT_EQ((int)(fb[HUI_WIDTH * 570 + 512] >> 24), 0xFF);
+    hui_rect_t sp = hui_layout_l0_speed_plate();
+    ASSERT_EQ((int)(fb[HUI_WIDTH * (sp.y + sp.h / 2) + (sp.x + sp.w / 2)] >> 24), 0xFF);
 }
 
 int main(void) {

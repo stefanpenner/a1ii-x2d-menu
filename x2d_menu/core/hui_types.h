@@ -5,16 +5,16 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-/* Target Sony A1 II OSD framebuffer resolution */
-#define HUI_WIDTH  1024
-#define HUI_HEIGHT 682
+/* Native Sony A1 II hardware OSD framebuffer resolution (1:1 pixel exact!) */
+#define HUI_WIDTH  640
+#define HUI_HEIGHT 480
 
-/* SpaceTime Optical Monolith Flush Command Bar Metrics (3.2" touch-first) */
-#define HUI_TOPBAR_H    50
-#define HUI_DOCK_H      66
-#define HUI_DOCK_Y      (HUI_HEIGHT - HUI_DOCK_H) /* 616 */
-#define HUI_CANVAS_Y    HUI_TOPBAR_H              /* 50  */
-#define HUI_CANVAS_H    (HUI_DOCK_Y - HUI_TOPBAR_H) /* 566 */
+/* SpaceTime Optical Monolith Flush Command Bar Metrics (native 640x480) */
+#define HUI_TOPBAR_H    40
+#define HUI_DOCK_H      54
+#define HUI_DOCK_Y      (HUI_HEIGHT - HUI_DOCK_H) /* 426 */
+#define HUI_CANVAS_Y    HUI_TOPBAR_H              /* 40  */
+#define HUI_CANVAS_H    (HUI_DOCK_Y - HUI_TOPBAR_H) /* 386 */
 
 /* Default Obsidian Monolith ARGB8888 Color Palette Constants (0xAARRGGBB) */
 #define HUI_COL_BG_CANVAS     0xFF040406u /* Deep obsidian optical well */
