@@ -21,15 +21,28 @@ OUT_H = HERE / "hui_cave_bytes.h"
 CAVE_VA = 0x04D0D8B0
 HOOK_VA = 0x01D22164
 BACK_VA = 0x01D22168
+MENU_EV = 0x0201000F
 NOOP_EV = 0x020F00BC
-SLOT_OFF = 0x70
-TOTAL_SIZE = 0x78  # 120 bytes (fits easily in 1,872-byte zero tail)
+SLOT_OFF = 0x80
+OPEN_FLAG_SLOT_OFF = 0x88
+TOTAL_SIZE = 0x90  # 144 bytes (fits easily in 1,872-byte zero tail)
 
 ASM_SRC = f"""
 .section .text.cave, "ax"
 .global hui_cave_entry
 .balign 4
 hui_cave_entry:
+    cbz  x1, .Lout
+    ldr  x16, .Lopen_flag_ptr
+    cbz  x16, .Lout
+    ldrb w17, [x16]
+    cbnz w17, .Lcall
+    ldr  w16, [x1, #8]
+    movz w17, #{MENU_EV & 0xFFFF}
+    movk w17, #{MENU_EV >> 16}, lsl #16
+    cmp  w16, w17
+    b.ne .Lout
+.Lcall:
     ldr  x16, .Lhandler_ptr
     cbz  x16, .Lout
     stp  x29, x30, [sp, #-80]!
@@ -58,6 +71,9 @@ hui_cave_entry:
 .org {SLOT_OFF}
 .Lhandler_ptr:
     .quad 0
+.org {OPEN_FLAG_SLOT_OFF}
+.Lopen_flag_ptr:
+    .quad 0
 """
 
 
@@ -84,7 +100,7 @@ def main() -> int:
         assert sec["sh_addr"] == CAVE_VA
         raw = sec.data()
         assert len(raw) == TOTAL_SIZE, f"Expected {TOTAL_SIZE} bytes, got {len(raw)}"
-        assert raw[SLOT_OFF:TOTAL_SIZE] == b"\x00" * 8
+        assert raw[SLOT_OFF:TOTAL_SIZE] == b"\x00" * 16
 
     # Verify with Capstone
     md = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_ARM)
@@ -101,8 +117,9 @@ def main() -> int:
         "#ifndef HUI_CAVE_BYTES_H",
         "#define HUI_CAVE_BYTES_H",
         "",
-        f"#define HUI_CAVE_TRAMPOLINE_SIZE   {TOTAL_SIZE}U",
-        f"#define HUI_CAVE_HANDLER_SLOT_OFF  {SLOT_OFF}U",
+        f"#define HUI_CAVE_TRAMPOLINE_SIZE     {TOTAL_SIZE}U",
+        f"#define HUI_CAVE_HANDLER_SLOT_OFF    {SLOT_OFF}U",
+        f"#define HUI_CAVE_OPEN_FLAG_SLOT_OFF  {OPEN_FLAG_SLOT_OFF}U",
         "",
         f"static const unsigned char HUI_CAVE_TRAMPOLINE[{TOTAL_SIZE}] = {{",
     ]

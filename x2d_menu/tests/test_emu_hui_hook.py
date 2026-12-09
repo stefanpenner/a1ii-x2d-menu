@@ -47,7 +47,7 @@ BACK_VA = 0x01D22168
 DLSYM_VA = 0x0155FE80
 ISO_VA = 0x02C3A794
 CAVE_VA = 0x04D0D8B0
-CAVE_LEN = 120
+CAVE_LEN = 144
 STOCK_INSN = 0xD11203FF
 BRANCH_INSN = 0x14BFADD3
 NOOP_EV = 0x020F00BC
@@ -91,6 +91,8 @@ class AppFwEmu:
         self.dlopen_va = self.STUB_BASE + 0x100
         self.init_va = self.STUB_BASE + 0x140
         self.shutdown_va = self.STUB_BASE + 0x180
+        self.open_flag_fn_va = self.STUB_BASE + 0x1C0
+        self.open_flag_va = self.STUB_BASE + 0x800
         self.overlay_loaded = False
         self.init_called_with = None
         self.shutdown_called = False
@@ -226,6 +228,8 @@ class AppFwEmu:
                     ret(self.handler_va if self.overlay_loaded else 0)
                 elif sym == "hui_a1m2_init":
                     ret(self.init_va if self.overlay_loaded else 0)
+                elif sym == "hui_a1m2_open_flag_ptr":
+                    ret(self.open_flag_fn_va if self.overlay_loaded else 0)
                 elif sym == "hui_a1m2_shutdown":
                     ret(self.shutdown_va if self.overlay_loaded else 0)
                 else:
@@ -238,6 +242,8 @@ class AppFwEmu:
             elif addr == self.init_va:
                 self.init_called_with = mu_.reg_read(A.UC_ARM64_REG_X0)
                 ret(0)
+            elif addr == self.open_flag_fn_va:
+                ret(self.open_flag_va)
             elif addr == self.shutdown_va:
                 self.shutdown_called = True
                 ret(0)
@@ -255,7 +261,7 @@ class AppFwEmu:
             self.pages[pg][:] = bytes(mu.mem_read(self.APP_BASE + pg, 0x1000))
         return result_text[0].decode("utf8", "replace"), pwrite_log
 
-    def exec_hook(self, ev_id: int, tx: int = 0, ty: int = 0, py_handler=None):
+    def exec_hook(self, ev_id: int, tx: int = 0, ty: int = 0, py_handler=None, open_flag: bool = False):
         """Execute from appFw.so + 0x1d22164 until BACK_VA (0x1d22168) in Unicorn ARM64."""
         mu = U.Uc(U.UC_ARCH_ARM64, U.UC_MODE_ARM)
         for pg, data in self.pages.items():
@@ -263,6 +269,7 @@ class AppFwEmu:
             mu.mem_write(self.APP_BASE + pg, bytes(data))
         mu.mem_map(self.STUB_BASE, 0x1000)
         mu.mem_write(self.handler_va, struct.pack("<I", 0xD65F03C0))
+        mu.mem_write(self.open_flag_va, bytes([1 if open_flag else 0]))
         mu.mem_map(0x70000000, 0x100000)
 
         ev_addr = 0x70010000
@@ -617,26 +624,26 @@ def main() -> int:
             return 1
         return 1 if hui_open[0] else 0
 
-    # 5a. Closed: non-MENU event passes through untouched
-    out_ev, rec = emu.exec_hook(0x02050002, py_handler=mock_hui)
-    assert out_ev == 0x02050002 and rec == [(0x02050002, 0, 0)]
+    # 5a. Closed: non-MENU event takes the cave fast-path (ZERO calls to handler!) and passes through untouched
+    out_ev, rec = emu.exec_hook(0x02050002, py_handler=mock_hui, open_flag=hui_open[0])
+    assert out_ev == 0x02050002 and rec == [], f"Closed non-MENU must not call handler: {rec}"
     # 5b. Press MENU -> opens HUI and swallows MENU so Sony menu never opens
-    out_ev, rec = emu.exec_hook(0x0201000F, py_handler=mock_hui)
+    out_ev, rec = emu.exec_hook(0x0201000F, py_handler=mock_hui, open_flag=hui_open[0])
     assert out_ev == NOOP_EV and hui_open[0] is True
     # 5c. Touch press while open -> coordinates forwarded cleanly and event swallowed
-    out_ev, rec = emu.exec_hook(0x03010000, tx=200, ty=180, py_handler=mock_hui)
+    out_ev, rec = emu.exec_hook(0x03010000, tx=200, ty=180, py_handler=mock_hui, open_flag=hui_open[0])
     assert out_ev == NOOP_EV and rec == [(0x03010000, 200, 180)]
     # 5d. Front dial CW and D-pad Right while open -> swallowed
-    out_ev, rec = emu.exec_hook(0x02050002, py_handler=mock_hui)
+    out_ev, rec = emu.exec_hook(0x02050002, py_handler=mock_hui, open_flag=hui_open[0])
     assert out_ev == NOOP_EV
-    out_ev, rec = emu.exec_hook(0x02010009, py_handler=mock_hui)
+    out_ev, rec = emu.exec_hook(0x02010009, py_handler=mock_hui, open_flag=hui_open[0])
     assert out_ev == NOOP_EV
-    # 5e. Press MENU again -> closes HUI and swallows MENU; next event passes through
-    out_ev, rec = emu.exec_hook(0x0201000F, py_handler=mock_hui)
+    # 5e. Press MENU again -> closes HUI and swallows MENU; next event skips handler via fast-path
+    out_ev, rec = emu.exec_hook(0x0201000F, py_handler=mock_hui, open_flag=hui_open[0])
     assert out_ev == NOOP_EV and hui_open[0] is False
-    out_ev, rec = emu.exec_hook(0x02050002, py_handler=mock_hui)
-    assert out_ev == 0x02050002
-    print("[5/10] PASS live trampoline execution: closed pass-through, MENU toggle, Touch(x,y)/Dial/D-pad swallow, all regs preserved")
+    out_ev, rec = emu.exec_hook(0x02050002, py_handler=mock_hui, open_flag=hui_open[0])
+    assert out_ev == 0x02050002 and rec == []
+    print("[5/12] PASS live trampoline execution: closed fast-path (0 C calls), MENU toggle, Touch/Dial/D-pad swallow, all regs preserved")
 
     # 6. Putback restores stock FIRST, zeros cave SECOND, matches stock appFw.so byte-for-byte
     txt_pb, log_pb = emu.run_ctl(pb_so)

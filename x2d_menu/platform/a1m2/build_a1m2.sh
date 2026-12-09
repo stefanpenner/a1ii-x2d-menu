@@ -8,12 +8,15 @@ PY="${PY:-/Users/stef/src/ArcaneLantern/a1ii-work/venv/bin/python}"
 "$PY" "$HERE/gen_cave_trampoline.py"
 
 # 2. Build resident RAM-only HUI overlay shared library (links pure-C99 core + A1 II backend)
+#    -ffixed-x18 -mgeneral-regs-only: never clobber platform reg x18 or caller SIMD/FP regs in process_input_event hook
+#    -fvisibility=hidden -Wl,-Bsymbolic -Wl,-z,now: export only the 6 hui_a1m2_* entrypoints, zero internal PLT lazy binding
 "$PY" -m ziglang cc \
     -target aarch64-linux-gnu \
     -std=c99 -O2 -Wall -Wextra -Werror \
-    -fPIC -shared \
+    -fPIC -shared -fvisibility=hidden \
+    -ffixed-x18 -mgeneral-regs-only \
     -fno-stack-protector -fno-asynchronous-unwind-tables \
-    -Wl,-soname,libHuiOverlay.so -Wl,-z,max-page-size=4096 -s \
+    -Wl,-soname,libHuiOverlay.so -Wl,-Bsymbolic -Wl,-z,now -Wl,-z,max-page-size=4096 -s \
     "$HERE/hui_a1m2_overlay.c" \
     "$CORE/hui_gfx.c" "$CORE/hui_icons.c" "$CORE/hui_state.c" "$CORE/hui_render.c" "$CORE/hui_input.c" \
     -ldl -o "$HERE/libHuiOverlay.so"

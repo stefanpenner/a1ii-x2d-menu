@@ -298,6 +298,7 @@ static int patch_bytes(int pm_fd, u64 va, const u8 *data, u64 len)
 typedef void *(*pfn_dlsym)(void *, const char *);
 typedef void *(*pfn_dlopen)(const char *, int);
 typedef void  (*pfn_hui_init)(u64);
+typedef void *(*pfn_hui_open_flag_ptr)(void);
 typedef void  (*pfn_hui_shutdown)(void);
 
 __attribute__((constructor)) static void hui_ctl_main(void)
@@ -354,7 +355,8 @@ __attribute__((constructor)) static void hui_ctl_main(void)
     /* Load resident overlay library into RAM (RTLD_NODELETE keeps it alive after libJit dlclose).
      * Before dlopen, verify exact size and SHA-256 of the staged overlay on /tmp_wbshd. */
     void *handler = fn_dlsym(0, "hui_a1m2_on_input_event");
-    if (!handler) {
+    pfn_hui_open_flag_ptr fn_open_ptr = (pfn_hui_open_flag_ptr)fn_dlsym(0, "hui_a1m2_open_flag_ptr");
+    if (!handler || !fn_open_ptr) {
         if (verify_file_sha256(STAGING_PATH, HUI_OVERLAY_SIZE, HUI_OVERLAY_SHA256)) {
             if (sys_rename(STAGING_PATH, OVERLAY_PATH) < 0) {
                 puts_("!! rename(" STAGING_PATH " -> " OVERLAY_PATH ") failed; nothing is written\n");
@@ -375,20 +377,24 @@ __attribute__((constructor)) static void hui_ctl_main(void)
             goto finish;
         }
         handler = fn_dlsym(h_ov, "hui_a1m2_on_input_event");
+        fn_open_ptr = (pfn_hui_open_flag_ptr)fn_dlsym(h_ov, "hui_a1m2_open_flag_ptr");
         pfn_hui_init fn_init = (pfn_hui_init)fn_dlsym(h_ov, "hui_a1m2_init");
         if (fn_init) fn_init(lo);
     }
-    if (!handler) {
-        puts_("!! hui_a1m2_on_input_event not resolved; nothing is written\n");
+    void *open_flag = fn_open_ptr ? fn_open_ptr() : 0;
+    if (!handler || !open_flag) {
+        puts_("!! hui_a1m2_on_input_event / open_flag_ptr not resolved; nothing is written\n");
         goto finish;
     }
-    puts_("handler="); puthex64((u64)handler); puts_("\n");
+    puts_("handler="); puthex64((u64)handler); puts_(" open_flag="); puthex64((u64)open_flag); puts_("\n");
 
-    /* Build cave payload with embedded 64-bit handler pointer */
+    /* Build cave payload with embedded 64-bit handler and open-flag pointers */
     u8 cave_buf[HUI_CAVE_TRAMPOLINE_SIZE];
     for (u32 i = 0; i < HUI_CAVE_TRAMPOLINE_SIZE; i++) cave_buf[i] = HUI_CAVE_TRAMPOLINE[i];
     u64 hptr = (u64)handler;
+    u64 fptr = (u64)open_flag;
     for (u32 i = 0; i < 8; i++) cave_buf[HUI_CAVE_HANDLER_SLOT_OFF + i] = (u8)(hptr >> (8 * i));
+    for (u32 i = 0; i < 8; i++) cave_buf[HUI_CAVE_OPEN_FLAG_SLOT_OFF + i] = (u8)(fptr >> (8 * i));
 
     u32 branch_word = A1M2_APPFW_HOOK_BRANCH_TO_CAVE;
     u8 branch_bytes[4] = { (u8)branch_word, (u8)(branch_word >> 8), (u8)(branch_word >> 16), (u8)(branch_word >> 24) };

@@ -445,6 +445,12 @@ void hui_a1m2_init(uint64_t appfw_base)
 }
 
 __attribute__((visibility("default")))
+const volatile bool *hui_a1m2_open_flag_ptr(void)
+{
+    return &g_hui.overlay_open;
+}
+
+__attribute__((visibility("default")))
 void hui_a1m2_shutdown(void)
 {
     g_rt.shutting_down = true;
