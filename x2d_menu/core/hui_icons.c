@@ -305,8 +305,8 @@ void hui_draw_card_badge_pal(hui_surface_t *s, int x, int y, int slot_num, int r
 }
 
 void hui_draw_toggle_pill_pal(hui_surface_t *s, int x, int y, bool on, const hui_theme_colors_t *pal) {
-    /* Architectural 2px-radius flush OFF|ON hairline switch (zero puffy pill!) */
-    hui_rect_t box = {x, y, 64, 24};
+    /* Architectural 2px-radius flush OFF|ON hairline switch (3.2" touch-sized) */
+    hui_rect_t box = {x, y, 96, 34};
     uint32_t bg = pal ? pal->surface_well : HUI_COL_SURFACE_WELL;
     uint32_t bd = pal ? pal->border_bright : HUI_COL_BORDER_BRIGHT;
     uint32_t fg_hi = pal ? pal->text_primary : HUI_COL_TEXT_PRIMARY;
@@ -315,17 +315,17 @@ void hui_draw_toggle_pill_pal(hui_surface_t *s, int x, int y, bool on, const hui
     uint32_t accent = pal ? pal->accent : HUI_COL_ACCENT;
 
     hui_draw_panel(s, box, 2, bg, bd, 1.0f);
-    hui_vline(s, x + 32, y + 1, 22, pal ? pal->border : HUI_COL_BORDER);
+    hui_vline(s, x + 48, y + 1, 32, pal ? pal->border : HUI_COL_BORDER);
 
-    hui_rect_t left  = {x + 1,  y + 1, 31, 22};
-    hui_rect_t right = {x + 33, y + 1, 30, 22};
+    hui_rect_t left  = {x + 1,  y + 1, 47, 32};
+    hui_rect_t right = {x + 49, y + 1, 46, 32};
     if (on) {
         hui_fill_rect(s, right, act_bg);
-        hui_rect_t fil = {right.x, right.y + right.h - 2, right.w, 2};
+        hui_rect_t fil = {right.x, right.y + right.h - 3, right.w, 3};
         hui_fill_rect(s, fil, accent);
     } else {
         hui_fill_rect(s, left, act_bg);
-        hui_rect_t fil = {left.x, left.y + left.h - 2, left.w, 2};
+        hui_rect_t fil = {left.x, left.y + left.h - 3, left.w, 3};
         hui_fill_rect(s, fil, pal ? pal->text_second : HUI_COL_TEXT_SECOND);
     }
     hui_draw_text_aligned(s, HUI_FONT_LABEL, left,  HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE, on ? fg_lo : fg_hi, "OFF", 0);

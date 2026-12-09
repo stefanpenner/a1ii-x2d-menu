@@ -748,19 +748,15 @@ static void handle_touch_root(hui_state_t *st, hui_event_t ev) {
         for (int i = 0; i < 6; ++i) {
             if (hui_rect_contains(hui_layout_tile(st->active_tab, i), ev.x, ev.y)) {
                 st->focused_tile = i;
-                st->pressed_tile = i;
-                st->dirty = true;
+                st->pressed_tile = -1;
+                hui_open_setting_modal(st, hui_tab_tile_setting_ex(st, st->active_tab, i));
                 return;
             }
         }
     } else if (ev.type == HUI_EVT_TOUCH_UP) {
-        if (st->pressed_tile >= 0 && st->pressed_tile < 6) {
-            int idx = st->pressed_tile;
+        if (st->pressed_tile >= 0) {
             st->pressed_tile = -1;
             st->dirty = true;
-            if (hui_rect_contains(hui_layout_tile(st->active_tab, idx), ev.x, ev.y)) {
-                hui_open_setting_modal(st, hui_tab_tile_setting_ex(st, st->active_tab, idx));
-            }
         }
     }
 }

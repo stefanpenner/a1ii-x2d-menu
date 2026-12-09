@@ -9,12 +9,12 @@
 #define HUI_WIDTH  1024
 #define HUI_HEIGHT 682
 
-/* SpaceTime Optical Monolith Flush Command Bar Metrics */
-#define HUI_TOPBAR_H    42
-#define HUI_DOCK_H      52
-#define HUI_DOCK_Y      (HUI_HEIGHT - HUI_DOCK_H) /* 630 */
-#define HUI_CANVAS_Y    HUI_TOPBAR_H              /* 42  */
-#define HUI_CANVAS_H    (HUI_DOCK_Y - HUI_TOPBAR_H) /* 588 */
+/* SpaceTime Optical Monolith Flush Command Bar Metrics (3.2" touch-first) */
+#define HUI_TOPBAR_H    50
+#define HUI_DOCK_H      66
+#define HUI_DOCK_Y      (HUI_HEIGHT - HUI_DOCK_H) /* 616 */
+#define HUI_CANVAS_Y    HUI_TOPBAR_H              /* 50  */
+#define HUI_CANVAS_H    (HUI_DOCK_Y - HUI_TOPBAR_H) /* 566 */
 
 /* Default Obsidian Monolith ARGB8888 Color Palette Constants (0xAARRGGBB) */
 #define HUI_COL_BG_CANVAS     0xFF040406u /* Deep obsidian optical well */

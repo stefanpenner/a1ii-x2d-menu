@@ -626,6 +626,10 @@ void hui_a1m2_shutdown(void)
 }
 
 /* ------------------------------------------------------------------ Input Event Entry (called from cave trampoline) */
+static int  g_last_tx = 0;
+static int  g_last_ty = 0;
+static bool g_have_last_touch = false;
+
 static hui_event_t translate_ds_event(const uint8_t *raw)
 {
     hui_event_t ev;
@@ -634,18 +638,31 @@ static hui_event_t translate_ds_event(const uint8_t *raw)
     ev.y = 0;
 
     uint32_t code = *(const uint32_t *)(raw + A1M2_DSEVENT_OFF_EVENT_ID);
-    int16_t raw_x = *(const int16_t *)(raw + A1M2_DSEVENT_OFF_TOUCH_X);
-    int16_t raw_y = *(const int16_t *)(raw + A1M2_DSEVENT_OFF_TOUCH_Y);
+    int32_t raw_x = *(const int32_t *)(raw + A1M2_DSEVENT_OFF_TOUCH_X);
+    int32_t raw_y = *(const int32_t *)(raw + A1M2_DSEVENT_OFF_TOUCH_Y);
 
     int tx = 0, ty = 0;
     hui_a1m2_map_touch((int)raw_x, (int)raw_y, g_rt.osd_w, g_rt.osd_h, &tx, &ty);
 
     switch (code) {
         case A1M2_EV_TOUCH_PRESS:
-        case A1M2_EV_TOUCH_DOUBLE_TAP: ev.type = HUI_EVT_TOUCH_DOWN; ev.x = tx; ev.y = ty; break;
+        case A1M2_EV_TOUCH_DOUBLE_TAP:
+            g_last_tx = tx; g_last_ty = ty; g_have_last_touch = true;
+            ev.type = HUI_EVT_TOUCH_DOWN; ev.x = tx; ev.y = ty;
+            break;
         case A1M2_EV_TOUCH_MOVE:
-        case A1M2_EV_TOUCH_FLICK:      ev.type = HUI_EVT_TOUCH_MOVE; ev.x = tx; ev.y = ty; break;
-        case A1M2_EV_TOUCH_RELEASE:    ev.type = HUI_EVT_TOUCH_UP;   ev.x = tx; ev.y = ty; break;
+        case A1M2_EV_TOUCH_FLICK:
+        case A1M2_EV_TOUCH_LONG_PRESS:
+            g_last_tx = tx; g_last_ty = ty; g_have_last_touch = true;
+            ev.type = HUI_EVT_TOUCH_MOVE; ev.x = tx; ev.y = ty;
+            break;
+        case A1M2_EV_TOUCH_RELEASE:
+            if (raw_x == 0 && raw_y == 0 && g_have_last_touch) {
+                tx = g_last_tx; ty = g_last_ty;
+            }
+            g_have_last_touch = false;
+            ev.type = HUI_EVT_TOUCH_UP; ev.x = tx; ev.y = ty;
+            break;
 
         case A1M2_EV_KEY_MENU_ON:      ev.type = HUI_EVT_BTN_MENU;   break;
         case A1M2_EV_KEY_UP_ON:
@@ -715,15 +732,17 @@ int hui_a1m2_on_input_event(void *ds_event)
     /* Record compact flight-recorder line for every handled/open event */
     trace_str("ev="); trace_hex32(*(const uint32_t *)(raw + A1M2_DSEVENT_OFF_EVENT_ID));
     trace_str(" c="); trace_int((int)*(const uint32_t *)(raw + 0));
-    trace_str(" r="); trace_int((int)*(const int16_t *)(raw + A1M2_DSEVENT_OFF_TOUCH_X));
-    trace_str(",");   trace_int((int)*(const int16_t *)(raw + A1M2_DSEVENT_OFF_TOUCH_Y));
+    trace_str(" r="); trace_int((int)*(const int32_t *)(raw + A1M2_DSEVENT_OFF_TOUCH_X));
+    trace_str(",");   trace_int((int)*(const int32_t *)(raw + A1M2_DSEVENT_OFF_TOUCH_Y));
     trace_str(" m="); trace_int(ev.x); trace_str(","); trace_int(ev.y);
+    trace_str(" osd="); trace_int(g_rt.osd_w); trace_str("x"); trace_int(g_rt.osd_h);
     trace_str(" t="); trace_int((int)ev.type);
     trace_str(" o="); trace_int(was_open ? 1 : 0); trace_str("->"); trace_int(g_hui.overlay_open ? 1 : 0);
     trace_str(" con="); trace_int(consumed ? 1 : 0);
     trace_str("\n");
     g_trace_ev_cnt++;
-    if (was_open != g_hui.overlay_open || (g_trace_ev_cnt & 7U) == 0) {
+    bool is_touch_or_unk = (ev.type == HUI_EVT_TOUCH_DOWN || ev.type == HUI_EVT_TOUCH_UP || ev.type == HUI_EVT_NONE);
+    if (was_open != g_hui.overlay_open || is_touch_or_unk || (g_trace_ev_cnt & 3U) == 0) {
         trace_flush();
     }
     return consumed ? 1 : 0;

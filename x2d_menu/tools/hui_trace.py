@@ -21,7 +21,9 @@ def main() -> int:
         (c.PFUNC_ADJUST, 0x1001, R.SET_FILE_PATH): ("SET_FILE_PATH", lambda p: p == b"\x00" + TRACE_PATH),
         (c.PFUNC_ADJUST, 0x1001, R.GET_FILE2):     ("GET_FILE2",     lambda p: p == b"\x00\xff\x00"),
     }
+    c.use_pmca()
     from pmca.usb.sony import SonySenserAuthDevice, SonySenserCamera, SonySenserDevice
+    there, data = None, b""
     with c.Session("hui_trace", write=False, test="CT6") as session:
         inner = service.connect(session)
         driver = c.GuardedDriver(inner, session, "senser")
@@ -35,6 +37,8 @@ def main() -> int:
             there, data = R.read(cam, TRACE_PATH)
         finally:
             auth.stop()
+    if there is None:
+        return 1
     if not there:
         print("No /tmp_wbshd/hui_trace.txt on camera yet (press MENU on the camera first).")
         return 1

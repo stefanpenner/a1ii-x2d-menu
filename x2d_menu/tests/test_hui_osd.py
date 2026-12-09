@@ -123,7 +123,7 @@ class OsdHardware(unittest.TestCase):
         self.assertEqual(O.FORMATS["rgba4444"](0x000F), (0, 0, 0, 255))
         # ... and the overlay already packs that layout (r<<12 | g<<8 | b<<4 | a).
         src = (REPO / "x2d_menu" / "platform" / "a1m2" / "hui_a1m2_overlay.c").read_text()
-        self.assertIn("(((r >> 4) << 12) | ((g >> 4) << 8) | ((b >> 4) << 4) | (a >> 4))", src)
+        self.assertIn("((quant4(r) << 12) | (quant4(g) << 8) | (quant4(b) << 4) | quant4(a))", src)
 
     def test_O11_frame_lives_in_dev_mem_at_the_reported_physical_address(self):
         cands = self.f["s3"]["candidates"]
