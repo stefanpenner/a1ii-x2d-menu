@@ -1,10 +1,10 @@
 #!/bin/bash
-# A1 II (firmware 4.00): the HUI menu's READ-ONLY OSD pixel snapshot (hui_osd v1, SHA-256 63ef2a0e...).
+# A1 II (firmware 4.00): the HUI menu's READ-ONLY OSD pixel snapshot (hui_osd v2, SHA-256 53f6ff41...).
 # READ-ONLY: nothing in the camera's memory or settings is changed. The probe is written to the service partition, loaded
 # once, deleted in the same session, and its one result file (/tmp_wbshd/readcheck_result.txt, RAM disk) is fetched.
 # Before sending anything, the runner re-runs the probe in Unicorn and the whole USB session on the simulated camera.
 # Extra options are passed on, e.g.  --dry-run  --selftest  --remove-only  --clear-result <sha256>
-printf '\033]0;%s\007' "A1 II HUI OSD snapshot readonly (v1)"
+printf '\033]0;%s\007' "A1 II HUI OSD snapshot readonly (v2)"
 cd "$(dirname "$0")" || exit 1
 close() { echo; read -r -p "Press Return to close. "; exit "$1"; }
 SCRIPT="$PWD/../x2d_menu/tools/hui_osd_run.py"

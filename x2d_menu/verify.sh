@@ -24,4 +24,4 @@ step "6b/7 OSD snapshot probe: regression tests, emulation (10 scenarios), simul
 "$PY" x2d_menu/tools/hui_osd_run.py --dry-run | head -1
 step "7/7 mutation check: each safety test must catch its regression"
 "$PY" x2d_menu/tests/mutation_check.py
-printf '\nALL OFFLINE CHECKS PASSED (nothing was sent to any device; only the read-only recon has run on a camera)\n'
+printf '\nALL OFFLINE CHECKS PASSED (nothing was sent to any device; only the read-only probes have run on a camera)\n'

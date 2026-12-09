@@ -167,7 +167,8 @@ From `libJiritsu.so`:
 | All Touch, Dial, D-pad, Joystick, MENU, Fn, Trash, C1–C4 event IDs & `ds_event` touch `(x, y)` offsets (`+0x20`, `+0x24`) | **Verified byte-for-byte in extracted 4.00 ELF** |
 | `libObj.so` `GRM_*` & `ux::gfxeng::GraphicsEngine` exported symbols & C signatures | **Verified byte-for-byte in extracted 4.00 ELF** |
 | `model_setting_value::get_*` and `model_api::detail::set_*` entry VAs & prologues | **Verified byte-for-byte in extracted 4.00 ELF** |
-| Exact runtime `BMP_PixelFormat` enum & OSD bitmap dimensions (`1024×682` vs `640×480` scaled) | **Measured on hardware (2026-12-09):** `640×480`, `fmt=1`, 640 px/row, 614,400 B (16 bpp). The channel layout behind `fmt=1` (RGBA4444 vs RGB565 vs ARGB1555) is **not yet confirmed** |
+| Exact runtime `BMP_PixelFormat` enum & OSD bitmap dimensions (`1024×682` vs `640×480` scaled) | **Measured on hardware (2026-12-09):** `640×480`, `fmt=1`, 640 px/row, 614,400 B. **`fmt=1` = RGBA4444, red in the high nibble and alpha in the low nibble** (`r<<12 \| g<<8 \| b<<4 \| a`). Evidence: a pixel snapshot of the camera's "Accessing..." screen decodes to neutral greys on opaque black only under this layout (test O10). The overlay's `pack_rgba4444` already uses it |
+| Where the OSD frame lives | **Measured on hardware:** `/dev/mem` shared mappings at physical `0x436e16000` (two in im.elf). The bitmap object holds the frame's virtual address at `+0x10` |
 | `GRM_bitmapGetRectangle` out-parameter | **Measured on hardware:** a pointer into the bitmap object (`bitmap + 0xd4`), not the record itself |
 | `GRM_*` / `GraphicsEngine` symbol VAs | **Measured on hardware:** every `dlsym` result equals libObj's mapped base + the VA in §2 (test H3) |
 | `appFw.so` hook guard, ISO getter guard, zero cave | **Measured on hardware:** STOCK, STOCK, 0 non-zero bytes |
@@ -183,3 +184,4 @@ From `libJiritsu.so`:
 | Date | Probe | Result | Evidence |
 |---|---|---|---|
 | 2026-12-09 12:07 | `hui_recon` v2 (`bea68bad…`) | READY, `640×480 fmt=1`, rect = bitmap+0xd4, system_mode 4, `/dev` scan matched 0 names | [fixture](../tests/fixtures/a1m2_400_hui_recon_v2_20261209.txt) (SHA-256 `f8a196df…`), tests `H1`–`H6` |
+| 2026-12-09 12:22 | `hui_osd` v1 (`63ef2a0e…`) | DUMPED the "Accessing..." screen from `/dev/mem` at phys `0x436e16100`, **fmt=1 is RGBA4444**. Probe bug found: the RLE byte count and the pairs came from two passes over the live frame (64 bytes short); fixed in v2 (one snapshot) | [fixture](../tests/fixtures/a1m2_400_hui_osd_v1_20261209.bin) (SHA-256 `8f721b98…`), tests `O8`–`O11` |

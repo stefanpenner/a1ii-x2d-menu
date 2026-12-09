@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sony A1 II (ILCE-1M2, fw 4.00) — strictly READ-ONLY OSD pixel snapshot (hui_osd v1): runner, emulator, decoder.
+"""Sony A1 II (ILCE-1M2, fw 4.00) — strictly READ-ONLY OSD pixel snapshot (hui_osd v2): runner, emulator, decoder.
 
 Usage:
   python x2d_menu/tools/hui_osd_run.py --selftest     # probe in Unicorn (8 scenarios) + the whole USB session, simulated
@@ -26,10 +26,11 @@ import hui_recon_run as H  # noqa: E402
 
 REPO_ROOT = H.REPO_ROOT
 OSD_SO = REPO_ROOT / "x2d_menu" / "probe" / "libJit_a1m2_hui_osd.so"
-OSD_PIN = "63ef2a0e42a729e209a83bbf9965cb2d99b30e82541a21b9bc576aba3f3861ec"   # hui_osd v1 (2026-12-09)
+OSD_PIN = "53f6ff418751abaf8c6ff05818a9899fb9ec067bcb800684f02f829a32227b29"   # hui_osd v2 (2026-12-09): one snapshot read
 OSD_LEVEL = 1302
 RESULT = H.RESULT
-HEADER = "hui_osd 1 A1M2_400 READ-ONLY"
+HEADER = "hui_osd 2 A1M2_400 READ-ONLY"
+HEADERS = ("hui_osd 1 A1M2_400 READ-ONLY", HEADER)        # v1 results (the 2026-12-09 fixture) still parse
 
 # Hardware layout seen by hui_recon v2 (tests/fixtures/a1m2_400_hui_recon_v2_20261209.txt)
 W, HGT = H.HW["w"], H.HW["h"]
@@ -44,15 +45,26 @@ RLE_BLOCK = re.compile(rb"== osd_rle va (0x[0-9a-f]+) width (\d+) height (\d+) p
 # --------------------------------------------------------------------------- decoding
 
 def split_rle(data: bytes):
-    """(text with the binary block replaced, block facts or None, raw pair bytes)."""
+    """(text with the binary block replaced, block facts or None, raw pair bytes).
+
+    The block must be followed by "\\n== verdict: ". If the declared length does not land there (hui_osd v1 counted the
+    pairs in one pass and emitted them in a second pass over a live frame), the block is cut at the LAST verdict line
+    instead (a 4-byte-aligned length), and length_mismatch is set."""
     m = RLE_BLOCK.search(data)
     if not m:
         return data, None, b""
     n = int(m.group(5))
-    raw = data[m.end():m.end() + n]
+    end = m.end() + n
+    trailers = (b"\n== verdict: ", b"\n!! rle truncated\n")
+    mismatch = not any(data.startswith(t, end) for t in trailers)
+    if mismatch:
+        found = [p for p in (data.rfind(t) for t in trailers) if p >= m.end()]
+        v = min(found) if found else len(data)
+        end = m.end() + (v - m.end()) // 4 * 4
+    raw = data[m.end():end]
     facts = {"va": m.group(1).decode(), "width": int(m.group(2)), "height": int(m.group(3)),
-             "pairs_bytes": int(m.group(4)), "raw": n, "got": len(raw)}
-    rest = data[:m.end()] + b"(%d raw bytes, saved as osd_rle.bin)" % len(raw) + data[m.end() + n:]
+             "pairs_bytes": int(m.group(4)), "raw": n, "got": len(raw), "length_mismatch": mismatch}
+    rest = data[:m.end()] + b"(%d raw bytes, saved as osd_rle.bin)" % len(raw) + data[end:]
     return rest, facts, raw
 
 
@@ -127,7 +139,7 @@ def check_result(data: bytes) -> dict:
           "problem_lines": [ln for ln in lines if ln.startswith("!!")]}
     if blk:
         s3["large_maps"] = [ln for ln in s3["large_maps"] if ln and not ln.startswith("rect") and not ln.startswith("bitmap")]
-    return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(), "header_ok": s3["header"] == HEADER,
+    return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(), "header_ok": s3["header"] in HEADERS,
             "euid": "not read", "sections": [ln for ln in lines if ln.startswith("== ")], "problems": len(s3["problem_lines"]),
             "complete": "== done" in lines[-3:], "s3": s3, "_rle": raw}
 
@@ -151,7 +163,7 @@ def pattern(kind: str) -> list:
     return px
 
 
-def run_osd_in_unicorn(so: bytes, scenario: str = "anon", content: str = "ui"):
+def run_osd_in_unicorn(so: bytes, scenario: str = "anon", content: str = "ui", changing: bool = False):
     """Run the probe constructor. Scenarios: anon, dev_phys, physmap_only, dev_wrong, heap_only, obj_short, guard, preexist.
     Returns (files, calls, reads_by_region)."""
     mu = U.Uc(U.UC_ARCH_ARM64, U.UC_MODE_ARM)
@@ -216,7 +228,7 @@ def run_osd_in_unicorn(so: bytes, scenario: str = "anon", content: str = "ui"):
         if ln.split()[1][0] == "r":
             readable.append((lo, hi))
 
-    files, calls, reads, fds, nxt = {}, [], {"pixels": 0, "regs": 0, "outside": []}, {}, [10]
+    files, calls, reads, fds, nxt = {}, [], {"pixels": 0, "regs": 0, "outside": [], "first_pixel": 0}, {}, [10]
 
     def cstr(a):
         b = bytes(mu.mem_read(a, 160))
@@ -287,6 +299,10 @@ def run_osd_in_unicorn(so: bytes, scenario: str = "anon", content: str = "ui"):
             reads["outside"].append(hex(addr))
         else:
             reads["pixels"] += 1
+            if addr == pix_va:
+                reads["first_pixel"] += 1
+                if changing and reads["first_pixel"] == 2:   # the frame changes under a second pass (the UI redraws)
+                    m.mem_write(pix_va + 300 * W * 2, struct.pack("<H", 0x1234) * (W * 10))
 
     mu.hook_add(U.UC_HOOK_INTR, on_svc)
     mu.hook_add(U.UC_HOOK_CODE, on_code, None, APP_BASE, APP_BASE + 0x4D0E000)
@@ -329,9 +345,16 @@ def probe_unit_tests(so: bytes) -> list:
         f = common(files, calls, reads)
         assert f["s3"]["dumped"] and not f["s3"]["truncated"], f["s3"]["verdict"]
         assert int(f["s3"]["rle"]["va"], 16) == pix_va_of(scen), f"dumped {f['s3']['rle']['va']}, not the frame"
+        assert not f["s3"]["rle"]["length_mismatch"], "header length differs from the block"
         assert rle_decode(f["_rle"], W * HGT) == px, "decoded frame differs from the emulated one"
         assert f["s3"]["rect"] == f"rect 0,0,{W},{HGT}"
         done.append(f"[emu-{scen}] {what} -> DUMPED, decodes bit-exact, no read outside a readable mapping, register window untouched")
+
+    files, calls, reads, px = run_osd_in_unicorn(so, "anon", changing=True)
+    f = common(files, calls, reads)
+    assert reads["first_pixel"] == 1, f"the live frame was read {reads['first_pixel']} times (must be one snapshot)"
+    assert not f["s3"]["rle"]["length_mismatch"] and rle_decode(f["_rle"], W * HGT) == px
+    done.append("[emu-changing] frame redrawn while dumping -> read once into a snapshot, header length matches, decodes bit-exact")
 
     files, calls, reads, _ = run_osd_in_unicorn(so, "dev_wrong")
     f = common(files, calls, reads)
@@ -389,10 +412,10 @@ def report(session, facts) -> None:
         session.say(ln)
 
 
-OSD = H.Probe("hui_osd_v1", lambda: OSD_SO, lambda: OSD_PIN, OSD_LEVEL,
+OSD = H.Probe("hui_osd_v2", lambda: OSD_SO, lambda: OSD_PIN, OSD_LEVEL,
               lambda d: check_result(d), lambda d: run_helper(d), lambda lib: probe_unit_tests(lib), lambda s, f: report(s, f),
-              lambda f: f.get("header_ok") and f.get("complete") and f["s3"]["dumped"] and f["s3"]["hook"] == "STOCK",
-              "the result reads as hui_osd v1, complete, hook STOCK, frame DUMPED")
+              lambda f: f["s3"]["header"] == HEADER and f.get("complete") and f["s3"]["dumped"] and f["s3"]["hook"] == "STOCK",
+              "the result reads as hui_osd v2, complete, hook STOCK, frame DUMPED")
 
 
 def selftest() -> int:
@@ -407,7 +430,7 @@ def selftest() -> int:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="A1 II 4.00 read-only OSD snapshot (hui_osd v1)")
+    ap = argparse.ArgumentParser(description="A1 II 4.00 read-only OSD snapshot (hui_osd v2)")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--go", action="store_true")

@@ -16,6 +16,8 @@
  *     RAM), never dumped. /dev and file mappings are never peeked unless PROVEN.
  *   - If the result file exists, or the appFw.so guards do not match 4.00, it does nothing more.
  *
+ * v2: the frame is read ONCE into a snapshot, and the byte count and the pairs both come from it.
+ *
  * Output: text sections, then one binary block "== osd_rle ... raw N bytes follow\n" of little-endian
  * (u16 value, u16 run) pairs covering width*height pixels row by row, then "== verdict: ..." and "== done".
  */
@@ -36,6 +38,7 @@ typedef long           i64;
 #define MAX_MAPS    4096
 #define OBJ_SCAN    0x200                  /* bytes of the bitmap object scanned for a pixel pointer */
 #define BIG_MAP     (512 * 1024)
+#define SNAP_CAP    (1024 * 1024)           /* the frame is copied here ONCE, then encoded from the copy */
 
 #define NR_openat 56
 #define NR_close  57
@@ -219,13 +222,14 @@ typedef i32 (*grm_get_on_bmp_fn)(void **);
 typedef i32 (*grm_q_fn)(void *, void *);
 
 static const char *const KIND[] = { "anon", "heap", "dev", "file" };
+static u16 snap[SNAP_CAP / 2];
 
 __attribute__((constructor)) static void hui_osd_main(void)
 {
     i64 fd = sys_open(RESULT_PATH, F_NEW, 0644);
     if (fd < 0) return;
     out_fd = (int)fd;
-    puts_("hui_osd 1 A1M2_400 READ-ONLY\n");
+    puts_("hui_osd 2 A1M2_400 READ-ONLY\n");
     read_maps();
     puts_("maps_bytes "); putdec((i64)maps_len); puts_(" mappings "); putdec(nmaps); puts_("\n");
 
@@ -297,7 +301,7 @@ __attribute__((constructor)) static void hui_osd_main(void)
     int pick_rank = -1;
     const char *why = "no candidate";
     puts_("== pixel candidates\n");
-    if (bytes == 0 || width == 0 || height == 0 || bytes > 4u * 1024 * 1024 || (bytes & 1)) {
+    if (bytes == 0 || width == 0 || height == 0 || bytes > SNAP_CAP || (bytes & 1) || width * height * 2 > bytes) {
         why = "implausible size";
     } else {
         for (u64 o = 0; o + 8 <= obj_n; o += 8) {
@@ -306,7 +310,7 @@ __attribute__((constructor)) static void hui_osd_main(void)
             if (!m || (q & 1)) continue;
             u64 pa = m->off + (q - m->lo);
             int rank = (m->kind == 2 && pa == phys[0]) ? 2 : (m->kind == 0 && m->hi - m->lo <= bytes + 0x10000) ? 1 : 0;
-            int peekable = rank > 0 || m->kind <= 1;           /* ordinary RAM: anonymous or heap */
+            int peekable = rank == 0 && m->kind <= 1;          /* unproven ordinary RAM only: the frame itself is read once, below */
             puts_("  obj+"); puthex64(o); puts_(" -> "); puthex64(q); puts_(" "); puts_(KIND[m->kind]);
             if (m->kind == 2) { puts_(" pgoff_phys "); puthex64(pa); }
             puts_(rank == 2 ? " PROVEN" : rank == 1 ? " DEDICATED" : " unproven");
@@ -327,11 +331,17 @@ __attribute__((constructor)) static void hui_osd_main(void)
     }
 
     if (pick) {
-        u64 n = width * height, rb = rle_bytes((const volatile u16 *)pick, n);
+        /* One pass over the live frame into the snapshot; everything after this reads the snapshot only (v1 read the
+         * live frame twice, so the header's byte count and the emitted pairs could disagree when the UI redrew). */
+        u64 n = width * height;
+        const volatile u16 *live = (const volatile u16 *)pick;
+        for (u64 i = 0; i < n; i++) snap[i] = live[i];
+        puts_("frame_head "); puthexbytes((const volatile u8 *)snap, 32); puts_("\n");
+        u64 rb = rle_bytes(snap, n);
         u64 emit = rb > RLE_CAP ? RLE_CAP : rb;
         puts_("== osd_rle va "); puthex64(pick); puts_(" width "); putdec((i64)width); puts_(" height "); putdec((i64)height);
         puts_(" pairs_bytes "); putdec((i64)rb); puts_(" raw "); putdec((i64)emit); puts_(" bytes follow\n");
-        rle_emit((const volatile u16 *)pick, n, emit);
+        rle_emit(snap, n, emit);
         puts_("\n");
         puts_(rb > RLE_CAP ? "!! rle truncated\n== verdict: DUMPED (truncated)\n" : "== verdict: DUMPED\n");
     } else {
