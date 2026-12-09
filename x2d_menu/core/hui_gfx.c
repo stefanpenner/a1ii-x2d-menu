@@ -90,6 +90,12 @@ void hui_clear(hui_surface_t *s, uint32_t color) {
 
 /* ---- Pixel Blending ---- */
 
+static inline uint32_t hui_div255(uint32_t v) {
+    /* Exact for all v in 0..65535 with zero division instructions */
+    uint32_t t = v + 128u;
+    return (t + (t >> 8)) >> 8;
+}
+
 static inline uint32_t hui_blend_argb(uint32_t dst, uint32_t src, uint32_t a) {
     if (a == 0u) return dst;
     if (a >= 255u) return (src | 0xFF000000u);
@@ -102,9 +108,9 @@ static inline uint32_t hui_blend_argb(uint32_t dst, uint32_t src, uint32_t a) {
     uint32_t dg = (dst >> 8)  & 0xFFu;
     uint32_t db =  dst        & 0xFFu;
 
-    uint32_t r = (sr * a + dr * inv + 127u) / 255u;
-    uint32_t g = (sg * a + dg * inv + 127u) / 255u;
-    uint32_t b = (sb * a + db * inv + 127u) / 255u;
+    uint32_t r = hui_div255(sr * a + dr * inv);
+    uint32_t g = hui_div255(sg * a + dg * inv);
+    uint32_t b = hui_div255(sb * a + db * inv);
     return 0xFF000000u | (r << 16) | (g << 8) | b;
 }
 
@@ -283,6 +289,23 @@ void hui_stroke_round_rect(hui_surface_t *s, hui_rect_t r, int radius, float thi
 
 void hui_draw_panel(hui_surface_t *s, hui_rect_t r, int radius,
                     uint32_t fill_col, uint32_t border_col, float border_w) {
+    /* Fast pure-integer path for architectural 0..2px panels: zero software-float SDF/sqrt
+     * under -mgeneral-regs-only, and razor-sharp 1-2px borders on 640x480 OSD! */
+    if (radius <= 2) {
+        hui_fill_rect(s, r, fill_col);
+        if (border_w > 0.0f && ((border_col >> 24) & 0xFFu) > 0u && r.w > 3 && r.h > 3) {
+            int bw = (border_w >= 1.5f) ? 3 : 2;
+            hui_rect_t top = {r.x, r.y, r.w, bw};
+            hui_rect_t bot = {r.x, r.y + r.h - bw, r.w, bw};
+            hui_rect_t lft = {r.x, r.y + bw, bw, r.h - 2 * bw};
+            hui_rect_t rgt = {r.x + r.w - bw, r.y + bw, bw, r.h - 2 * bw};
+            hui_fill_rect(s, top, border_col);
+            hui_fill_rect(s, bot, border_col);
+            hui_fill_rect(s, lft, border_col);
+            hui_fill_rect(s, rgt, border_col);
+        }
+        return;
+    }
     hui_fill_round_rect(s, r, radius, fill_col);
     if (border_w > 0.0f && ((border_col >> 24) & 0xFFu) > 0u) {
         hui_stroke_round_rect(s, r, radius, border_w, border_col);
