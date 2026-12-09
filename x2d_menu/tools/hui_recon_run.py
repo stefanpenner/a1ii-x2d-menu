@@ -13,8 +13,10 @@ SAFETY (AGENTS.md):
 import argparse
 import hashlib
 import io
+import platform
 import struct
 import sys
+import time
 from pathlib import Path
 
 from elftools.elf.elffile import ELFFile
@@ -24,6 +26,7 @@ import unicorn.arm64_const as A
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROBE_SO = REPO_ROOT / "x2d_menu" / "probe" / "libJit_a1m2_hui_recon.so"
 FW_APPFW = Path("/Users/stef/src/ArcaneLantern/a1ii-work/extracted/a1m2_400/firmware.tar_unpacked/0700_part_image/dev/nflasha15_unpacked/lib/appFw.so")
+APPFW_SHA256 = "d04cc70b41382a147ef5c67d7e86ba706d66526aee17619767b07cbb416b77ca"
 
 FORBIDDEN_STRINGS = (
     b"ld.so.preload", b"Backup_write", b"mkdosfs", b"uc_mkfs", b"pformat",
@@ -74,7 +77,8 @@ def load_elf_into_unicorn(mu: U.Uc, so_bytes: bytes, base: int) -> int:
     return ctor_ptr
 
 
-def run_probe_in_unicorn(so_bytes: bytes, tamper_guard: bool = False, preexist_result: bool = False):
+def run_probe_in_unicorn(so_bytes: bytes, tamper_guard: bool = False, preexist_result: bool = False,
+                         rect_inline: bool = False, wide_stores: bool = False):
     mu = U.Uc(U.UC_ARCH_ARM64, U.UC_MODE_ARM)
     SO_BASE = 0x40000000
     APP_BASE = 0x50000000
@@ -234,23 +238,17 @@ def run_probe_in_unicorn(so_bytes: bytes, tamper_guard: bool = False, preexist_r
         elif addr == APP_BASE + 0x0268EB3C:  # system_mode_acc
             calls.append(("system_mode_acc",))
             ret(DATA_VA + 0x00)
-        elif addr == APP_BASE + 0x02C3A794:  # get_iso_sensitivity
-            calls.append(("get_iso_sensitivity",))
-            ret(800)
-        elif addr == APP_BASE + 0x02C3B870:  # get_file_format
-            calls.append(("get_file_format",))
-            ret(3)
-        elif addr == APP_BASE + 0x02C3B59C:  # get_shoot_mode_switch_position
-            calls.append(("get_shoot_mode_switch_position",))
-            ret(1)
-        elif addr == APP_BASE + 0x02398378:  # get_wb_temp
-            calls.append(("get_wb_temp",))
-            ret(5600)
+        elif APP_BASE <= addr < APP_BASE + 0x4D0E000:
+            # Allowlist: the probe may enter appFw.so ONLY at dlsym's PLT and system_mode_acc (both handled above).
+            # v2 dropped the setting getters (w1 index bug, model-access scope); any other entry fails the test.
+            calls.append(("FORBIDDEN_GETTER", hex(addr - APP_BASE)))
+            raise AssertionError(f"probe executed appFw.so code outside the allowlist at {addr - APP_BASE:#x}")
         elif addr == STUB_BASE + 0x100:  # GRM_screenGetOnBitmap
             mu_.mem_write(mu_.reg_read(A.UC_ARM64_REG_X0), struct.pack("<Q", DATA_VA + 0x100))
             ret(0)
         elif addr == STUB_BASE + 0x110:  # GRM_bitmapGetFormat
-            mu_.mem_write(mu_.reg_read(A.UC_ARM64_REG_X1), struct.pack("<i", 5))
+            assert mu_.reg_read(A.UC_ARM64_REG_X0) == DATA_VA + 0x100, "GRM call without the on-screen bitmap in x0"
+            mu_.mem_write(mu_.reg_read(A.UC_ARM64_REG_X1), struct.pack("<Q", 5 | (0xA5A5A5A5 << 32)) if wide_stores else struct.pack("<i", 5))
             ret(0)
         elif addr == STUB_BASE + 0x120:  # GRM_bitmapGetSize
             mu_.mem_write(mu_.reg_read(A.UC_ARM64_REG_X1), struct.pack("<Q", 1024 * 682 * 4))
@@ -259,7 +257,9 @@ def run_probe_in_unicorn(so_bytes: bytes, tamper_guard: bool = False, preexist_r
             mu_.mem_write(mu_.reg_read(A.UC_ARM64_REG_X1), struct.pack("<h", 1024))
             ret(0)
         elif addr == STUB_BASE + 0x140:  # GRM_bitmapGetRectangle
-            mu_.mem_write(mu_.reg_read(A.UC_ARM64_REG_X1), struct.pack("<Q", DATA_VA + 0x10))
+            # rect_inline: the callee stores the {x,y,w,h} record itself (an invalid pointer if dereferenced).
+            out = struct.pack("<4h", 0, 0, 640, 480) if rect_inline else struct.pack("<Q", DATA_VA + 0x10)
+            mu_.mem_write(mu_.reg_read(A.UC_ARM64_REG_X1), out + (b"\xa5" * 8 if wide_stores else b""))
             ret(0)
         elif addr == STUB_BASE + 0x150:  # GRM_bitmapGetPhysicalAddress
             mu_.mem_write(mu_.reg_read(A.UC_ARM64_REG_X1), struct.pack("<Q", 0x488000000))
@@ -281,80 +281,243 @@ def run_probe_in_unicorn(so_bytes: bytes, tamper_guard: bool = False, preexist_r
     return written_files, calls
 
 
-def selftest() -> int:
-    so = PROBE_SO.read_bytes()
-    info = audit_probe_elf(so)
-    print(f"[audit] PASS size={info['size']} bytes sha256={info['sha256'][:16]}... undefs=0")
+RESULT = "/tmp_wbshd/readcheck_result.txt"
+FORBIDDEN_GETTERS = ("FORBIDDEN_GETTER",)
 
-    # Case 1: Normal stock A1 II 4.00
+
+def probe_unit_tests(so: bytes) -> list:
+    """The probe on its own, in Unicorn on the real appFw.so 4.00 pages. Returns PASS lines; raises on failure."""
+    done = []
+    info = audit_probe_elf(so)
+    done.append(f"[audit] size={info['size']} bytes sha256={info['sha256'][:16]}... undefs=0, no forbidden strings")
+
     files, calls = run_probe_in_unicorn(so)
-    assert list(files.keys()) == ["/tmp_wbshd/readcheck_result.txt"]
-    txt = files["/tmp_wbshd/readcheck_result.txt"].decode()
+    assert list(files.keys()) == [RESULT]
+    txt = files[RESULT].decode()
+    assert txt.startswith("hui_recon 2 A1M2_400 READ-ONLY\n"), txt[:60]
     assert "== verdict: READY" in txt and "== done" in txt, txt
     assert "gfx_fb_dims = 1024x682" in txt
     assert "bmp_row_pixels rc=0 px=1024" in txt
-    assert "get_iso_sensitivity() = 0x00000320 (800)" in txt
-    assert "get_white_balance_temp() = 0x000015e0 (5600)" in txt
+    assert "system_mode ptr=" in txt and " val=2 " in txt
     assert "/dev/fb0" in txt and "/dev/gpe0" in txt
-    print("[emu-1] PASS stock A1 II 4.00 recon -> VERDICT READY, OSD 1024x682, live ISO/WB/mode dumped")
+    assert not any(c[0] in FORBIDDEN_GETTERS for c in calls), calls
+    assert "get_iso_sensitivity()" not in txt and "get_file_format" not in txt
+    done.append("[emu-1] stock A1 II 4.00 -> VERDICT READY, OSD dims/format/stride read, system_mode read, ZERO setting getters called")
 
-    # Case 2: Guard mismatch -> MUST refuse and call ZERO appFw/dlsym functions
-    files2, calls2 = run_probe_in_unicorn(so, tamper_guard=True)
-    txt2 = files2["/tmp_wbshd/readcheck_result.txt"].decode()
-    assert "== verdict: NOT READY" in txt2
-    assert not any(c[0] in ("dlsym", "get_iso_sensitivity", "system_mode_acc") for c in calls2), calls2
-    print("[emu-2] PASS guard mismatch -> VERDICT NOT READY, zero appFw/dlsym calls")
+    files, calls = run_probe_in_unicorn(so, rect_inline=True, wide_stores=True)
+    txt = files[RESULT].decode()
+    assert "== verdict: READY" in txt and "bmp_rect rc=0 raw0=0x1e0028000000000 raw1=0xa5a5a5a5a5a5a5a5" in txt, txt
+    assert "fmt=5 raw=0xa5a5a5a500000005" in txt, txt
+    done.append("[emu-2] rectangle stored inline + 16-byte-wide stores -> no dereference, no stack damage, READY")
 
-    # Case 3: Result file already exists -> MUST do nothing (no overwrite)
-    files3, calls3 = run_probe_in_unicorn(so, preexist_result=True)
-    assert not files3
-    assert len(calls3) == 1 and calls3[0][0] == "openat"
-    print("[emu-3] PASS existing result file -> refused overwrite, zero extra syscalls")
+    files, calls = run_probe_in_unicorn(so, tamper_guard=True)
+    txt = files[RESULT].decode()
+    assert "== verdict: NOT READY" in txt
+    assert not any(c[0] in ("dlsym", "system_mode_acc") + FORBIDDEN_GETTERS for c in calls), calls
+    done.append("[emu-3] guard mismatch -> VERDICT NOT READY, zero appFw/dlsym calls")
 
+    files, calls = run_probe_in_unicorn(so, preexist_result=True)
+    assert not files
+    assert len(calls) == 1 and calls[0][0] == "openat"
+    done.append("[emu-4] existing result file -> refused overwrite, zero extra syscalls")
+    return done
+
+
+def selftest() -> int:
+    for line in probe_unit_tests(PROBE_SO.read_bytes()):
+        print("PASS  " + line)
+    lib = use_ct6()
+    for line in session_selftest(lib):
+        print("PASS  [session] " + line)
+    print("all checks passed; nothing was sent to any device")
     return 0
 
 
-def run_usb(firmware_shown: str, clear_result: str | None) -> int:
-    if firmware_shown != "4.00":
-        raise SystemExit("Refused: --firmware-shown must be 4.00 for ILCE-1M2.")
-    so = PROBE_SO.read_bytes()
-    info = audit_probe_elf(so)
-    ct6_dir = REPO_ROOT / "windows" / "tools" / "camera_tests" / "CT6_memory_read_check"
-    sys.path.insert(0, str(ct6_dir.parent / "CT1_usb_first_contact"))
-    sys.path.insert(0, str(ct6_dir))
-    import ct6_level1_run as R  # type: ignore
+# ------------------------------------------------------------ USB service session (the kit's CT6 runner)
+#
+# The probe is sent exactly as the kit's own read-only helpers are (a1m2_run.py check/dump): the CT6 guard allows one
+# SET_FILE2 of the pinned bytes to /tmp/jiritsu/libJit.so, the camera loads it once, the runner deletes it in the same
+# session, and fetches /tmp_wbshd/readcheck_result.txt. Nothing else can be sent: the guard refuses every other packet.
 
-    R.LIB = PROBE_SO
-    R.LIB_SHA256 = info["sha256"]
-    R.LEVEL = 101
-    print(f"Running strictly READ-ONLY HUI recon probe ({info['size']} B, sha256={info['sha256'][:16]}...) on ILCE-1M2 4.00")
-    argv = ["--go", "--firmware-shown", "4.00"]
-    if clear_result:
-        argv += ["--clear-result", clear_result]
-    return R.main(argv) if hasattr(R, "main") else 0
+RECON_PIN = "bea68bad158d3d78c6d7a6ed9bd1397ebbc5a05f6e7ce157c55e7f62ee5dfabe"   # hui_recon v2 (2026-12-09)
+RECON_LEVEL = 1301              # outside every level the CT6 runner knows: none of its level-specific code runs
+FIRMWARE, MODEL = "4.00", "ILCE-1M2"
+CT6_DIR = REPO_ROOT / "windows" / "tools" / "camera_tests" / "CT6_memory_read_check"
+_R = None
+
+
+def _ct6():
+    global _R
+    if _R is None:
+        for p in (CT6_DIR.parent / "CT1_usb_first_contact", CT6_DIR, CT6_DIR / "helper", CT6_DIR / "helper_a1m2"):
+            if str(p) not in sys.path:
+                sys.path.insert(0, str(p))
+        import ct6_level1_run as R  # type: ignore
+        import a1m2_run as M  # type: ignore    (the A1 II kit: DeviceInfo.xml known answer, simulated camera)
+        _R = (R, M)
+    return _R
+
+
+def check_result(data: bytes) -> dict:
+    """The facts of a hui_recon v2 result, in the keys the CT6 runner prints."""
+    text = data.decode("utf8", "replace")
+    lines = text.split("\n")
+    pick = lambda start: next((ln.strip() for ln in lines if ln.strip().startswith(start)), None)
+    verdict = next((ln for ln in lines if ln.startswith("== verdict: ")), "no verdict line")
+    hook = pick("hook@0x1d22164:") or ""
+    s3 = {"header": lines[0] if lines else "", "verdict": verdict, "ready": verdict == "== verdict: READY",
+          "hook": "STOCK" if hook.endswith("STOCK") else "PATCHED" if hook.endswith("PATCHED") else "MISMATCH" if hook else "not read",
+          "iso_guard": pick("iso_getter@0x2c3a794:"), "cave_nonzero_bytes": pick("cave_nonzero_bytes:"),
+          "libraries": [ln.strip() for ln in lines if ln.startswith("  /") and ".so" in ln],
+          "dev_nodes": [ln.strip() for ln in lines if ln.startswith("  /dev/")],
+          "gfx_fb_dims": pick("gfx_fb_dims"), "on_bitmap": pick("on_bitmap"), "bmp_format": pick("bmp_format"),
+          "bmp_size": pick("bmp_size"), "bmp_row_pixels": pick("bmp_row_pixels"), "bmp_rect": pick("bmp_rect"),
+          "bmp_phys": pick("bmp_phys"), "system_mode": pick("system_mode"),
+          "problem_lines": [ln for ln in lines if ln.startswith("!!")]}
+    return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(),
+            "header_ok": s3["header"] == "hui_recon 2 A1M2_400 READ-ONLY", "euid": "not read",
+            "sections": [ln for ln in lines if ln.startswith("== ")], "problems": len(s3["problem_lines"]),
+            "complete": "== done" in lines[-3:], "s3": s3}
+
+
+def run_helper(data: bytes):
+    """What loading the uploaded bytes gives on the simulated camera: the real AArch64 probe in Unicorn."""
+    files, calls = run_probe_in_unicorn(bytes(data))
+    if any(c[0] in FORBIDDEN_GETTERS for c in calls):
+        raise AssertionError("the emulated probe called a setting getter")
+    return files.get(RESULT, b""), "emulated"
+
+
+def use_ct6() -> bytes:
+    """Point the CT6 runner at the pinned probe. Returns the library bytes (checked against the pin)."""
+    R, M = _ct6()
+    R.LEVEL, R.DESIGN, R.LIB, R.LIB_SHA256 = RECON_LEVEL, "og4k_data_v1", PROBE_SO, RECON_PIN
+    R.check_result, R.known_answer, R.run_helper, R.make_sim = check_result, M.known_answer, run_helper, M.make_sim
+    R.KNOWN_LIBS = {RECON_PIN: PROBE_SO.name}          # a copy left by a cut-off session of this probe is deleted, then the run goes on
+    R.c.EXPECTED_FIRMWARE = FIRMWARE
+    lib = R.library()                                  # refuses unless the file's SHA-256 equals RECON_PIN
+    audit_probe_elf(lib)
+    return lib
+
+
+def session_selftest(lib: bytes) -> list:
+    """The whole USB session against the kit's simulated camera, with the probe itself emulated at load time."""
+    R, _ = _ct6()
+    done = []
+
+    def check(cond, what):
+        if not cond:
+            raise AssertionError("session self-test failed: " + what)
+        done.append(what)
+
+    W, D = "SET_FILE2", "FILE_DELETE2"
+    s, sim, stopped = R.simulate(lib, R.body_run)
+    r = s.results.get("ct6", {})
+    check(not stopped and not sim.unexpected and R.sent(s).count(W) == 1 and R.sent(s).count(D) == 1,
+          "normal run: one write (the pinned probe), one delete, nothing off the list")
+    check(R.sent(s)[-1] == "GET_FILE2" and R.sent(s).index(D) < len(R.sent(s)) - 1, "normal run: the probe is deleted before the result is read")
+    check(R.LIB_PATH.decode() not in sim.fs and sim.loads == 1 and sim.how == "emulated",
+          "normal run: loaded once (emulated AArch64), gone from the service partition afterwards")
+    f = r.get("result", {})
+    check(f.get("header_ok") and f.get("complete") and f["s3"]["ready"] and f["s3"]["hook"] == "STOCK",
+          "normal run: the result reads as hui_recon v2, complete, VERDICT READY, hook STOCK")
+    s, sim, stopped = R.simulate(lib, R.body_run, files={R.LIB_PATH.decode(): b"someone else's"})
+    check(stopped and W not in R.sent(s) and D not in R.sent(s), "a foreign libJit.so on the camera: stops, nothing written, nothing deleted")
+    s, sim, stopped = R.simulate(lib, R.body_run, files={R.LIB_PATH.decode(): bytes(lib)})
+    check(not stopped and R.sent(s).count(W) == 1 and R.LIB_PATH.decode() not in sim.fs,
+          "a copy of this probe left by a cut-off session: deleted first, then the normal run")
+    s, sim, stopped = R.simulate(lib, R.body_run, files={RESULT: b"old"})
+    check(stopped and W not in R.sent(s), "a result already on the RAM disk (e.g. from the open-gate check): stops, nothing written")
+    s, sim, stopped = R.simulate(lib, R.body_run, files={"/tmp/jbusy": b""})
+    check(stopped and W not in R.sent(s), "/tmp/jbusy present: stops, nothing written")
+    s, sim, stopped = R.simulate(lib, R.body_run, files={"/usr/share/pmbp/DeviceInfo.xml": b"<other camera/>"})
+    check(stopped and W not in R.sent(s), "another DeviceInfo.xml: stops after the known-answer read, nothing written")
+    s, sim, stopped = R.simulate(lib, R.body_run, fault="load")
+    check(stopped and R.sent(s).count(D) == 1 and R.LIB_PATH.decode() not in sim.fs, "a camera that cannot load the probe: it is still deleted")
+    check(len(R.refusals(lib)) == 15, "the guard refuses the 15 listed packets (changed library, other paths, backup, flash, firmware ...)")
+    return done
+
+
+def report(session, facts) -> None:
+    f = facts["s3"]
+    lines = ["A1 II 4.00 HUI recon (read-only), %s" % time.strftime("%Y-%m-%d %H:%M:%S"), f["header"], f["verdict"],
+             "hook 0x1d22164: %s; %s; cave %s" % (f["hook"], f["iso_guard"], f["cave_nonzero_bytes"])]
+    lines += ["libraries: " + "; ".join(f["libraries"]), "dev nodes: " + ", ".join(f["dev_nodes"])]
+    for k in ("gfx_fb_dims", "on_bitmap", "bmp_format", "bmp_size", "bmp_row_pixels", "bmp_rect", "bmp_phys", "system_mode"):
+        lines.append("%-15s %s" % (k, f[k]))
+    lines += ["problem lines:"] + ["  " + ln for ln in f["problem_lines"]] if f["problem_lines"] else ["no problem lines"]
+    session.save_bytes("hui_recon_report.txt", ("\n".join(lines) + "\n").encode())
+    for ln in lines:
+        session.say(ln)
+
+
+def require_real_firmware() -> None:
+    """Refuse unless the extracted appFw.so 4.00 is present and is the pinned file (the emulation then uses its real bytes)."""
+    if not FW_APPFW.is_file():
+        raise SystemExit(f"Refused: the extracted appFw.so 4.00 is not at {FW_APPFW}; the emulation gate needs its real bytes. Nothing was sent.")
+    h = hashlib.sha256(FW_APPFW.read_bytes()).hexdigest()
+    if h != APPFW_SHA256:
+        raise SystemExit(f"Refused: {FW_APPFW} has SHA-256 {h}, not the 4.00 file {APPFW_SHA256}. Nothing was sent.")
+
+
+def run_usb(firmware_shown: str, clear_result: str | None, remove_only: bool = False) -> int:
+    if firmware_shown != FIRMWARE:
+        raise SystemExit("Refused: --firmware-shown must be %s (the version the camera's menu shows). Nothing was sent." % FIRMWARE)
+    lib = use_ct6()
+    R, M = _ct6()
+    require_real_firmware()            # the emulation gate must run on the real appFw.so pages, never on the fallback stand-ins
+    for line in probe_unit_tests(lib):  # on the day, before the real camera: the probe, then the whole session, emulated
+        print("PASS  " + line)
+    for line in session_selftest(lib):
+        print("PASS  [session] " + line)
+    R.refusals(lib)
+    c = R.c
+    import ct1_stage2_service as service  # type: ignore
+    R.CLEAR_SHA = clear_result
+    body = R.body_remove_only if remove_only else R.body_run
+    print("Sending the strictly READ-ONLY HUI recon probe (%d B, SHA-256 %s) to the %s %s"
+          % (len(lib), RECON_PIN, MODEL, FIRMWARE))
+    with c.Session("remove_only" if remove_only else "hui_recon_v2", test="CT6") as session:
+        session.results.update(firmware_shown_on_camera=firmware_shown, model=MODEL, which="hui_recon_v2", library_sha256=RECON_PIN,
+                               pc={"platform": platform.platform(), "python": sys.version.split()[0]})
+        inner = service.connect(session)
+        try:
+            R.service_session(session, inner, lambda cam: body(session, cam, lib), lib)
+            facts = session.results.get("ct6", {}).get("result")
+            if facts and not remove_only:
+                report(session, facts)
+        finally:
+            time.sleep(3)
+            c.print_pnp(session, "after the stop request")
+            out = session.results.get("ct6", {})
+            print("Library sent: %s. On the camera now: %s." % (
+                "yes" if out.get("library_sent") else "no",
+                {False: "no (confirmed)", True: "YES", None: "not sent" if not out.get("library_sent") and not remove_only else "UNKNOWN"}[out.get("library_on_camera_after")]))
+            print("Nothing in the camera's memory or settings was changed. A cold boot (battery out for 10 seconds) clears the result file "
+                  "from the RAM disk; do that before the next read-only run, or pass --clear-result with the saved result's SHA-256.")
+    return 0
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="A1 II 4.00 Read-Only HUI Recon Runner")
-    ap.add_argument("--selftest", action="store_true", help="Run Unicorn ARM64 emulation tests on compiled recon .so")
-    ap.add_argument("--dry-run", action="store_true", help="Audit binary SHA-256, size, and safety invariants")
-    ap.add_argument("--go", action="store_true", help="Execute read-only recon probe on physical A1 II via USB service mode")
+    ap.add_argument("--selftest", action="store_true", help="Probe in Unicorn on real appFw.so pages + the whole USB session on the simulated camera")
+    ap.add_argument("--dry-run", action="store_true", help="Pin check, safety audit, and the exact packets a live run would send")
+    ap.add_argument("--go", action="store_true", help="Execute the read-only recon probe on a physical A1 II via USB service mode")
+    ap.add_argument("--remove-only", action="store_true", help="With --go: only delete a copy of this probe left on the camera by a cut-off session")
     ap.add_argument("--firmware-shown", default="", help="Must be 4.00 when using --go")
-    ap.add_argument("--clear-result", default=None, help="SHA-256 of prior result file to clear before running")
+    ap.add_argument("--clear-result", default=None, help="SHA-256 of a result already saved here, to delete from the RAM disk before the run")
     args = ap.parse_args()
 
     if args.selftest:
         return selftest()
     if args.dry_run:
-        info = audit_probe_elf(PROBE_SO.read_bytes())
-        print(f"DRY-RUN PASS: {PROBE_SO.name}")
-        print(f"  Size:    {info['size']} bytes (< 51200 single-packet limit)")
-        print(f"  SHA-256: {info['sha256']}")
-        print(f"  Imports: 0 (freestanding)")
-        print("  Action:  RAM-only read-only recon -> /tmp_wbshd/readcheck_result.txt")
+        R, _ = _ct6()
+        lib = use_ct6()
+        print(f"DRY-RUN PASS: {PROBE_SO.name} {len(lib)} bytes, SHA-256 {RECON_PIN} (pinned)")
+        print("\n".join(R.dry_run_lines(lib)))
         return 0
     if args.go:
-        return run_usb(args.firmware_shown, args.clear_result)
+        return run_usb(args.firmware_shown, args.clear_result, args.remove_only)
     ap.print_help()
     return 1
 

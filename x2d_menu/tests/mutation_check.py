@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Mutation check for test_hui_recon.py: proves each safety test actually bites.
+
+For every mutation below, a throw-away git worktree gets the current working tree plus ONE deliberate regression
+(the pre-fix behaviour, or a weakened gate), and the named tests must FAIL there. A mutation that survives (tests still
+pass) means a test is not doing its job, and this script exits non-zero.
+
+Run:  <venv>/bin/python x2d_menu/tests/mutation_check.py
+"""
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+PY = sys.executable
+RUNNER = "x2d_menu/tools/hui_recon_run.py"
+PROBE_C = "x2d_menu/probe/hui_recon.c"
+PROBE_SO = "x2d_menu/probe/libJit_a1m2_hui_recon.so"
+LAUNCH = "x2d_menu/tools/hui_camera_launch.py"
+V1 = "7d844f0"          # the last commit before the 2026-12-09 fixes
+
+
+def git(*a, cwd=REPO, **kw):
+    return subprocess.run(["git", *a], cwd=cwd, check=True, capture_output=True, **kw)
+
+
+def replace(path, old, new):
+    def f(root):
+        p = root / path
+        t = p.read_text()
+        assert old in t, f"mutation anchor not found in {path}: {old[:60]!r}"
+        p.write_text(t.replace(old, new, 1))
+    return f
+
+
+def from_v1(*paths):
+    def f(root):
+        for p in paths:
+            (root / p).write_bytes(git("show", f"{V1}:{p}").stdout)
+    return f
+
+
+def rebuild(root):
+    subprocess.run(["bash", str(root / "x2d_menu/probe/build_recon.sh")], check=True, capture_output=True)
+
+
+def both(*fs):
+    def f(root):
+        for g in fs:
+            g(root)
+    return f
+
+
+MUTATIONS = [
+    ("v1 probe source, binary untouched (source no longer builds to the pin)", from_v1(PROBE_C), ["B2"]),
+    ("v1 probe source AND rebuilt binary (setting getters, rect dereference)", both(from_v1(PROBE_C), rebuild), ["B1", "B3", "B4"]),
+    ("probe reverted to v1 binary only", from_v1(PROBE_SO), ["B1", "B3", "R3"]),
+    ("rect dereference reintroduced in v2",
+     both(replace(PROBE_C, 'puts_(" raw1="); puthex64(o[1]); puts_("\\n");',
+                  'puts_(" raw1="); puthex64(o[1]); if (r2 == 0 && o[0]) { putdec(*(const i16 *)o[0]); } puts_("\\n");'),
+          rebuild), ["B3"]),
+    ("live run without the real-firmware check", replace(RUNNER, "    require_real_firmware()            #", "    pass  #"), ["R5"]),
+    ("live run without the probe emulation gate",
+     replace(RUNNER, "    for line in probe_unit_tests(lib):  #", "    for line in []:  #"), ["R6"]),
+    ("live run without the session emulation gate",
+     replace(RUNNER, "    for line in session_selftest(lib):\n        print(\"PASS  [session] \" + line)\n    R.refusals(lib)",
+             "    R.refusals(lib)"), ["R6"]),
+    ("pin taken from the file instead of the constant",
+     replace(RUNNER, "R.LIB, R.LIB_SHA256 = RECON_LEVEL, \"og4k_data_v1\", PROBE_SO, RECON_PIN",
+             "R.LIB, R.LIB_SHA256 = RECON_LEVEL, \"og4k_data_v1\", PROBE_SO, hashlib.sha256(PROBE_SO.read_bytes()).hexdigest()"), ["R2"]),
+    ("emulator allowlist removed (getter entries allowed)",
+     replace(RUNNER, "        elif APP_BASE <= addr < APP_BASE + 0x4D0E000:", "        elif False:"),
+     ["B5"]),
+    ("result parser always READY", replace(RUNNER, "\"ready\": verdict == \"== verdict: READY\"", "\"ready\": True"), ["R1"]),
+    ("old install/putback launcher", from_v1(LAUNCH), ["R8"]),
+]
+
+
+def run_tests(root, ids):
+    loader = (
+        "import sys, unittest, importlib.util as u\n"
+        f"s=u.spec_from_file_location('t', r'{root}/x2d_menu/tests/test_hui_recon.py'); m=u.module_from_spec(s); s.loader.exec_module(m)\n"
+        f"want={['test_%s_' % i for i in ids]!r}\n"
+        "cases=[t for g in unittest.defaultTestLoader.loadTestsFromModule(m) for t in g"
+        " if any(t.id().rsplit('.',1)[1].startswith(w) for w in want)]\n"
+        "assert len(cases)==len(want), [t.id() for t in cases]\n"
+        "r=unittest.TextTestRunner(verbosity=0, stream=open('/dev/null','w')).run(unittest.TestSuite(cases))\n"
+        "print('FAILED' if (r.failures or r.errors) else 'PASSED', [t[0].id().rsplit('.',1)[1] for t in r.failures+r.errors])\n")
+    p = subprocess.run([PY, "-c", loader], cwd=root, capture_output=True, text=True)
+    return p.stdout.strip().splitlines()[-1] if p.stdout.strip() else "ERROR " + p.stderr.strip()[-400:]
+
+
+def sync(wt):
+    """Reset the worktree to HEAD, then copy the main tree's uncommitted and untracked files over it."""
+    git("checkout", "--", ".", cwd=wt)
+    git("clean", "-fdq", cwd=wt)
+    for line in git("status", "--porcelain", "-z", "--untracked-files=all", text=True).stdout.split("\0"):
+        src = REPO / line[3:] if line else None
+        if src and src.is_file():
+            (wt / line[3:]).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, wt / line[3:])
+
+
+def main():
+    d = Path(tempfile.mkdtemp(prefix="hui_mut_")) / "wt"
+    git("worktree", "add", "--detach", str(d), "HEAD")
+    survivors = 0
+    try:
+        sync(d)
+        baseline = run_tests(d, sorted({i for _, _, ids in MUTATIONS for i in ids}))
+        print(f"baseline (no mutation): {baseline}")
+        if not baseline.startswith("PASSED"):
+            print("baseline must pass first")
+            return 2
+        for what, mutate, ids in MUTATIONS:
+            sync(d)
+            mutate(d)
+            out = run_tests(d, ids)
+            killed = out.startswith("FAILED")
+            survivors += not killed
+            print(f"{'KILLED  ' if killed else 'SURVIVED'} {what}: tests {', '.join(ids)} -> {out}")
+    finally:
+        git("worktree", "remove", "--force", str(d))
+    print(f"{len(MUTATIONS) - survivors}/{len(MUTATIONS)} mutations killed")
+    return 1 if survivors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -79,18 +79,13 @@ def main() -> int:
         from hui_recon_run import run_usb
         return run_usb("4.00", None)
 
-    ct6_dir = REPO_ROOT / "windows" / "tools" / "camera_tests" / "CT6_memory_read_check"
-    sys.path.insert(0, str(ct6_dir.parent / "CT1_usb_first_contact"))
-    sys.path.insert(0, str(ct6_dir))
-    import ct6_level1_run as R  # type: ignore
-
-    target_so, target_sha = (INSTALL_SO, ins_sha) if args.action == "install" else (PUTBACK_SO, pb_sha)
-    if args.action == "install":
-        print("NOTE: Ensure /tmp_wbshd/libHuiOverlay.so is staged in the same service session before running install.")
-    R.LIB = target_so
-    R.LIB_SHA256 = target_sha
-    R.LEVEL = 419 if args.action == "install" else 420
-    return R.main(["--go", "--firmware-shown", "4.00"]) if hasattr(R, "main") else 0
+    # install / putback over USB are NOT wired yet (2026-12-09 audit):
+    #   - libHuiOverlay.so (260 KB) must be on /tmp_wbshd before install, and no tool stages it: the CT6 guard allows exactly
+    #     one SET_FILE2 per session, only to /tmp/jiritsu/libJit.so, of at most 65,520 bytes.
+    #   - the earlier code called ct6_level1_run.main(argv), which takes no arguments and would re-select its own pinned library.
+    # Until a staging design exists, has an emulated session test, and the recon has run on the camera, refuse here.
+    raise SystemExit("Refused: '%s' over USB is not wired yet (no overlay staging step; see x2d_menu/docs/A1II_FIRST_TRY.md). "
+                     "Run the read-only recon only. Nothing was sent." % args.action)
 
 
 if __name__ == "__main__":

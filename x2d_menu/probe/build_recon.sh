@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-PY="/Users/stef/src/ArcaneLantern/a1ii-work/venv/bin/python"
-OUT="$HERE/libJit_a1m2_hui_recon.so"
+OUT="${OUT:-$HERE/libJit_a1m2_hui_recon.so}"   # OUT=... builds elsewhere (the reproducible-build test)
+PY="${PY:-/Users/stef/src/ArcaneLantern/a1ii-work/venv/bin/python}"
 
 "$PY" -m ziglang cc \
     -target aarch64-linux-gnu \

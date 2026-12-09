@@ -49,21 +49,21 @@ make -C x2d_menu/platform/mac_sim all
 **Controls:** Mouse click/drag = Touch (L0 Ribbon, Tiles, Vernier Faders, 2D WB Pad) · Arrows / Enter / Backspace = D-pad · `[` / `]` = Front Dial · `-` / `=` = Rear Dial · `1–5` = Tabs · `I` = Cycle L0 HUD (`Full / Minimal / Clean`) · `S / A / E / W` = Zero-Chrome Speed-Edit Plate in L0 · `G` = `FIND` Index · `R` = `MR1–MR4` Profiles · `T` = Theme · `M` / `Esc` = Unwind / Live View · `P` = Save PNG.
 
 ### 2. Offline Verification & Emulation
+One command runs everything and stops at the first failure: the static firmware checks, the core unit tests, the hook and probe emulation, the recon regression tests, the simulated USB session, and a mutation check that proves each safety test catches its regression:
+
 ```bash
-python3 x2d_menu/tools/re_verify_a1m2_addrs.py
-make -C x2d_menu/platform/mac_sim test aarch64-check
-python3 x2d_menu/tools/hui_recon_run.py --selftest
-python3 x2d_menu/tests/test_emu_hui_hook.py
+x2d_menu/verify.sh
 ```
 
 ### 3. Physical A1 II (Firmware 4.00, RAM-Only over USB)
-Set **USB Connection Mode: Mass Storage (MSC)** and **USB Power Supply: Off**, and **always run the read-only recon probe first**:
+**Only the read-only recon probe is ready.** Follow [x2d_menu/docs/A1II_FIRST_TRY.md](x2d_menu/docs/A1II_FIRST_TRY.md) (camera prep, cold boot, what to send back):
 
 ```bash
-python3 x2d_menu/tools/hui_recon_run.py --go --firmware-shown 4.00
-python3 x2d_menu/tools/hui_camera_launch.py install --go --writes-memory --firmware-shown 4.00
-python3 x2d_menu/tools/hui_camera_launch.py putback --go --writes-memory --firmware-shown 4.00
+./macos/hui_recon_readonly.command
+# or: sudo <venv>/bin/python -B x2d_menu/tools/hui_recon_run.py --go --firmware-shown 4.00
 ```
+
+`hui_camera_launch.py install|putback --go` refuse for now: there is no overlay staging step yet.
 
 ---
 

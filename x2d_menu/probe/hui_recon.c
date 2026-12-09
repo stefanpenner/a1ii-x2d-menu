@@ -16,8 +16,18 @@
  *   4. Resolves libObj.so GRM_* and ux::gfxeng::GraphicsEngine read-only query symbols
  *      via appFw.so's dlsym PLT (0x155fe80) and logs live OSD bitmap dimensions,
  *      row stride, pixel format enum, byte size, and physical address.
- *   5. Calls verified read-only appFw.so setting getters (system_mode, ISO, file_format,
- *      shoot_mode, WB color temp) and prints live values for recon confirmation.
+ *   5. Reads the system mode word through system_mode_acc (pure address computation:
+ *      adrp/mov/add/add/ret, verified in appFw.so 4.00).
+ *
+ * v2 (2026-12-09, pre-hardware hardening):
+ *   - REMOVED the appFw setting getters (ISO, file format, shoot mode, WB temp). Disassembly
+ *     shows get_file_format / get_shoot_mode_switch_position take their index in w1, not w0
+ *     (v1 passed garbage, which can reach an assert path), and get_iso / get_wb enter a
+ *     model-access scope (0x2bc06b4) that is not safe to assume from the USB service thread.
+ *     Live writes are disabled, so these values are not needed yet.
+ *   - Every GRM out-parameter is a zeroed 16-byte buffer (the virtual callees' store width is
+ *     not verified), and the rectangle result is printed raw, NEVER dereferenced (v1 treated
+ *     it as a pointer: a crash in im.elf if it is the rectangle itself).
  */
 #include "../include/a1m2_400_hui_addrs.h"
 
@@ -287,40 +297,41 @@ static void probe_grm_display(dlsym_fn fn_dlsym)
     }
 
     if (p_get_bmp) {
-        void *bmp = 0;
-        i32 rc = p_get_bmp(&bmp);
+        u64 bo[2] = { 0, 0 };
+        i32 rc = p_get_bmp((void **)bo);
+        void *bmp = (void *)bo[0];
         puts_("  on_bitmap rc="); putdec(rc); puts_(" ptr="); puthex64((u64)bmp); puts_("\n");
         if (rc == 0 && bmp) {
+            /* Out-parameters: zeroed 16-byte buffers, whatever width the callee stores. */
             if (p_get_fmt) {
-                i32 fmt = -1;
-                i32 r2 = p_get_fmt(bmp, &fmt);
-                puts_("  bmp_format rc="); putdec(r2); puts_(" fmt="); putdec(fmt); puts_("\n");
+                u64 o[2] = { 0, 0 };
+                i32 r2 = p_get_fmt(bmp, (i32 *)o);
+                puts_("  bmp_format rc="); putdec(r2); puts_(" fmt="); putdec((i32)(u32)o[0]);
+                puts_(" raw="); puthex64(o[0]); puts_("\n");
             }
             if (p_get_sz) {
-                u64 sz = 0;
-                i32 r2 = p_get_sz(bmp, &sz);
-                puts_("  bmp_size rc="); putdec(r2); puts_(" bytes="); putdec((i64)sz); puts_("\n");
+                u64 o[2] = { 0, 0 };
+                i32 r2 = p_get_sz(bmp, o);
+                puts_("  bmp_size rc="); putdec(r2); puts_(" bytes="); putdec((i64)o[0]); puts_("\n");
             }
             if (p_get_row) {
-                i16 rp = 0;
-                i32 r2 = p_get_row(bmp, &rp);
-                puts_("  bmp_row_pixels rc="); putdec(r2); puts_(" px="); putdec(rp); puts_("\n");
+                u64 o[2] = { 0, 0 };
+                i32 r2 = p_get_row(bmp, (i16 *)o);
+                puts_("  bmp_row_pixels rc="); putdec(r2); puts_(" px="); putdec((i16)(u16)o[0]);
+                puts_(" raw="); puthex64(o[0]); puts_("\n");
             }
             if (p_get_rect) {
-                void *rec = 0;
-                i32 r2 = p_get_rect(bmp, &rec);
-                puts_("  bmp_rect rc="); putdec(r2); puts_(" ptr="); puthex64((u64)rec);
-                if (r2 == 0 && rec) {
-                    const i16 *q = (const i16 *)rec;
-                    puts_(" ["); putdec(q[0]); puts_(","); putdec(q[1]);
-                    puts_(","); putdec(q[2]); puts_(","); putdec(q[3]); puts_("]");
-                }
-                puts_("\n");
+                u64 o[2] = { 0, 0 };
+                i32 r2 = p_get_rect(bmp, (void **)o);
+                /* Printed raw and never dereferenced: whether this is a pointer or the
+                 * {x, y, w, h} record itself is what this line is meant to show. */
+                puts_("  bmp_rect rc="); putdec(r2); puts_(" raw0="); puthex64(o[0]);
+                puts_(" raw1="); puthex64(o[1]); puts_("\n");
             }
             if (p_get_phys) {
-                u64 pa = 0;
-                i32 r2 = p_get_phys(bmp, &pa);
-                puts_("  bmp_phys rc="); putdec(r2); puts_(" phys="); puthex64(pa); puts_("\n");
+                u64 o[2] = { 0, 0 };
+                i32 r2 = p_get_phys(bmp, o);
+                puts_("  bmp_phys rc="); putdec(r2); puts_(" phys="); puthex64(o[0]); puts_("\n");
             }
         }
     }
@@ -328,29 +339,13 @@ static void probe_grm_display(dlsym_fn fn_dlsym)
 
 static void probe_camera_settings(u64 app_lo)
 {
-    puts_("== live camera settings recon (appFw.so read-only getters)\n");
+    puts_("== live camera state (system_mode_acc only; setting getters removed in v2)\n");
 
     sysmode_fn fn_sysmode = (sysmode_fn)(app_lo + A1M2_APPFW_SYSTEM_MODE_ACC);
     u32 *pmode = fn_sysmode();
     puts_("  system_mode ptr="); puthex64((u64)pmode);
-    if (pmode) { puts_(" val="); putdec(*pmode); }
+    if (pmode) { puts_(" val="); putdec(*pmode); puts_(" raw="); puthex32_pad(*pmode); }
     puts_("\n");
-
-    u32_void_fn fn_iso = (u32_void_fn)(app_lo + A1M2_APPFW_GET_ISO_SENSITIVITY);
-    u32 iso_raw = fn_iso();
-    puts_("  get_iso_sensitivity() = "); puthex32_pad(iso_raw); puts_(" ("); putdec(iso_raw); puts_(")\n");
-
-    u32_u32_fn fn_fmt = (u32_u32_fn)(app_lo + A1M2_APPFW_GET_FILE_FORMAT);
-    u32 fmt_raw = fn_fmt(0);
-    puts_("  get_file_format(0) = "); puthex32_pad(fmt_raw); puts_(" ("); putdec(fmt_raw); puts_(")\n");
-
-    u32_u32_fn fn_smode = (u32_u32_fn)(app_lo + A1M2_APPFW_GET_SHOOT_MODE_SWITCH);
-    u32 smode_raw = fn_smode(0);
-    puts_("  get_shoot_mode_switch_position(0) = "); puthex32_pad(smode_raw); puts_(" ("); putdec(smode_raw); puts_(")\n");
-
-    u32_void_fn fn_wbt = (u32_void_fn)(app_lo + A1M2_APPFW_GET_WB_TEMP);
-    u32 wb_raw = fn_wbt();
-    puts_("  get_white_balance_temp() = "); puthex32_pad(wb_raw); puts_(" ("); putdec(wb_raw); puts_(")\n");
 }
 
 __attribute__((constructor)) static void hui_recon_main(void)
@@ -359,7 +354,7 @@ __attribute__((constructor)) static void hui_recon_main(void)
     if (fd < 0) return; /* never overwrite existing result */
     out_fd = (int)fd;
 
-    puts_("hui_recon 1 A1M2_400 READ-ONLY\n");
+    puts_("hui_recon 2 A1M2_400 READ-ONLY\n");
     read_maps();
     puts_("maps_bytes "); putdec((i64)maps_len); puts_("\n");
 
