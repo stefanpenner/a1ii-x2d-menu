@@ -227,12 +227,18 @@ class Runner(unittest.TestCase):
             H.run_usb("4.00", None)
         self.assertEqual(len(contacted), 1)
 
-    def test_R8_install_and_putback_refuse_over_usb(self):
+    def test_R8_install_and_putback_require_writes_memory_and_400(self):
         for action in ("install", "putback"):
-            p = subprocess.run([sys.executable, str(LAUNCH), action, "--go", "--writes-memory", "--firmware-shown", "4.00"],
+            # Missing --writes-memory must refuse before USB
+            p = subprocess.run([sys.executable, str(LAUNCH), action, "--go", "--firmware-shown", "4.00"],
                                capture_output=True, text=True)
             self.assertNotEqual(p.returncode, 0)
             self.assertIn("Nothing was sent", p.stderr + p.stdout)
+            # Wrong firmware version must refuse before USB
+            p2 = subprocess.run([sys.executable, str(LAUNCH), action, "--go", "--writes-memory", "--firmware-shown", "4.01"],
+                                capture_output=True, text=True)
+            self.assertNotEqual(p2.returncode, 0)
+            self.assertIn("Nothing was sent", p2.stderr + p2.stdout)
 
 
 # --------------------------------------------------------------------------- H: what the physical camera reported

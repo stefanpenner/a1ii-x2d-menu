@@ -56,14 +56,18 @@ x2d_menu/verify.sh
 ```
 
 ### 3. Physical A1 II (Firmware 4.00, RAM-Only over USB)
-**Only the read-only recon probe is ready.** Follow [x2d_menu/docs/A1II_FIRST_TRY.md](x2d_menu/docs/A1II_FIRST_TRY.md) (camera prep, cold boot, what to send back):
+Follow [x2d_menu/docs/A1II_FIRST_TRY.md](x2d_menu/docs/A1II_FIRST_TRY.md) (camera prep, cold boot, and safety notes). All binaries are pinned by SHA-256, `< 50 KB` per USB packet, and RAM-only (battery pull for 10 s restores stock):
 
 ```bash
+# 1. Read-only recon probe (already verified on A1 II 4.00)
 ./macos/hui_recon_readonly.command
-# or: sudo <venv>/bin/python -B x2d_menu/tools/hui_recon_run.py --go --firmware-shown 4.00
-```
 
-`hui_camera_launch.py install|putback --go` refuse for now: there is no overlay staging step yet.
+# 2. RAM-only staged install (1 USB session: recon -> 6 overlay chunks -> SHA-256 verify -> hook)
+./macos/hui_install_ramonly.command
+
+# 3. Restore stock appFw.so in RAM without rebooting (or just pull the battery for 10 s)
+./macos/hui_putback_ramonly.command
+```
 
 ---
 

@@ -94,6 +94,7 @@ class AppFwEmu:
         self.overlay_loaded = False
         self.init_called_with = None
         self.shutdown_called = False
+        self.ramdisk = {}  # virtual /tmp_wbshd/ filesystem across stage -> install -> putback
 
     def run_ctl(self, so_bytes: bytes, fail_pwrite_va: int | None = None):
         mu = U.Uc(U.UC_ARCH_ARM64, U.UC_MODE_ARM)
@@ -128,39 +129,86 @@ class AppFwEmu:
         def on_svc(mu_, intno, _):
             nr = mu_.reg_read(A.UC_ARM64_REG_X8)
             x0, x1, x2, x3 = (mu_.reg_read(getattr(A, f"UC_ARM64_REG_X{k}")) for k in range(4))
-            if nr == 56:  # openat
+            if nr == 38:  # renameat(dirfd, old, dirfd, new)
+                oldp, newp = read_cstr(x1), read_cstr(x3)
+                assert oldp == "/tmp_wbshd/libHuiOverlay.so.staging" and newp == "/tmp_wbshd/libHuiOverlay.so", (oldp, newp)
+                if oldp not in self.ramdisk:
+                    mu_.reg_write(A.UC_ARM64_REG_X0, (-2) & 0xFFFFFFFFFFFFFFFF)
+                else:
+                    self.ramdisk[newp] = self.ramdisk.pop(oldp)
+                    mu_.reg_write(A.UC_ARM64_REG_X0, 0)
+            elif nr == 56:  # openat
                 path = read_cstr(x1)
+                flags = x2
                 fd = next_fd[0]; next_fd[0] += 1
                 if path == "/tmp_wbshd/readcheck_result.txt":
-                    open_fds[fd] = ("res", bytearray())
+                    open_fds[fd] = ["res", bytearray()]
                 elif path == "/proc/self/maps":
-                    open_fds[fd] = ("maps", maps_text, 0)
+                    open_fds[fd] = ["maps", maps_text, 0]
                 elif path == "/proc/self/mem":
-                    open_fds[fd] = ("mem",)
+                    open_fds[fd] = ["mem"]
+                elif path in ("/tmp_wbshd/libHuiOverlay.so.staging", "/tmp_wbshd/libHuiOverlay.so"):
+                    if flags & 0x40:  # O_CREAT
+                        if (flags & 0x200) or path not in self.ramdisk:  # O_TRUNC
+                            self.ramdisk[path] = bytearray()
+                        open_fds[fd] = ["ram", path, 0]
+                    elif path in self.ramdisk:
+                        open_fds[fd] = ["ram", path, 0]
+                    else:
+                        mu_.reg_write(A.UC_ARM64_REG_X0, (-2) & 0xFFFFFFFFFFFFFFFF)  # -ENOENT
+                        return
                 else:
                     raise AssertionError(f"Unexpected openat({path!r})")
                 mu_.reg_write(A.UC_ARM64_REG_X0, fd)
             elif nr == 63:  # read
-                kind, data, pos = open_fds[x0]
-                chunk = data[pos:pos + x2]
-                mu_.mem_write(x1, chunk)
-                open_fds[x0] = (kind, data, pos + len(chunk))
-                mu_.reg_write(A.UC_ARM64_REG_X0, len(chunk))
+                ent = open_fds[x0]
+                if ent[0] == "maps":
+                    chunk = ent[1][ent[2]:ent[2] + x2]
+                    mu_.mem_write(x1, chunk)
+                    ent[2] += len(chunk)
+                    mu_.reg_write(A.UC_ARM64_REG_X0, len(chunk))
+                elif ent[0] == "ram":
+                    data = self.ramdisk[ent[1]]
+                    chunk = bytes(data[ent[2]:ent[2] + x2])
+                    if chunk:
+                        mu_.mem_write(x1, chunk)
+                    ent[2] += len(chunk)
+                    mu_.reg_write(A.UC_ARM64_REG_X0, len(chunk))
+                else:
+                    raise AssertionError(f"Unexpected read on {ent[0]}")
             elif nr == 64:  # write
-                kind, buf = open_fds[x0]
-                assert kind == "res"
-                buf.extend(bytes(mu_.mem_read(x1, x2)))
+                ent = open_fds[x0]
+                assert ent[0] == "res"
+                ent[1].extend(bytes(mu_.mem_read(x1, x2)))
                 mu_.reg_write(A.UC_ARM64_REG_X0, x2)
+            elif nr == 67:  # pread64
+                ent = open_fds[x0]
+                assert ent[0] == "ram"
+                data = self.ramdisk[ent[1]]
+                chunk = bytes(data[x3:x3 + x2])
+                if chunk:
+                    mu_.mem_write(x1, chunk)
+                mu_.reg_write(A.UC_ARM64_REG_X0, len(chunk))
             elif nr == 68:  # pwrite64
-                assert open_fds[x0][0] == "mem"
+                ent = open_fds[x0]
                 payload = bytes(mu_.mem_read(x1, x2))
-                rel_va = x3 - self.APP_BASE
-                pwrite_log.append((rel_va, len(payload), payload))
-                if fail_pwrite_va is not None and rel_va == fail_pwrite_va:
-                    mu_.reg_write(A.UC_ARM64_REG_X0, (-5) & 0xFFFFFFFFFFFFFFFF)  # -EIO
-                    return
-                mu_.mem_write(x3, payload)
-                mu_.reg_write(A.UC_ARM64_REG_X0, x2)
+                if ent[0] == "ram":
+                    buf = self.ramdisk[ent[1]]
+                    end = x3 + len(payload)
+                    if end > len(buf):
+                        buf.extend(b"\x00" * (end - len(buf)))
+                    buf[x3:end] = payload
+                    mu_.reg_write(A.UC_ARM64_REG_X0, len(payload))
+                elif ent[0] == "mem":
+                    rel_va = x3 - self.APP_BASE
+                    pwrite_log.append((rel_va, len(payload), payload))
+                    if fail_pwrite_va is not None and rel_va == fail_pwrite_va:
+                        mu_.reg_write(A.UC_ARM64_REG_X0, (-5) & 0xFFFFFFFFFFFFFFFF)  # -EIO
+                        return
+                    mu_.mem_write(x3, payload)
+                    mu_.reg_write(A.UC_ARM64_REG_X0, x2)
+                else:
+                    raise AssertionError(f"Unexpected pwrite64 on {ent[0]}")
             elif nr == 57:  # close
                 ent = open_fds.pop(x0)
                 if ent[0] == "res":
@@ -198,7 +246,7 @@ class AppFwEmu:
         mu.hook_add(U.UC_HOOK_CODE, on_code)
         mu.reg_write(A.UC_ARM64_REG_SP, self.STACK_TOP)
         mu.reg_write(A.UC_ARM64_REG_X30, self.SENTINEL_LR)
-        mu.emu_start(ctor, self.SENTINEL_LR, count=200000)
+        mu.emu_start(ctor, self.SENTINEL_LR, count=20_000_000)
         assert mu.reg_read(A.UC_ARM64_REG_PC) == self.SENTINEL_LR
         assert not open_fds
 
@@ -328,38 +376,232 @@ def test_overlay_osd_downscale_and_touch(ov_bytes: bytes):
     assert px_4444 == 0xF62F, f"Expected RGBA4444 0xF62F, got {px_4444:#06x}"
 
 
+def test_overlay_end_to_end(ov_bytes: bytes, appfw_bytes: bytes):
+    """Emulate REAL compiled libHuiOverlay.so: init -> closed dial pass-through -> MENU open & 640x480 RGBA4444 blit
+    -> MENU close & transparent clear -> closed dial pass-through -> shutdown."""
+    e = ELFFile(io.BytesIO(ov_bytes))
+    dynsym = e.get_section_by_name(".dynsym")
+    syms = {s.name: s["st_value"] for s in dynsym.iter_symbols() if s["st_shndx"] != "SHN_UNDEF" and s.name}
+
+    mu = U.Uc(U.UC_ARCH_ARM64, U.UC_MODE_ARM)
+    OV_BASE = 0x40000000
+    APP_BASE = 0x50000000
+    STUB_BASE = 0x60000000
+    STACK_TOP = 0x70080000
+    SENTINEL_LR = 0x7FFFF000
+    OSD_VA = 0x72000000  # 640 * 480 * 2 = 614,400 bytes
+    EV_VA = 0x73000000
+
+    max_end = 0
+    for seg in e.iter_segments():
+        if seg["p_type"] == "PT_LOAD":
+            max_end = max(max_end, (seg["p_vaddr"] + seg["p_memsz"] + 0xFFF) & ~0xFFF)
+    mu.mem_map(OV_BASE, max_end)
+    for seg in e.iter_segments():
+        if seg["p_type"] == "PT_LOAD":
+            mu.mem_write(OV_BASE + seg["p_vaddr"], seg.data())
+
+    # Stub table for libc/libdl imports + libObj GRM/GraphicsEngine exports
+    stub_addrs = {
+        "dlsym": STUB_BASE + 0x00,
+        "memset": STUB_BASE + 0x10,
+        "memcpy": STUB_BASE + 0x20,
+        "GRM_screenGetOnBitmap": STUB_BASE + 0x100,
+        "GRM_fbrmLockSwap": STUB_BASE + 0x110,
+        "GRM_fbrmUnlockSwap": STUB_BASE + 0x120,
+        "GRM_bitmapGetFormat": STUB_BASE + 0x130,
+        "GRM_bitmapGetSize": STUB_BASE + 0x140,
+        "GRM_bitmapGetRowPixelCount": STUB_BASE + 0x150,
+        "GRM_bitmapGetRectangle": STUB_BASE + 0x160,
+        "GRM_bitmapWriteLockBits": STUB_BASE + 0x170,
+        "GRM_bitmapWriteUnlockBits": STUB_BASE + 0x180,
+        "_ZN2ux6gfxeng14GraphicsEngine15sys_getInstanceEv": STUB_BASE + 0x190,
+        "_ZNK2ux6gfxeng14GraphicsEngine19getFramebufferWidthEv": STUB_BASE + 0x1A0,
+        "_ZNK2ux6gfxeng14GraphicsEngine20getFramebufferHeightEv": STUB_BASE + 0x1B0,
+        "_ZN2ux6gfxeng14GraphicsEngine15drawFramebufferEv": STUB_BASE + 0x1C0,
+    }
+    mu.mem_map(STUB_BASE, 0x10000)
+    for off in range(0, 0x400, 4):
+        mu.mem_write(STUB_BASE + off, struct.pack("<I", 0xD65F03C0))
+
+    # Apply relocations (.rela.dyn and .rela.plt)
+    for sec_name in (".rela.dyn", ".rela.plt"):
+        sec = e.get_section_by_name(sec_name)
+        if not sec:
+            continue
+        for r in sec.iter_relocations():
+            rtype = r["r_info_type"]
+            if rtype == 1027:  # R_AARCH64_RELATIVE
+                mu.mem_write(OV_BASE + r["r_offset"], struct.pack("<Q", OV_BASE + r["r_addend"]))
+            elif rtype in (1025, 1026):  # GLOB_DAT / JUMP_SLOT
+                sname = dynsym.get_symbol(r["r_info_sym"]).name
+                val = stub_addrs.get(sname, OV_BASE + syms.get(sname, 0))
+                mu.mem_write(OV_BASE + r["r_offset"], struct.pack("<Q", val))
+
+    # Map real appFw.so guard page (ISO) + system_mode_acc page ONLY (any other appFw call faults!)
+    for pg in (ISO_VA & ~0xFFF, 0x0268E000):
+        mu.mem_map(APP_BASE + pg, 0x1000)
+        mu.mem_write(APP_BASE + pg, appfw_bytes[pg:pg + 0x1000])
+    mu.mem_map(0x70000000, 0x100000)
+    mu.mem_map(SENTINEL_LR, 0x1000)
+    mu.mem_map(OSD_VA, 0x100000)
+    mu.mem_map(EV_VA, 0x1000)
+
+    DATA_VA = STUB_BASE + 0x8000
+    BMP_VA = DATA_VA + 0x100
+    mu.mem_write(DATA_VA + 0x00, struct.pack("<I", 4))                    # measured system_mode = 4 (STILL)
+    mu.mem_write(BMP_VA + 0xD4, struct.pack("<4h", 0, 0, 640, 480))       # measured rect at bmp+0xd4
+
+    grm_log = []
+
+    def cstr(addr):
+        b = bytes(mu.mem_read(addr, 128))
+        return b[:b.index(0)].decode("utf8", "replace")
+
+    def ret(val=None):
+        if val is not None:
+            mu.reg_write(A.UC_ARM64_REG_X0, val & 0xFFFFFFFFFFFFFFFF)
+        mu.reg_write(A.UC_ARM64_REG_PC, mu.reg_read(A.UC_ARM64_REG_X30))
+
+    def on_code(m, addr, size, _):
+        if addr == APP_BASE + 0x0268EB3C:  # system_mode_acc
+            ret(DATA_VA + 0x00)
+        elif addr == stub_addrs["dlsym"]:
+            sym = cstr(m.reg_read(A.UC_ARM64_REG_X1))
+            ret(stub_addrs.get(sym, 0))
+        elif addr == stub_addrs["memset"]:
+            dst, ch, n = m.reg_read(A.UC_ARM64_REG_X0), m.reg_read(A.UC_ARM64_REG_X1) & 0xFF, m.reg_read(A.UC_ARM64_REG_X2)
+            if n:
+                m.mem_write(dst, bytes([ch]) * n)
+            ret(dst)
+        elif addr == stub_addrs["memcpy"]:
+            dst, src, n = m.reg_read(A.UC_ARM64_REG_X0), m.reg_read(A.UC_ARM64_REG_X1), m.reg_read(A.UC_ARM64_REG_X2)
+            if n:
+                m.mem_write(dst, bytes(m.mem_read(src, n)))
+            ret(dst)
+        elif addr == stub_addrs["GRM_screenGetOnBitmap"]:
+            m.mem_write(m.reg_read(A.UC_ARM64_REG_X0), struct.pack("<Q", BMP_VA))
+            ret(0)
+        elif addr == stub_addrs["GRM_fbrmLockSwap"]:
+            grm_log.append("lock_swap"); ret(0)
+        elif addr == stub_addrs["GRM_fbrmUnlockSwap"]:
+            grm_log.append("unlock_swap"); ret(0)
+        elif addr == stub_addrs["GRM_bitmapGetFormat"]:
+            # Deliberately write 8 bytes (wide store) to prove overlay's 16-byte buffer doesn't corrupt stack
+            m.mem_write(m.reg_read(A.UC_ARM64_REG_X1), struct.pack("<Q", 1 | (0xA5A5A5A5 << 32)))
+            ret(0)
+        elif addr == stub_addrs["GRM_bitmapGetSize"]:
+            m.mem_write(m.reg_read(A.UC_ARM64_REG_X1), struct.pack("<Q", 640 * 480 * 2))
+            ret(0)
+        elif addr == stub_addrs["GRM_bitmapGetRowPixelCount"]:
+            m.mem_write(m.reg_read(A.UC_ARM64_REG_X1), struct.pack("<h", 640))
+            ret(0)
+        elif addr == stub_addrs["GRM_bitmapGetRectangle"]:
+            m.mem_write(m.reg_read(A.UC_ARM64_REG_X1), struct.pack("<Q", BMP_VA + 0xD4))
+            ret(0)
+        elif addr == stub_addrs["GRM_bitmapWriteLockBits"]:
+            grm_log.append("wlock")
+            m.mem_write(m.reg_read(A.UC_ARM64_REG_X2), struct.pack("<Q", OSD_VA))
+            ret(0)
+        elif addr == stub_addrs["GRM_bitmapWriteUnlockBits"]:
+            grm_log.append("wunlock"); ret(0)
+        elif addr == stub_addrs["_ZN2ux6gfxeng14GraphicsEngine15sys_getInstanceEv"]:
+            ret(DATA_VA + 0x200)
+        elif addr == stub_addrs["_ZNK2ux6gfxeng14GraphicsEngine19getFramebufferWidthEv"]:
+            ret(640)
+        elif addr == stub_addrs["_ZNK2ux6gfxeng14GraphicsEngine20getFramebufferHeightEv"]:
+            ret(480)
+        elif addr == stub_addrs["_ZN2ux6gfxeng14GraphicsEngine15drawFramebufferEv"]:
+            grm_log.append("draw_fb"); ret(0)
+
+    mu.hook_add(U.UC_HOOK_CODE, on_code, None, APP_BASE, APP_BASE + 0x4D0E000)
+    mu.hook_add(U.UC_HOOK_CODE, on_code, None, STUB_BASE, STUB_BASE + 0x400)
+
+    def call(fn_name, args, max_steps=120_000_000):
+        mu.reg_write(A.UC_ARM64_REG_SP, STACK_TOP)
+        mu.reg_write(A.UC_ARM64_REG_X30, SENTINEL_LR)
+        for i, v in enumerate(args):
+            mu.reg_write(getattr(A, f"UC_ARM64_REG_X{i}"), v & 0xFFFFFFFFFFFFFFFF)
+        mu.emu_start(OV_BASE + syms[fn_name], SENTINEL_LR, count=max_steps)
+        assert mu.reg_read(A.UC_ARM64_REG_PC) == SENTINEL_LR, f"{fn_name} did not return"
+        return mu.reg_read(A.UC_ARM64_REG_X0)
+
+    def send_ev(ev_id, tx=0, ty=0):
+        buf = bytearray(0x178)
+        struct.pack_into("<I", buf, 0x08, ev_id)
+        struct.pack_into("<ii", buf, 0x20, tx, ty)
+        mu.mem_write(EV_VA, bytes(buf))
+        return call("hui_a1m2_on_input_event", [EV_VA])
+
+    # 1. Init (must NOT call get_white_balance_temp or any unmapped appFw page)
+    call("hui_a1m2_init", [APP_BASE])
+
+    # 2. Closed: Front dial MUST pass through (return 0) and NOT touch OSD
+    assert send_ev(0x02050002) == 0, "Front dial swallowed while HUI is closed!"
+    assert not grm_log
+
+    # 3. MENU press -> opens HUI, swallows MENU, blits 640x480 RGBA4444 into OSD_VA
+    assert send_ev(0x0201000F) == 1, "MENU press was not consumed to open HUI"
+    assert grm_log == ["lock_swap", "wlock", "wunlock", "unlock_swap", "draw_fb"], grm_log
+    osd_open = bytes(mu.mem_read(OSD_VA, 640 * 480 * 2))
+    assert any(b != 0 for b in osd_open), "OSD buffer is all zeros after opening HUI!"
+
+    # 4. MENU press again -> closes HUI, swallows MENU, clears OSD buffer to transparent (0x0000)
+    grm_log.clear()
+    assert send_ev(0x0201000F) == 1, "MENU press was not consumed to close HUI"
+    assert grm_log == ["lock_swap", "wlock", "wunlock", "unlock_swap", "draw_fb"], grm_log
+    osd_closed = bytes(mu.mem_read(OSD_VA, 640 * 480 * 2))
+    assert not any(osd_closed), "OSD buffer was not cleared to transparent on close!"
+
+    # 5. Closed again: Front dial passes through
+    assert send_ev(0x02050002) == 0, "Front dial swallowed after closing HUI!"
+
+    # 6. Shutdown cleanly
+    call("hui_a1m2_shutdown", [])
+
+
 def main() -> int:
     appfw = FW_APPFW.read_bytes()
     ins_so = INSTALL_SO.read_bytes()
     pb_so = PUTBACK_SO.read_bytes()
     ov_so = OVERLAY_SO.read_bytes()
 
-    # 1. Static safety & ELF checks
-    for name, b, lim in (("install", ins_so, 51200), ("putback", pb_so, 51200), ("overlay", ov_so, None)):
+    stage_files = sorted(A1M2_DIR.glob("libJit_a1m2_hui_stage_*.so"), key=lambda p: int(p.stem.rsplit("_", 1)[1]))
+    assert stage_files, "Missing stage binaries; run build_a1m2.sh"
+
+    # 1. Static safety & ELF checks (all stagers, install, putback, overlay)
+    checks = [("install", ins_so, 51200), ("putback", pb_so, 51200), ("overlay", ov_so, None)]
+    checks += [(p.name, p.read_bytes(), 51200) for p in stage_files]
+    for name, b, lim in checks:
         for tok in FORBIDDEN:
             assert tok not in b, f"Forbidden token {tok!r} in {name}"
         if lim:
-            assert len(b) < lim
+            assert len(b) < lim, f"{name} too large: {len(b)} >= {lim}"
             e = ELFFile(io.BytesIO(b))
             dynsym = e.get_section_by_name(".dynsym")
             if dynsym:
                 undefs = [s.name for s in dynsym.iter_symbols() if s["st_shndx"] == "SHN_UNDEF" and s.name]
                 assert not undefs, f"{name} must have zero imports: {undefs}"
-    print("[1/10] PASS static safety audit (install/putback < 50 KB, 0 imports, 0 forbidden tokens)")
+    print(f"[1/12] PASS static safety audit ({len(stage_files)} stagers + install/putback < 50 KB, 0 imports, 0 forbidden tokens)")
 
     # 2. Stock appFw.so check
     assert struct.unpack_from("<I", appfw, HOOK_VA)[0] == STOCK_INSN
     assert not any(appfw[CAVE_VA:CAVE_VA + CAVE_LEN])
-    print("[2/10] PASS stock A1 II 4.00 appFw.so hook & 120-byte zero cave verified")
+    print("[2/12] PASS stock A1 II 4.00 appFw.so hook & 120-byte zero cave verified")
 
-    # 3. Install on stock appFw.so
+    # 3. Stage all chunks in Unicorn -> install verifies SHA-256, renames, dlopens, writes cave FIRST & hook SECOND
     emu = AppFwEmu(appfw)
+    for idx, sp in enumerate(stage_files):
+        stxt, slog = emu.run_ctl(sp.read_bytes())
+        assert f"DONE: staged chunk {idx}/{len(stage_files)}" in stxt and not slog, stxt
+    assert bytes(emu.ramdisk["/tmp_wbshd/libHuiOverlay.so.staging"]) == ov_so, "Staged overlay differs from libHuiOverlay.so!"
     txt, log = emu.run_ctl(ins_so)
     assert "DONE: HUI trampoline and process_input_event hook installed in RAM" in txt, txt
+    assert "/tmp_wbshd/libHuiOverlay.so" in emu.ramdisk and "/tmp_wbshd/libHuiOverlay.so.staging" not in emu.ramdisk
     assert len(log) == 2 and log[0][0] == CAVE_VA and log[1][0] == HOOK_VA, f"Wrong apply order: {log}"
     assert emu.init_called_with == emu.APP_BASE
     assert struct.unpack_from("<I", emu.pages[HOOK_VA & ~0xFFF], HOOK_VA & 0xFFF)[0] == BRANCH_INSN
-    print("[3/10] PASS install: cave written FIRST, hook branch written SECOND, overlay init called")
+    print(f"[3/12] PASS {len(stage_files)}-chunk staging + SHA-256 verify + install (cave FIRST, hook SECOND, init called)")
 
     # 4. Install idempotency
     txt2, log2 = emu.run_ctl(ins_so)
@@ -425,17 +667,32 @@ def main() -> int:
 
     # 9. Rollback on simulated hook write failure
     e_rb = AppFwEmu(appfw)
+    e_rb.ramdisk["/tmp_wbshd/libHuiOverlay.so.staging"] = bytearray(ov_so)
     t_rb, l_rb = e_rb.run_ctl(ins_so, fail_pwrite_va=HOOK_VA)
     assert "rolled back cleanly" in t_rb, t_rb
     for pg, data in e_rb.pages.items():
         assert bytes(data) == appfw[pg:pg + 0x1000], "Rollback left modified bytes!"
-    print("[9/10] PASS automatic rollback on simulated hook write failure restored stock appFw.so cleanly")
+    print("[9/12] PASS automatic rollback on simulated hook write failure restored stock appFw.so cleanly")
 
-    # 10. Box-filtered 640x480 OSD downscale (RGBA8888 + RGBA4444) & dual-space touch mapping in libHuiOverlay.so
+    # 10. SHA-256 refusal on missing, truncated, or 1-bit-corrupted staged overlay (dlopen NOT called, 0 appFw writes)
+    for label, blob in (("missing", None), ("truncated", ov_so[:-1]),
+                        ("1-bit flip", bytes([ov_so[0] ^ 1]) + ov_so[1:])):
+        e_sha = AppFwEmu(appfw)
+        if blob is not None:
+            e_sha.ramdisk["/tmp_wbshd/libHuiOverlay.so.staging"] = bytearray(blob)
+        t_sha, l_sha = e_sha.run_ctl(ins_so)
+        assert "SHA-256 mismatch" in t_sha and not l_sha and not e_sha.overlay_loaded, f"{label}: {t_sha}"
+    print("[10/12] PASS install refuses missing / truncated / 1-bit-flipped overlay (0 appFw writes, no dlopen)")
+
+    # 11. Box-filtered 640x480 OSD downscale (RGBA8888 + RGBA4444) & dual-space touch mapping in libHuiOverlay.so
     test_overlay_osd_downscale_and_touch(ov_so)
-    print("[10/10] PASS libHuiOverlay.so box-filtered RGBA8888/RGBA4444 downscale & 640x480/1024x682 touch mapping")
+    print("[11/12] PASS libHuiOverlay.so box-filtered RGBA8888/RGBA4444 downscale & 640x480/1024x682 touch mapping")
 
-    print("\nALL 10 UNICORN ARM64 EMULATION SUITES PASSED.")
+    # 12. Real compiled libHuiOverlay.so end-to-end: init -> closed dial pass-through -> MENU open & RGBA4444 blit -> close & clear
+    test_overlay_end_to_end(ov_so, appfw)
+    print("[12/12] PASS real libHuiOverlay.so end-to-end: init, closed pass-through, MENU open/blit (640x480 RGBA4444), close/clear")
+
+    print("\nALL 12 UNICORN ARM64 EMULATION SUITES PASSED.")
     return 0
 
 

@@ -2,7 +2,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 CORE="$(cd "$HERE/../../core" && pwd)"
-PY="/Users/stef/src/ArcaneLantern/a1ii-work/venv/bin/python"
+PY="${PY:-/Users/stef/src/ArcaneLantern/a1ii-work/venv/bin/python}"
 
 # 1. Generate verified 120-byte AArch64 cave trampoline header
 "$PY" "$HERE/gen_cave_trampoline.py"
@@ -18,7 +18,10 @@ PY="/Users/stef/src/ArcaneLantern/a1ii-work/venv/bin/python"
     "$CORE/hui_gfx.c" "$CORE/hui_icons.c" "$CORE/hui_state.c" "$CORE/hui_render.c" "$CORE/hui_input.c" \
     -ldl -o "$HERE/libHuiOverlay.so"
 
-# 3. Build freestanding single-packet libJit_a1m2_hui_install.so and libJit_a1m2_hui_putback.so
+# 3. Split libHuiOverlay.so into <= 44,000-byte C chunk headers + SHA-256 metadata header
+"$PY" "$HERE/gen_stage_chunks.py"
+
+# 4. Build freestanding single-packet stagers, installer, and putback (< 51,200 B each)
 JIT_FLAGS=(
     -target aarch64-linux-gnu
     -std=gnu11 -O1 -Wall -Wextra -Werror
@@ -26,18 +29,45 @@ JIT_FLAGS=(
     -fno-stack-protector -fno-builtin -fno-asynchronous-unwind-tables
     -Wl,-soname,libJit.so -Wl,--no-undefined -Wl,-z,now -g0 -s -Wl,-z,max-page-size=4096
 )
+
+rm -f "$HERE"/libJit_a1m2_hui_stage_*.so
+for hdr in "$HERE"/stage_chunks/chunk_*.h; do
+    base="$(basename "$hdr" .h)"
+    idx="${base#chunk_}"
+    "$PY" -m ziglang cc "${JIT_FLAGS[@]}" \
+        "-DSTAGE_CHUNK_HDR=\"stage_chunks/${base}.h\"" \
+        "$HERE/hui_stage.c" -o "$HERE/libJit_a1m2_hui_stage_${idx}.so"
+done
+
 "$PY" -m ziglang cc "${JIT_FLAGS[@]}" -DACTION_INSTALL=1 "$HERE/hui_jit_ctl.c" -o "$HERE/libJit_a1m2_hui_install.so"
 "$PY" -m ziglang cc "${JIT_FLAGS[@]}" -DACTION_PUTBACK=1 "$HERE/hui_jit_ctl.c" -o "$HERE/libJit_a1m2_hui_putback.so"
 
-echo ""
-echo "=== Built A1 II 4.00 RAM-Only HUI Binaries ==="
-for f in libHuiOverlay.so libJit_a1m2_hui_install.so libJit_a1m2_hui_putback.so; do
-    p="$HERE/$f"
-    sz=$(stat -f %z "$p" 2>/dev/null || stat -c %s "$p")
-    sha=$(shasum -a 256 "$p" | awk '{print $1}')
-    printf "  %-30s  %7d bytes  sha256=%s\n" "$f" "$sz" "$sha"
-    if [[ "$f" == libJit_* && "$sz" -ge 51200 ]]; then
-        echo "ERROR: $f exceeds 50 KB single-packet limit!" >&2
-        exit 1
-    fi
-done
+# 5. Audit sizes and emit pinned manifest (hui_pins.json)
+"$PY" - "$HERE" <<'PYEOF'
+import hashlib, json, sys
+from pathlib import Path
+
+here = Path(sys.argv[1])
+stages = sorted(here.glob("libJit_a1m2_hui_stage_*.so"), key=lambda p: int(p.stem.rsplit("_", 1)[1]))
+entries = [("overlay", here / "libHuiOverlay.so")]
+for p in stages:
+    entries.append((f"stage_{p.stem.rsplit('_', 1)[1]}", p))
+entries += [("install", here / "libJit_a1m2_hui_install.so"), ("putback", here / "libJit_a1m2_hui_putback.so")]
+
+pins = {"overlay": {}, "stages": [], "install": {}, "putback": {}}
+print("\n=== Built A1 II 4.00 RAM-Only HUI Binaries ===")
+for key, p in entries:
+    b = p.read_bytes()
+    sha = hashlib.sha256(b).hexdigest()
+    print(f"  {p.name:32s}  {len(b):7d} bytes  sha256={sha}")
+    if p.name.startswith("libJit_") and len(b) >= 51200:
+        raise SystemExit(f"ERROR: {p.name} exceeds 50 KB single-packet limit ({len(b)} >= 51200)!")
+    rec = {"file": p.name, "size": len(b), "sha256": sha}
+    if key.startswith("stage_"):
+        pins["stages"].append(rec)
+    else:
+        pins[key] = rec
+
+(here / "hui_pins.json").write_text(json.dumps(pins, indent=2) + "\n", encoding="utf8")
+print(f"Wrote {here / 'hui_pins.json'} ({len(pins['stages'])} stage chunks)")
+PYEOF

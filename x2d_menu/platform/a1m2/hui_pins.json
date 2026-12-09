@@ -1,0 +1,49 @@
+{
+  "overlay": {
+    "file": "libHuiOverlay.so",
+    "size": 260280,
+    "sha256": "76de10fde99a2342a52f0e025d90a1e86874a72937e23012cd3cd650271370dd"
+  },
+  "stages": [
+    {
+      "file": "libJit_a1m2_hui_stage_0.so",
+      "size": 49664,
+      "sha256": "20b170b312cbe69dbd15a22e51a93a337cce4680a35a8295e6881adf8915e4a2"
+    },
+    {
+      "file": "libJit_a1m2_hui_stage_1.so",
+      "size": 49672,
+      "sha256": "cdacf33bccfd3a225558184f54026e37aecec43d2d0f2e3707adbe211bade316"
+    },
+    {
+      "file": "libJit_a1m2_hui_stage_2.so",
+      "size": 49712,
+      "sha256": "0f9f38bc200cdf1c74f525cc0a5f07d42d55c99cd95126e3e6307e5561afc6fe"
+    },
+    {
+      "file": "libJit_a1m2_hui_stage_3.so",
+      "size": 49744,
+      "sha256": "4ec5c1a784620800fc26f4087396d30e744f1cd33ab5fe4e7e53df5abf7103b5"
+    },
+    {
+      "file": "libJit_a1m2_hui_stage_4.so",
+      "size": 49744,
+      "sha256": "ee0598b135a7823bf6d070e3d48e01d424f1156b3375b6d0842ffa327fbac6a9"
+    },
+    {
+      "file": "libJit_a1m2_hui_stage_5.so",
+      "size": 46024,
+      "sha256": "2703f4fdbd977e29f2697cb854aa9454bf8a8678c09147949f13ebec74675645"
+    }
+  ],
+  "install": {
+    "file": "libJit_a1m2_hui_install.so",
+    "size": 8848,
+    "sha256": "d7d9bc8074de605167ae2f4b051368ea4239dc4631ca932da5982f47e678eaaf"
+  },
+  "putback": {
+    "file": "libJit_a1m2_hui_putback.so",
+    "size": 5160,
+    "sha256": "4a4107117e2e19399820052c7556868d1509cb826d97ecc1a6267061fc8d476f"
+  }
+}

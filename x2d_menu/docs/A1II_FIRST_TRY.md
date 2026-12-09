@@ -111,12 +111,35 @@ came from `/dev/mem` at the physical address the camera reported, which proves i
   v2 (`53f6ff41…`) reads the frame once into a snapshot. An emulated scenario that redraws the frame mid-dump fails on v1 and passes
   on v2. v2 isn't needed on the camera again unless we want another snapshot (`./macos/hui_osd_readonly.command`).
 
+## Step 3: RAM-only staged install (ready to try, NOT YET RUN on hardware)
+
+`./macos/hui_install_ramonly.command` runs all 8 pinned steps in **one USB service session** (via `one_session.py`), after passing full Unicorn ARM64 emulation and simulated-session self-tests:
+
+1. **Read-only recon (`hui_recon` v2)** — must report `VERDICT READY`, `hook STOCK`, `cave 0`. If not, nothing else is sent.
+2. **6 freestanding chunk stagers (`stage_0..5`, `< 50 KB` each)** — write `libHuiOverlay.so` (260,280 B) into `/tmp_wbshd/libHuiOverlay.so.staging` on the RAM disk, with byte-for-byte `pread64` read-back on every chunk.
+3. **Installer (`libJit_a1m2_hui_install.so`, 8,848 B)** — computes the **SHA-256** of `/tmp_wbshd/libHuiOverlay.so.staging` on the camera in freestanding C before calling `dlopen`. On exact match, renames it to `/tmp_wbshd/libHuiOverlay.so`, calls `dlopen(..., RTLD_NODELETE)`, calls `hui_a1m2_init`, writes the 120-byte cave FIRST, and writes the 4-byte branch at `0x1d22164` SECOND.
+
+**Overlay fixes applied from hardware recon before this step:**
+- Zeroed 16-byte out-buffers for every `GRM_*` query (protects stack against 8-byte stores from virtual callees).
+- Default `osd_fmt = 1` (`RGBA4444`, verified on hardware).
+- Gated `get_white_balance_temp()` behind `HUI_ENABLE_LIVE_WRITES` (so `hui_a1m2_init` calls only `system_mode_acc`).
+- When HUI is closed, **only** the `MENU` button enters HUI; dials, touch, and all other buttons pass through untouched to Sony's stock firmware.
+- Closing HUI clears the 640×480 OSD bitmap to transparent (`0x0000`) and calls `drawFramebuffer()`.
+
+**How to run:**
+1. Cold boot (battery out for 10 s), switch on **STILL**, wait for live view.
+2. Connect USB (Mass Storage / MSC), then run:
+   ```bash
+   ./macos/hui_install_ramonly.command
+   ```
+3. Type `4.00`, then `YES`, then your Mac password. Leave the cable in until it says `HUI installed in RAM`.
+4. Unplug USB and press **MENU** on the camera to open/close HUI.
+   - If the camera rejects a second library in one USB session, cold boot and re-run with `--replug`:
+     `./macos/hui_install_ramonly.command --replug`
+   - To revert without rebooting: `./macos/hui_putback_ramonly.command`
+   - To revert at any time: pull the battery for 10 seconds.
+
 ## Not ready yet (do not attempt)
 
-- **Install / putback** need `libHuiOverlay.so` (260 KB) on `/tmp_wbshd` first. No tool stages it: the CT6 guard allows one
-  `SET_FILE2` per session, only to `/tmp/jiritsu/libJit.so`, of at most 65,520 bytes. That needs a design, an emulated session
-  test, and the recon results (OSD format, rect semantics) before it is built.
-- **Live setting writes** stay off (`HUI_ENABLE_LIVE_WRITES=0`). The setting getters' real calling convention (index in `w1`)
-  must be reflected first.
-- None of this is a start-up loader. Nothing here is installed on flash or survives a battery pull. The `AGENTS.md` loader
-  rules aren't engaged.
+- **Live setting writes** stay off (`HUI_ENABLE_LIVE_WRITES=0`). HUI runs in safe shadow mode on the camera until live setting getters/setters are verified.
+- None of this is a start-up loader. Nothing here is installed on flash or survives a battery pull. The `AGENTS.md` loader rules aren't engaged.

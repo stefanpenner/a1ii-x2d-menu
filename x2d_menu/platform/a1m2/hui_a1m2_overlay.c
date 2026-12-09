@@ -249,20 +249,22 @@ static void a1m2_resolve_grm(a1m2_runtime_t *rt)
     rt->gfx_draw_fb       = (pfn_gfx_draw_fb)      dlsym(NULL, "_ZN2ux6gfxeng14GraphicsEngine15drawFramebufferEv");
     rt->osd_w   = (int)A1M2_OSD_PLANE_WIDTH;
     rt->osd_h   = (int)A1M2_OSD_PLANE_HEIGHT;
-    rt->osd_fmt = A1M2_BMP_FMT_RGBA8888;
+    rt->osd_fmt = A1M2_BMP_FMT_RGBA4444; /* measured fmt=1 on A1 II 4.00 */
 }
 
 static void a1m2_blit_fb(a1m2_runtime_t *rt, const uint32_t *src_argb)
 {
     if (!rt->grm_get_on_bmp || !rt->grm_bmp_wlock || !rt->grm_bmp_wunlock) return;
 
-    void *bmp = NULL;
-    if (rt->grm_get_on_bmp(&bmp) != 0 || !bmp) return;
+    /* Zeroed 16-byte out-buffers for every GRM query (virtual callee store width may be 4 or 8 bytes). */
+    uint64_t bmp_buf[2] = { 0, 0 };
+    if (rt->grm_get_on_bmp((void **)bmp_buf) != 0 || !bmp_buf[0]) return;
+    void *bmp = (void *)bmp_buf[0];
 
     int dst_w = (int)A1M2_OSD_PLANE_WIDTH;
     int dst_h = (int)A1M2_OSD_PLANE_HEIGHT;
     int stride_px = dst_w;
-    int bmp_fmt = A1M2_BMP_FMT_RGBA8888;
+    int bmp_fmt = A1M2_BMP_FMT_RGBA4444;
     size_t bmp_bytes = 0;
 
     if (rt->gfx_get_inst && rt->gfx_get_w && rt->gfx_get_h) {
@@ -278,9 +280,9 @@ static void a1m2_blit_fb(a1m2_runtime_t *rt, const uint32_t *src_argb)
         }
     }
     if (rt->grm_bmp_get_rect) {
-        void *rec = NULL;
-        if (rt->grm_bmp_get_rect(bmp, &rec) == 0 && rec) {
-            const int16_t *q = (const int16_t *)rec;
+        uint64_t rec_buf[2] = { 0, 0 };
+        if (rt->grm_bmp_get_rect(bmp, (void **)rec_buf) == 0 && rec_buf[0]) {
+            const int16_t *q = (const int16_t *)(uintptr_t)rec_buf[0];
             if (q[2] >= 320 && q[2] <= 2048 && q[3] >= 240 && q[3] <= 1200) {
                 dst_w = (int)q[2];
                 dst_h = (int)q[3];
@@ -289,19 +291,24 @@ static void a1m2_blit_fb(a1m2_runtime_t *rt, const uint32_t *src_argb)
         }
     }
     if (rt->grm_bmp_get_rowpx) {
-        int16_t rp = 0;
-        if (rt->grm_bmp_get_rowpx(bmp, &rp) == 0 && rp >= dst_w && rp <= 2048) {
-            stride_px = (int)rp;
+        uint64_t rp_buf[2] = { 0, 0 };
+        if (rt->grm_bmp_get_rowpx(bmp, (int16_t *)rp_buf) == 0) {
+            int16_t rp = (int16_t)(uint16_t)rp_buf[0];
+            if (rp >= dst_w && rp <= 2048) stride_px = (int)rp;
         }
     }
     if (rt->grm_bmp_get_fmt) {
-        int32_t f = -1;
-        if (rt->grm_bmp_get_fmt(bmp, &f) == 0 && f >= 0) {
-            bmp_fmt = (int)f;
+        uint64_t fmt_buf[2] = { 0, 0 };
+        if (rt->grm_bmp_get_fmt(bmp, (int32_t *)fmt_buf) == 0) {
+            int32_t f = (int32_t)(uint32_t)fmt_buf[0];
+            if (f >= 0) bmp_fmt = (int)f;
         }
     }
     if (rt->grm_bmp_get_size) {
-        rt->grm_bmp_get_size(bmp, &bmp_bytes);
+        uint64_t sz_buf[2] = { 0, 0 };
+        if (rt->grm_bmp_get_size(bmp, (size_t *)sz_buf) == 0) {
+            bmp_bytes = (size_t)sz_buf[0];
+        }
     }
 
     rt->osd_w   = dst_w;
@@ -315,9 +322,16 @@ static void a1m2_blit_fb(a1m2_runtime_t *rt, const uint32_t *src_argb)
 
     if (rt->grm_lock_swap) rt->grm_lock_swap();
 
-    void *dst_raw = NULL;
-    if (rt->grm_bmp_wlock(bmp, 0, &dst_raw) == 0 && dst_raw) {
-        hui_a1m2_blit_convert(src_argb, dst_raw, dst_w, dst_h, stride_px, bmp_fmt);
+    uint64_t dst_buf[2] = { 0, 0 };
+    if (rt->grm_bmp_wlock(bmp, 0, (void **)dst_buf) == 0 && dst_buf[0]) {
+        void *dst_raw = (void *)(uintptr_t)dst_buf[0];
+        if (src_argb) {
+            hui_a1m2_blit_convert(src_argb, dst_raw, dst_w, dst_h, stride_px, bmp_fmt);
+        } else {
+            /* Clear overlay to transparent (0x0000 in RGBA4444 / 0x00000000 in 32bpp) on close */
+            uint8_t *p = (uint8_t *)dst_raw;
+            for (size_t i = 0; i < needed; i++) p[i] = 0;
+        }
         rt->grm_bmp_wunlock(bmp);
     }
 
@@ -334,7 +348,7 @@ static void a1m2_sync_from_camera(void *ctx, hui_camera_state_t *out)
     a1m2_runtime_t *rt = (a1m2_runtime_t *)ctx;
     if (!rt || !rt->appfw_base || !rt->appfw_guards_ok || !out) return;
 
-    /* System mode (Stills vs Movie) */
+    /* System mode (Stills vs Movie): pure address arithmetic, verified on hardware */
     pfn_sysmode_acc fn_sm = (pfn_sysmode_acc)(rt->appfw_base + A1M2_APPFW_SYSTEM_MODE_ACC);
     uint32_t *pmode = fn_sm();
     if (pmode) {
@@ -342,12 +356,14 @@ static void a1m2_sync_from_camera(void *ctx, hui_camera_state_t *out)
         else if (out->shoot_mode == HUI_MODE_MOVIE) out->shoot_mode = HUI_MODE_M;
     }
 
-    /* White balance color temperature (2500..9900K in 100K steps) */
+#if HUI_ENABLE_LIVE_WRITES
+    /* Gated: get_white_balance_temp enters appFw model-access scope (0x2bc06b4) */
     pfn_u32_void fn_wbt = (pfn_u32_void)(rt->appfw_base + A1M2_APPFW_GET_WB_TEMP);
     uint32_t wb_k = fn_wbt();
     if (wb_k >= 2500u && wb_k <= 9900u) {
         out->wb_kelvin_idx = (int)((wb_k - 2500u + 50u) / 100u);
     }
+#endif
 }
 
 static bool a1m2_apply_setting(void *ctx, hui_setting_id_t setting_id, int value)
@@ -386,10 +402,9 @@ static void a1m2_on_overlay_toggle(void *ctx, bool open)
 {
     a1m2_runtime_t *rt = (a1m2_runtime_t *)ctx;
     if (!rt) return;
-    if (!open && rt->gfx_get_inst && rt->gfx_draw_fb) {
-        /* Prompt Sony's GraphicsEngine to repaint stock UI when HUI closes */
-        void *eng = rt->gfx_get_inst();
-        if (eng) rt->gfx_draw_fb(eng);
+    if (!open) {
+        /* Clear OSD bitmap to transparent and prompt Sony's GraphicsEngine to repaint stock UI */
+        a1m2_blit_fb(rt, NULL);
     }
 }
 
@@ -505,9 +520,14 @@ int hui_a1m2_on_input_event(void *ds_event)
     if (!g_rt.initialized) hui_a1m2_init(0);
 
     hui_event_t ev = translate_ds_event((const uint8_t *)ds_event);
-    if (ev.type == HUI_EVT_NONE) {
-        /* When overlay is open, still swallow unrecognized key/touch noise so stock UI never moves */
-        return g_hui.overlay_open ? 1 : 0;
+
+    /* When overlay is CLOSED, ONLY the MENU button enters HUI. Everything else passes through
+     * untouched to Sony's stock firmware (prevents L0 speed-edit from swallowing stock dials). */
+    if (!g_hui.overlay_open) {
+        if (ev.type != HUI_EVT_BTN_MENU) return 0;
+    } else if (ev.type == HUI_EVT_NONE) {
+        /* When overlay is OPEN, swallow unrecognized key/touch noise so stock UI never moves */
+        return 1;
     }
 
     bool consumed = hui_handle_event(&g_hui, ev);

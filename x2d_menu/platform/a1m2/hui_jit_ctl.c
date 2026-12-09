@@ -16,6 +16,9 @@
  */
 #include "../../include/a1m2_400_hui_addrs.h"
 #include "hui_cave_bytes.h"
+#ifdef ACTION_INSTALL
+#include "hui_overlay_meta.h"
+#endif
 
 #if !defined(ACTION_INSTALL) && !defined(ACTION_PUTBACK)
 #error "Define either -DACTION_INSTALL=1 or -DACTION_PUTBACK=1"
@@ -28,6 +31,7 @@ typedef unsigned long  u64;
 typedef long           i64;
 
 #define RESULT_PATH  "/tmp_wbshd/readcheck_result.txt"
+#define STAGING_PATH "/tmp_wbshd/libHuiOverlay.so.staging"
 #define OVERLAY_PATH "/tmp_wbshd/libHuiOverlay.so"
 #define TOTAL_CAP    (64 * 1024)
 #define MAPS_CAP     (256 * 1024)
@@ -38,6 +42,7 @@ typedef long           i64;
 #define RTLD_NODELETE 0x01000
 
 /* AArch64 Linux syscalls */
+#define NR_renameat 38
 #define NR_openat   56
 #define NR_close    57
 #define NR_read     63
@@ -70,6 +75,99 @@ static i64 sys_read(int fd, void *b, u64 n)             { return sc(NR_read, fd,
 static i64 sys_write(int fd, const void *b, u64 n)      { return sc(NR_write, fd, (i64)b, (i64)n, 0, 0, 0); }
 static i64 sys_close(int fd)                            { return sc(NR_close, fd, 0, 0, 0, 0, 0); }
 static i64 sys_pwrite64(int fd, const void *b, u64 n, u64 off) { return sc(NR_pwrite64, fd, (i64)b, (i64)n, (i64)off, 0, 0); }
+#ifdef ACTION_INSTALL
+static i64 sys_rename(const char *oldp, const char *newp) { return sc(NR_renameat, AT_FDCWD, (i64)oldp, AT_FDCWD, (i64)newp, 0, 0); }
+
+/* Minimal freestanding SHA-256 (FIPS 180-4) to verify /tmp_wbshd/libHuiOverlay.so before dlopen */
+static const u32 SHA_K[64] = {
+    0x428a2f98u, 0x71374491u, 0xb5c0fbcfu, 0xe9b5dba5u, 0x3956c25bu, 0x59f111f1u, 0x923f82a4u, 0xab1c5ed5u,
+    0xd807aa98u, 0x12835b01u, 0x243185beu, 0x550c7dc3u, 0x72be5d74u, 0x80deb1feu, 0x9bdc06a7u, 0xc19bf174u,
+    0xe49b69c1u, 0xefbe4786u, 0x0fc19dc6u, 0x240ca1ccu, 0x2de92c6fu, 0x4a7484aau, 0x5cb0a9dcu, 0x76f988dau,
+    0x983e5152u, 0xa831c66du, 0xb00327c8u, 0xbf597fc7u, 0xc6e00bf3u, 0xd5a79147u, 0x06ca6351u, 0x14292967u,
+    0x27b70a85u, 0x2e1b2138u, 0x4d2c6dfcu, 0x53380d13u, 0x650a7354u, 0x766a0abbu, 0x81c2c92eu, 0x92722c85u,
+    0xa2bfe8a1u, 0xa81a664bu, 0xc24b8b70u, 0xc76c51a3u, 0xd192e819u, 0xd6990624u, 0xf40e3585u, 0x106aa070u,
+    0x19a4c116u, 0x1e376c08u, 0x2748774cu, 0x34b0bcb5u, 0x391c0cb3u, 0x4ed8aa4au, 0x5b9cca4fu, 0x682e6ff3u,
+    0x748f82eeu, 0x78a5636fu, 0x84c87814u, 0x8cc70208u, 0x90befffau, 0xa4506cebu, 0xbef9a3f7u, 0xc67178f2u
+};
+
+static inline u32 rotr32(u32 x, u32 n) { return (x >> n) | (x << (32 - n)); }
+
+static void sha256_block(u32 s[8], const u8 blk[64])
+{
+    u32 w[64];
+    for (int i = 0; i < 16; i++) {
+        w[i] = ((u32)blk[4 * i] << 24) | ((u32)blk[4 * i + 1] << 16) |
+               ((u32)blk[4 * i + 2] << 8) | (u32)blk[4 * i + 3];
+    }
+    for (int i = 16; i < 64; i++) {
+        u32 s0 = rotr32(w[i - 15], 7) ^ rotr32(w[i - 15], 18) ^ (w[i - 15] >> 3);
+        u32 s1 = rotr32(w[i - 2], 17) ^ rotr32(w[i - 2], 19) ^ (w[i - 2] >> 10);
+        w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+    }
+    u32 a = s[0], b = s[1], c = s[2], d = s[3], e = s[4], f = s[5], g = s[6], h = s[7];
+    for (int i = 0; i < 64; i++) {
+        u32 S1 = rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25);
+        u32 ch = (e & f) ^ ((~e) & g);
+        u32 t1 = h + S1 + ch + SHA_K[i] + w[i];
+        u32 S0 = rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22);
+        u32 maj = (a & b) ^ (a & c) ^ (b & c);
+        u32 t2 = S0 + maj;
+        h = g; g = f; f = e; e = d + t1;
+        d = c; c = b; b = a; a = t1 + t2;
+    }
+    s[0] += a; s[1] += b; s[2] += c; s[3] += d;
+    s[4] += e; s[5] += f; s[6] += g; s[7] += h;
+}
+
+static int verify_file_sha256(const char *path, u64 expect_size, const u8 expect_sha[32])
+{
+    static u8 rbuf[4096];
+    i64 fd = sys_open(path, F_RDONLY, 0);
+    if (fd < 0) return 0;
+
+    u32 s[8] = {
+        0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
+        0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u
+    };
+    u8 blk[64];
+    u32 blen = 0;
+    u64 total = 0;
+    for (;;) {
+        i64 r = sys_read((int)fd, rbuf, sizeof(rbuf));
+        if (r < 0) { sys_close((int)fd); return 0; }
+        if (r == 0) break;
+        total += (u64)r;
+        if (total > expect_size) { sys_close((int)fd); return 0; }
+        for (i64 i = 0; i < r; i++) {
+            blk[blen++] = rbuf[i];
+            if (blen == 64) { sha256_block(s, blk); blen = 0; }
+        }
+    }
+    sys_close((int)fd);
+    if (total != expect_size) return 0;
+
+    u64 bits = total * 8UL;
+    blk[blen++] = 0x80;
+    if (blen > 56) {
+        while (blen < 64) blk[blen++] = 0;
+        sha256_block(s, blk);
+        blen = 0;
+    }
+    while (blen < 56) blk[blen++] = 0;
+    for (int i = 7; i >= 0; i--) blk[blen++] = (u8)(bits >> (8 * i));
+    sha256_block(s, blk);
+
+    u8 out[32];
+    for (int i = 0; i < 8; i++) {
+        out[4 * i]     = (u8)(s[i] >> 24);
+        out[4 * i + 1] = (u8)(s[i] >> 16);
+        out[4 * i + 2] = (u8)(s[i] >> 8);
+        out[4 * i + 3] = (u8)(s[i]);
+    }
+    for (int i = 0; i < 32; i++) if (out[i] != expect_sha[i]) return 0;
+    return 1;
+}
+#endif
 
 /* Output log */
 static int out_fd = -1;
@@ -253,9 +351,19 @@ __attribute__((constructor)) static void hui_ctl_main(void)
         goto finish;
     }
 
-    /* Load resident overlay library into RAM (RTLD_NODELETE keeps it alive after libJit dlclose) */
+    /* Load resident overlay library into RAM (RTLD_NODELETE keeps it alive after libJit dlclose).
+     * Before dlopen, verify exact size and SHA-256 of the staged overlay on /tmp_wbshd. */
     void *handler = fn_dlsym(0, "hui_a1m2_on_input_event");
     if (!handler) {
+        if (verify_file_sha256(STAGING_PATH, HUI_OVERLAY_SIZE, HUI_OVERLAY_SHA256)) {
+            if (sys_rename(STAGING_PATH, OVERLAY_PATH) < 0) {
+                puts_("!! rename(" STAGING_PATH " -> " OVERLAY_PATH ") failed; nothing is written\n");
+                goto finish;
+            }
+        } else if (!verify_file_sha256(OVERLAY_PATH, HUI_OVERLAY_SIZE, HUI_OVERLAY_SHA256)) {
+            puts_("!! staged overlay missing or SHA-256 mismatch; nothing is written\n");
+            goto finish;
+        }
         pfn_dlopen fn_dlopen = (pfn_dlopen)fn_dlsym(0, "dlopen");
         if (!fn_dlopen) {
             puts_("!! dlsym(dlopen) failed; nothing is written\n");
