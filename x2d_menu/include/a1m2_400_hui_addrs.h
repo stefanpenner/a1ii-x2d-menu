@@ -59,6 +59,27 @@
  * encoding: 0x14000000 | 0x00bfadd3 = 0x14BFADD3 */
 #define A1M2_APPFW_HOOK_BRANCH_TO_CAVE   0x14BFADD3U
 
+/* Raw hardware touchscreen entrypoints in appFw.so (pre-WidgetSystem) [VERIFIED_IN_ELF]
+ * Called from 0x168462c/0x1684634/0x1684544 with (w0=finger, w1=x, w2=y) in 640x480 space.
+ * Returning 0 skips WidgetSystem::processEvent() cleanly (zero touch bleed-through). */
+#define A1M2_APPFW_TOUCH_PRESS           0x01681BF8UL
+#define A1M2_APPFW_TOUCH_PRESS_BACK      0x01681BFCUL
+#define A1M2_APPFW_TOUCH_PRESS_STOCK     0xA9B77BFDU  /* stp x29, x30, [sp, #-0x90]! */
+#define A1M2_APPFW_TOUCH_PRESS_W1        0x910003FDU  /* mov x29, sp */
+#define A1M2_APPFW_TOUCH_PRESS_BRANCH    0x14DA2F56U  /* b 0x4d0d950 (cave + 0xA0) */
+
+#define A1M2_APPFW_TOUCH_MOVE            0x01681E90UL
+#define A1M2_APPFW_TOUCH_MOVE_BACK       0x01681E94UL
+#define A1M2_APPFW_TOUCH_MOVE_STOCK      0xA9BA7BFDU  /* stp x29, x30, [sp, #-0x60]! */
+#define A1M2_APPFW_TOUCH_MOVE_W1         0x93407C00U  /* sxtw x0, w0 */
+#define A1M2_APPFW_TOUCH_MOVE_BRANCH     0x14DA2EB8U  /* b 0x4d0d970 (cave + 0xC0) */
+
+#define A1M2_APPFW_TOUCH_RELEASE         0x01681FA4UL
+#define A1M2_APPFW_TOUCH_RELEASE_BACK    0x01681FA8UL
+#define A1M2_APPFW_TOUCH_RELEASE_STOCK   0xA9B97BFDU  /* stp x29, x30, [sp, #-0x70]! */
+#define A1M2_APPFW_TOUCH_RELEASE_W1      0x93407C00U  /* sxtw x0, w0 */
+#define A1M2_APPFW_TOUCH_RELEASE_BRANCH  0x14DA2E7BU  /* b 0x4d0d990 (cave + 0xE0) */
+
 /* PLT & utility anchors in appFw.so [VERIFIED_IN_ELF] */
 #define A1M2_APPFW_DLSYM_PLT             0x0155FE80UL  /* JUMP_SLOT GOT 0x56d6ba8 */
 #define A1M2_APPFW_SYSTEM_MODE_ACC       0x0268EB3CUL  /* returns &model_data[+0xd508] */

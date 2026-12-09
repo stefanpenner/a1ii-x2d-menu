@@ -85,9 +85,10 @@ class AppFwEmu:
     def __init__(self, appfw_bytes: bytes):
         self.appfw_bytes = appfw_bytes
         self.pages = {}
-        for pg in (DLSYM_VA & ~0xFFF, HOOK_VA & ~0xFFF, ISO_VA & ~0xFFF, CAVE_VA & ~0xFFF):
+        for pg in (DLSYM_VA & ~0xFFF, HOOK_VA & ~0xFFF, ISO_VA & ~0xFFF, CAVE_VA & ~0xFFF, 0x01681000):
             self.pages[pg] = bytearray(appfw_bytes[pg:pg + 0x1000])
         self.handler_va = self.STUB_BASE + 0x200
+        self.touch_handler_va = self.STUB_BASE + 0x240
         self.dlopen_va = self.STUB_BASE + 0x100
         self.init_va = self.STUB_BASE + 0x140
         self.shutdown_va = self.STUB_BASE + 0x180
@@ -228,6 +229,8 @@ class AppFwEmu:
                     ret(self.handler_va if self.overlay_loaded else 0)
                 elif sym == "hui_a1m2_init":
                     ret(self.init_va if self.overlay_loaded else 0)
+                elif sym == "hui_a1m2_on_touch":
+                    ret(self.touch_handler_va if self.overlay_loaded else 0)
                 elif sym == "hui_a1m2_open_flag_ptr":
                     ret(self.open_flag_fn_va if self.overlay_loaded else 0)
                 elif sym == "hui_a1m2_shutdown":
@@ -260,6 +263,47 @@ class AppFwEmu:
         for pg in self.pages:
             self.pages[pg][:] = bytes(mu.mem_read(self.APP_BASE + pg, 0x1000))
         return result_text[0].decode("utf8", "replace"), pwrite_log
+
+    def exec_touch_hook(self, entry_va: int, back_va: int, sp_delta: int, finger: int, x: int, y: int, open_flag: bool):
+        """Execute one of the 3 raw touch hooks (PRESS/MOVE/RELEASE) in Unicorn ARM64."""
+        mu = U.Uc(U.UC_ARCH_ARM64, U.UC_MODE_ARM)
+        for pg, data in self.pages.items():
+            mu.mem_map(self.APP_BASE + pg, 0x1000)
+            mu.mem_write(self.APP_BASE + pg, bytes(data))
+        mu.mem_map(self.STUB_BASE, 0x1000)
+        mu.mem_write(self.touch_handler_va, struct.pack("<I", 0xD65F03C0))
+        mu.mem_write(self.open_flag_va, bytes([1 if open_flag else 0]))
+        mu.mem_map(0x70000000, 0x100000)
+        mu.mem_map(self.SENTINEL_LR, 0x1000)
+
+        calls = []
+        def on_code(mu_, addr, size, _):
+            if addr == self.touch_handler_va:
+                calls.append((
+                    mu_.reg_read(A.UC_ARM64_REG_W0),
+                    mu_.reg_read(A.UC_ARM64_REG_W1),
+                    mu_.reg_read(A.UC_ARM64_REG_W2),
+                    mu_.reg_read(A.UC_ARM64_REG_W3),
+                ))
+                mu_.reg_write(A.UC_ARM64_REG_PC, mu_.reg_read(A.UC_ARM64_REG_X30))
+
+        mu.hook_add(U.UC_HOOK_CODE, on_code)
+        sp0 = 0x70080000
+        mu.reg_write(A.UC_ARM64_REG_SP, sp0)
+        mu.reg_write(A.UC_ARM64_REG_X30, self.SENTINEL_LR)
+        mu.reg_write(A.UC_ARM64_REG_W0, finger)
+        mu.reg_write(A.UC_ARM64_REG_W1, x)
+        mu.reg_write(A.UC_ARM64_REG_W2, y)
+        end_va = self.SENTINEL_LR if open_flag else (self.APP_BASE + back_va)
+        mu.emu_start(self.APP_BASE + entry_va, end_va, count=5000)
+        assert mu.reg_read(A.UC_ARM64_REG_PC) == end_va
+        if open_flag:
+            assert mu.reg_read(A.UC_ARM64_REG_W0) == 0, "Open touch hook must return 0 to skip WidgetSystem"
+            assert mu.reg_read(A.UC_ARM64_REG_SP) == sp0
+        else:
+            assert calls == [], f"Closed touch must not call HUI: {calls}"
+            assert mu.reg_read(A.UC_ARM64_REG_SP) == sp0 - sp_delta
+        return calls
 
     def exec_hook(self, ev_id: int, tx: int = 0, ty: int = 0, py_handler=None, open_flag: bool = False):
         """Execute from appFw.so + 0x1d22164 until BACK_VA (0x1d22168) in Unicorn ARM64."""
@@ -603,13 +647,14 @@ def main() -> int:
         assert f"DONE: staged chunk {idx}/{len(stage_files)}" in stxt and not slog, stxt
     assert bytes(emu.ramdisk["/tmp_wbshd/libHuiOverlay.so.staging"]) == ov_so, "Staged overlay differs from libHuiOverlay.so!"
     txt, log = emu.run_ctl(ins_so)
-    assert "DONE: HUI trampoline and process_input_event hook installed in RAM" in txt, txt
+    assert "DONE: HUI trampoline, input hook, and 3 raw touch hooks installed in RAM" in txt, txt
     ov_sha8 = hashlib.sha256(ov_so).hexdigest()[:8]
     assert f"/tmp_wbshd/libHuiOverlay_{ov_sha8}.so" in emu.ramdisk and "/tmp_wbshd/libHuiOverlay.so.staging" not in emu.ramdisk
-    assert len(log) == 2 and log[0][0] == CAVE_VA and log[1][0] == HOOK_VA, f"Wrong apply order: {log}"
+    assert len(log) == 5 and log[0][0] == CAVE_VA and log[1][0] == HOOK_VA, f"Wrong apply order: {log}"
+    assert [w[0] for w in log[2:]] == [0x01681BF8, 0x01681E90, 0x01681FA4], f"Wrong touch hooks: {log}"
     assert emu.init_called_with == emu.APP_BASE
     assert struct.unpack_from("<I", emu.pages[HOOK_VA & ~0xFFF], HOOK_VA & 0xFFF)[0] == BRANCH_INSN
-    print(f"[3/12] PASS {len(stage_files)}-chunk staging + SHA-256 verify + install (cave FIRST, hook SECOND, init called)")
+    print(f"[3/12] PASS {len(stage_files)}-chunk staging + SHA-256 verify + install (cave FIRST, input + 3 raw touch hooks SECOND)")
 
     # 4. Install idempotency
     txt2, log2 = emu.run_ctl(ins_so)
@@ -644,16 +689,24 @@ def main() -> int:
     assert out_ev == NOOP_EV and hui_open[0] is False
     out_ev, rec = emu.exec_hook(0x02050002, py_handler=mock_hui, open_flag=hui_open[0])
     assert out_ev == 0x02050002 and rec == []
-    print("[5/12] PASS live trampoline execution: closed fast-path (0 C calls), MENU toggle, Touch/Dial/D-pad swallow, all regs preserved")
+    # 5f. Raw hardware touch hooks (PRESS 0x1681bf8, MOVE 0x1681e90, RELEASE 0x1681fa4)
+    # Closed -> stock fast-path (0 C calls, exact stack decrement); Open -> hui_a1m2_on_touch & return 0
+    assert emu.exec_touch_hook(0x01681BF8, 0x01681BFC, 0x90, 0, 320, 240, open_flag=False) == []
+    assert emu.exec_touch_hook(0x01681E90, 0x01681E94, 0x60, 0, 350, 240, open_flag=False) == []
+    assert emu.exec_touch_hook(0x01681FA4, 0x01681FA8, 0x70, 0, 0,   0,   open_flag=False) == []
+    assert emu.exec_touch_hook(0x01681BF8, 0x01681BFC, 0x90, 0, 320, 240, open_flag=True) == [(0, 320, 240, 1)]
+    assert emu.exec_touch_hook(0x01681E90, 0x01681E94, 0x60, 0, 350, 240, open_flag=True) == [(0, 350, 240, 2)]
+    assert emu.exec_touch_hook(0x01681FA4, 0x01681FA8, 0x70, 0, 999, 999, open_flag=True) == [(0, 0,   0,   0)]
+    print("[5/12] PASS live trampoline execution: closed fast-path (0 C calls), MENU toggle, raw Touch PRESS/MOVE/RELEASE & Dial/D-pad swallow")
 
     # 6. Putback restores stock FIRST, zeros cave SECOND, matches stock appFw.so byte-for-byte
     txt_pb, log_pb = emu.run_ctl(pb_so)
     assert "DONE: appFw.so restored to stock" in txt_pb, txt_pb
     assert emu.shutdown_called is True
-    assert len(log_pb) == 2 and log_pb[0][0] == HOOK_VA and log_pb[1][0] == CAVE_VA, f"Wrong putback order: {log_pb}"
+    assert len(log_pb) == 5 and [w[0] for w in log_pb] == [HOOK_VA, 0x01681BF8, 0x01681E90, 0x01681FA4, CAVE_VA], f"Wrong putback order: {log_pb}"
     for pg, data in emu.pages.items():
         assert bytes(data) == appfw[pg:pg + 0x1000], f"Page {pg:#x} differs from stock after putback!"
-    print("[6/10] PASS putback: shutdown called, hook restored FIRST, cave zeroed SECOND, byte-for-byte identical to stock")
+    print("[6/12] PASS putback: shutdown called, all 4 hooks restored FIRST, cave zeroed SECOND, byte-for-byte identical to stock")
 
     # 7. Putback idempotency
     txt_pb2, log_pb2 = emu.run_ctl(pb_so)

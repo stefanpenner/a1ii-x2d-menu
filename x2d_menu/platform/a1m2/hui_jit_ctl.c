@@ -326,9 +326,12 @@ __attribute__((constructor)) static void hui_ctl_main(void)
     }
     puts_("appFw.so base="); puthex64(lo); puts_(" end="); puthex64(hi); puts_("\n");
 
-    const volatile u32 *h = (const volatile u32 *)(lo + A1M2_APPFW_PROCESS_INPUT_EVENT);
-    const volatile u32 *g = (const volatile u32 *)(lo + A1M2_APPFW_GET_ISO_SENSITIVITY);
-    const volatile u8  *c = (const volatile u8  *)(lo + A1M2_APPFW_CAVE_START);
+    const volatile u32 *h  = (const volatile u32 *)(lo + A1M2_APPFW_PROCESS_INPUT_EVENT);
+    const volatile u32 *g  = (const volatile u32 *)(lo + A1M2_APPFW_GET_ISO_SENSITIVITY);
+    const volatile u32 *tp = (const volatile u32 *)(lo + A1M2_APPFW_TOUCH_PRESS);
+    const volatile u32 *tm = (const volatile u32 *)(lo + A1M2_APPFW_TOUCH_MOVE);
+    const volatile u32 *tr = (const volatile u32 *)(lo + A1M2_APPFW_TOUCH_RELEASE);
+    const volatile u8  *c  = (const volatile u8  *)(lo + A1M2_APPFW_CAVE_START);
 
     int guard_tail_ok = (h[1] == A1M2_APPFW_HOOK_GUARD_W1 &&
                          h[2] == A1M2_APPFW_HOOK_GUARD_W2 &&
@@ -336,9 +339,18 @@ __attribute__((constructor)) static void hui_ctl_main(void)
                          g[0] == A1M2_APPFW_GET_ISO_GUARD_W0 &&
                          g[1] == A1M2_APPFW_GET_ISO_GUARD_W1 &&
                          g[2] == A1M2_APPFW_GET_ISO_GUARD_W2 &&
-                         g[3] == A1M2_APPFW_GET_ISO_GUARD_W3);
-    int is_stock   = guard_tail_ok && (h[0] == A1M2_APPFW_HOOK_GUARD_W0);
-    int is_patched = guard_tail_ok && (h[0] == A1M2_APPFW_HOOK_BRANCH_TO_CAVE);
+                         g[3] == A1M2_APPFW_GET_ISO_GUARD_W3 &&
+                         tp[1] == A1M2_APPFW_TOUCH_PRESS_W1 &&
+                         tm[1] == A1M2_APPFW_TOUCH_MOVE_W1 &&
+                         tr[1] == A1M2_APPFW_TOUCH_RELEASE_W1);
+    int touch_all_stock = (tp[0] == A1M2_APPFW_TOUCH_PRESS_STOCK &&
+                           tm[0] == A1M2_APPFW_TOUCH_MOVE_STOCK &&
+                           tr[0] == A1M2_APPFW_TOUCH_RELEASE_STOCK);
+    int touch_valid = ((tp[0] == A1M2_APPFW_TOUCH_PRESS_STOCK || tp[0] == A1M2_APPFW_TOUCH_PRESS_BRANCH) &&
+                       (tm[0] == A1M2_APPFW_TOUCH_MOVE_STOCK  || tm[0] == A1M2_APPFW_TOUCH_MOVE_BRANCH) &&
+                       (tr[0] == A1M2_APPFW_TOUCH_RELEASE_STOCK || tr[0] == A1M2_APPFW_TOUCH_RELEASE_BRANCH));
+    int is_stock   = guard_tail_ok && (h[0] == A1M2_APPFW_HOOK_GUARD_W0) && touch_all_stock;
+    int is_patched = guard_tail_ok && (h[0] == A1M2_APPFW_HOOK_BRANCH_TO_CAVE) && touch_valid;
 
     if (!is_stock && !is_patched) {
         puts_("!! guard bytes do not match A1 II 4.00 stock or HUI target; nothing is written\n");
@@ -379,29 +391,36 @@ __attribute__((constructor)) static void hui_ctl_main(void)
         goto finish;
     }
     void *handler = fn_dlsym(h_ov, "hui_a1m2_on_input_event");
+    void *touch_handler = fn_dlsym(h_ov, "hui_a1m2_on_touch");
     pfn_hui_open_flag_ptr fn_open_ptr = (pfn_hui_open_flag_ptr)fn_dlsym(h_ov, "hui_a1m2_open_flag_ptr");
     void *fn_shut = fn_dlsym(h_ov, "hui_a1m2_shutdown");
     pfn_hui_init fn_init = (pfn_hui_init)fn_dlsym(h_ov, "hui_a1m2_init");
     if (fn_init) fn_init(lo);
     void *open_flag = fn_open_ptr ? fn_open_ptr() : 0;
-    if (!handler || !open_flag) {
-        puts_("!! hui_a1m2_on_input_event / open_flag_ptr not resolved; nothing is written\n");
+    if (!handler || !touch_handler || !open_flag) {
+        puts_("!! hui_a1m2_on_input_event / on_touch / open_flag_ptr not resolved; nothing is written\n");
         goto finish;
     }
-    puts_("handler="); puthex64((u64)handler); puts_(" open_flag="); puthex64((u64)open_flag); puts_("\n");
+    puts_("handler="); puthex64((u64)handler); puts_(" touch="); puthex64((u64)touch_handler); puts_("\n");
 
-    /* Build cave payload with embedded 64-bit handler, open-flag, and shutdown pointers */
+    /* Build cave payload with embedded 64-bit handler, open-flag, shutdown, and touch pointers */
     u8 cave_buf[HUI_CAVE_TRAMPOLINE_SIZE];
     for (u32 i = 0; i < HUI_CAVE_TRAMPOLINE_SIZE; i++) cave_buf[i] = HUI_CAVE_TRAMPOLINE[i];
     u64 hptr = (u64)handler;
     u64 fptr = (u64)open_flag;
     u64 sptr = (u64)fn_shut;
-    for (u32 i = 0; i < 8; i++) cave_buf[HUI_CAVE_HANDLER_SLOT_OFF + i]   = (u8)(hptr >> (8 * i));
-    for (u32 i = 0; i < 8; i++) cave_buf[HUI_CAVE_OPEN_FLAG_SLOT_OFF + i] = (u8)(fptr >> (8 * i));
-    for (u32 i = 0; i < 8; i++) cave_buf[HUI_CAVE_SHUTDOWN_SLOT_OFF + i]  = (u8)(sptr >> (8 * i));
+    u64 tptr = (u64)touch_handler;
+    for (u32 i = 0; i < 8; i++) cave_buf[HUI_CAVE_HANDLER_SLOT_OFF + i]       = (u8)(hptr >> (8 * i));
+    for (u32 i = 0; i < 8; i++) cave_buf[HUI_CAVE_OPEN_FLAG_SLOT_OFF + i]     = (u8)(fptr >> (8 * i));
+    for (u32 i = 0; i < 8; i++) cave_buf[HUI_CAVE_SHUTDOWN_SLOT_OFF + i]      = (u8)(sptr >> (8 * i));
+    for (u32 i = 0; i < 8; i++) cave_buf[HUI_CAVE_TOUCH_HANDLER_SLOT_OFF + i] = (u8)(tptr >> (8 * i));
 
-    u32 branch_word = A1M2_APPFW_HOOK_BRANCH_TO_CAVE;
-    u8 branch_bytes[4] = { (u8)branch_word, (u8)(branch_word >> 8), (u8)(branch_word >> 16), (u8)(branch_word >> 24) };
+    u32 hook_vas[4]    = { (u32)A1M2_APPFW_PROCESS_INPUT_EVENT, (u32)A1M2_APPFW_TOUCH_PRESS,
+                           (u32)A1M2_APPFW_TOUCH_MOVE,          (u32)A1M2_APPFW_TOUCH_RELEASE };
+    u32 hook_branch[4] = { A1M2_APPFW_HOOK_BRANCH_TO_CAVE,      A1M2_APPFW_TOUCH_PRESS_BRANCH,
+                           A1M2_APPFW_TOUCH_MOVE_BRANCH,        A1M2_APPFW_TOUCH_RELEASE_BRANCH };
+    u32 hook_stock[4]  = { A1M2_APPFW_HOOK_STOCK_INSN,          A1M2_APPFW_TOUCH_PRESS_STOCK,
+                           A1M2_APPFW_TOUCH_MOVE_STOCK,         A1M2_APPFW_TOUCH_RELEASE_STOCK };
 
     i64 pm = sys_open("/proc/self/mem", F_RDWR, 0);
     if (pm < 0) {
@@ -420,24 +439,31 @@ __attribute__((constructor)) static void hui_ctl_main(void)
         goto finish;
     }
 
-    /* Step 2: Patch hook branch at 0x1d22164 SECOND */
-    if (!patch_bytes((int)pm, lo + A1M2_APPFW_PROCESS_INPUT_EVENT, branch_bytes, 4)) {
-        puts_("!! hook branch write/readback failed; rolling back\n");
-        u32 stock_w = A1M2_APPFW_HOOK_STOCK_INSN;
-        u8 stock_b[4] = { (u8)stock_w, (u8)(stock_w >> 8), (u8)(stock_w >> 16), (u8)(stock_w >> 24) };
-        u8 zeros[HUI_CAVE_TRAMPOLINE_SIZE];
-        for (u32 i = 0; i < HUI_CAVE_TRAMPOLINE_SIZE; i++) zeros[i] = 0;
-        int rb1 = mem_eq((const volatile u8 *)(lo + A1M2_APPFW_PROCESS_INPUT_EVENT), stock_b, 4)
-                  || patch_bytes((int)pm, lo + A1M2_APPFW_PROCESS_INPUT_EVENT, stock_b, 4);
-        int rb2 = mem_is_zero((const volatile u8 *)(lo + A1M2_APPFW_CAVE_START), HUI_CAVE_TRAMPOLINE_SIZE)
-                  || patch_bytes((int)pm, lo + A1M2_APPFW_CAVE_START, zeros, HUI_CAVE_TRAMPOLINE_SIZE);
-        puts_((rb1 && rb2) ? "NOT DONE: hook and cave rolled back cleanly\n" : "!! UNDO INCOMPLETE: cold boot camera\n");
-        sys_close((int)pm);
-        goto finish;
+    /* Step 2: Patch process_input_event + 3 raw touch hooks SECOND (with full rollback on failure) */
+    for (int k = 0; k < 4; k++) {
+        u32 bw = hook_branch[k];
+        u8 bb[4] = { (u8)bw, (u8)(bw >> 8), (u8)(bw >> 16), (u8)(bw >> 24) };
+        if (!patch_bytes((int)pm, lo + (u64)hook_vas[k], bb, 4)) {
+            puts_("!! hook branch write/readback failed; rolling back\n");
+            int ok_all = 1;
+            for (int r = k; r >= 0; r--) {
+                u32 sw = hook_stock[r];
+                u8 sb[4] = { (u8)sw, (u8)(sw >> 8), (u8)(sw >> 16), (u8)(sw >> 24) };
+                if (!mem_eq((const volatile u8 *)(lo + (u64)hook_vas[r]), sb, 4) &&
+                    !patch_bytes((int)pm, lo + (u64)hook_vas[r], sb, 4)) ok_all = 0;
+            }
+            u8 zeros[HUI_CAVE_TRAMPOLINE_SIZE];
+            for (u32 i = 0; i < HUI_CAVE_TRAMPOLINE_SIZE; i++) zeros[i] = 0;
+            if (!mem_is_zero((const volatile u8 *)(lo + A1M2_APPFW_CAVE_START), HUI_CAVE_TRAMPOLINE_SIZE) &&
+                !patch_bytes((int)pm, lo + A1M2_APPFW_CAVE_START, zeros, HUI_CAVE_TRAMPOLINE_SIZE)) ok_all = 0;
+            puts_(ok_all ? "NOT DONE: hook and cave rolled back cleanly\n" : "!! UNDO INCOMPLETE: cold boot camera\n");
+            sys_close((int)pm);
+            goto finish;
+        }
     }
 
     sys_close((int)pm);
-    puts_("DONE: HUI trampoline and process_input_event hook installed in RAM\n");
+    puts_("DONE: HUI trampoline, input hook, and 3 raw touch hooks installed in RAM\n");
 
 #else /* ACTION_PUTBACK */
     pfn_hui_shutdown fn_shut = 0;
@@ -462,20 +488,27 @@ __attribute__((constructor)) static void hui_ctl_main(void)
         goto finish;
     }
 
-    /* Step 1: Restore stock `sub sp, sp, #0x480` at 0x1d22164 FIRST */
-    u32 stock_w = A1M2_APPFW_HOOK_STOCK_INSN;
-    u8 stock_b[4] = { (u8)stock_w, (u8)(stock_w >> 8), (u8)(stock_w >> 16), (u8)(stock_w >> 24) };
-    if (!patch_bytes((int)pm, lo + A1M2_APPFW_PROCESS_INPUT_EVENT, stock_b, 4)) {
-        puts_("!! UNDO INCOMPLETE: could not restore 0x1d22164; cold boot camera\n");
-        sys_close((int)pm);
-        goto finish;
+    /* Step 1: Restore stock instructions at all 4 hook sites FIRST */
+    u32 hook_vas[4]   = { (u32)A1M2_APPFW_PROCESS_INPUT_EVENT, (u32)A1M2_APPFW_TOUCH_PRESS,
+                          (u32)A1M2_APPFW_TOUCH_MOVE,          (u32)A1M2_APPFW_TOUCH_RELEASE };
+    u32 hook_stock[4] = { A1M2_APPFW_HOOK_STOCK_INSN,          A1M2_APPFW_TOUCH_PRESS_STOCK,
+                          A1M2_APPFW_TOUCH_MOVE_STOCK,         A1M2_APPFW_TOUCH_RELEASE_STOCK };
+    for (int k = 0; k < 4; k++) {
+        u32 sw = hook_stock[k];
+        u8 sb[4] = { (u8)sw, (u8)(sw >> 8), (u8)(sw >> 16), (u8)(sw >> 24) };
+        if (!mem_eq((const volatile u8 *)(lo + (u64)hook_vas[k]), sb, 4) &&
+            !patch_bytes((int)pm, lo + (u64)hook_vas[k], sb, 4)) {
+            puts_("!! UNDO INCOMPLETE: could not restore hook site; cold boot camera\n");
+            sys_close((int)pm);
+            goto finish;
+        }
     }
 
-    /* Step 2: Zero the 120-byte cave at 0x4d0d8b0 SECOND */
+    /* Step 2: Zero the cave at 0x4d0d8b0 SECOND */
     u8 zeros[HUI_CAVE_TRAMPOLINE_SIZE];
     for (u32 i = 0; i < HUI_CAVE_TRAMPOLINE_SIZE; i++) zeros[i] = 0;
     if (!patch_bytes((int)pm, lo + A1M2_APPFW_CAVE_START, zeros, HUI_CAVE_TRAMPOLINE_SIZE)) {
-        puts_("!! UNDO INCOMPLETE: 0x1d22164 restored but cave could not be zeroed\n");
+        puts_("!! UNDO INCOMPLETE: hooks restored but cave could not be zeroed\n");
         sys_close((int)pm);
         goto finish;
     }

@@ -722,7 +722,22 @@ int hui_a1m2_on_input_event(void *ds_event)
         if (ev.type != HUI_EVT_BTN_MENU) return 0;
     }
 
-    bool consumed = (ev.type == HUI_EVT_NONE) ? true : hui_handle_event(&g_hui, ev);
+    uint32_t cat  = *(const uint32_t *)(raw + A1M2_DSEVENT_OFF_CATEGORY);
+    uint32_t code = *(const uint32_t *)(raw + A1M2_DSEVENT_OFF_EVENT_ID);
+    /* Only swallow physical key/dial (cat 0 / 0x02xxxxxx) and touch (cat 5 / 0x03xxxxxx) events.
+     * NEVER swallow system/USB/power/lens events (cat 1..4) — swallowing USB-connect prevented
+     * Sony from entering USB Mass Storage mode when plugging in the cable while HUI was open! */
+    bool is_input_ev = (ev.type != HUI_EVT_NONE) || (cat == 0u) || (cat == 5u) ||
+                       ((code >> 24) == 0x02u) || ((code >> 24) == 0x03u);
+    bool consumed = false;
+    if (ev.type != HUI_EVT_NONE) {
+        consumed = hui_handle_event(&g_hui, ev);
+    } else if (is_input_ev) {
+        consumed = true;
+    } else {
+        /* Non-input system/USB event while overlay open: pass through to Sony untouched */
+        consumed = false;
+    }
     if (consumed && g_hui.overlay_open && g_hui.dirty) {
         hui_render(&g_hui, g_fb);
         g_hui.dirty = false;
@@ -746,4 +761,57 @@ int hui_a1m2_on_input_event(void *ds_event)
         trace_flush();
     }
     return consumed ? 1 : 0;
+}
+
+/*
+ * Direct raw hardware touchscreen handler called from appFw.so pre-WidgetSystem hooks:
+ *   0x1681bf8 (PRESS: action=1), 0x1681e90 (MOVE: action=2), 0x1681fa4 (RELEASE: action=0).
+ * Only called when g_hui.overlay_open == true; cave trampoline returns 0 to skip Sony's
+ * WidgetSystem completely so taps & drags never bleed through or turn into generic ENTER.
+ */
+__attribute__((visibility("default")))
+void hui_a1m2_on_touch(int finger, int raw_x, int raw_y, int action)
+{
+    if (g_rt.shutting_down || !g_rt.initialized || !g_hui.overlay_open) return;
+    if (finger != 0) return;
+
+    hui_event_t ev;
+    ev.type = HUI_EVT_NONE;
+    ev.x = 0;
+    ev.y = 0;
+
+    if (action == 1 || action == 2) {
+        int tx = 0, ty = 0;
+        hui_a1m2_map_touch(raw_x, raw_y, g_rt.osd_w, g_rt.osd_h, &tx, &ty);
+        g_last_tx = tx;
+        g_last_ty = ty;
+        g_have_last_touch = true;
+        ev.type = (action == 1) ? HUI_EVT_TOUCH_DOWN : HUI_EVT_TOUCH_MOVE;
+        ev.x = tx;
+        ev.y = ty;
+    } else if (action == 0) {
+        ev.type = HUI_EVT_TOUCH_UP;
+        ev.x = g_last_tx;
+        ev.y = g_last_ty;
+        g_have_last_touch = false;
+    } else {
+        return;
+    }
+
+    bool was_open = g_hui.overlay_open;
+    bool consumed = hui_handle_event(&g_hui, ev);
+    if (consumed && g_hui.overlay_open && g_hui.dirty) {
+        hui_render(&g_hui, g_fb);
+        g_hui.dirty = false;
+        a1m2_blit_fb(&g_rt, g_fb);
+    }
+
+    trace_str("touch a="); trace_int(action);
+    trace_str(" r="); trace_int(raw_x); trace_str(","); trace_int(raw_y);
+    trace_str(" m="); trace_int(ev.x);  trace_str(","); trace_int(ev.y);
+    trace_str(" o="); trace_int(was_open ? 1 : 0); trace_str("->"); trace_int(g_hui.overlay_open ? 1 : 0);
+    trace_str("\n");
+    if (action != 2 || was_open != g_hui.overlay_open) {
+        trace_flush();
+    }
 }
