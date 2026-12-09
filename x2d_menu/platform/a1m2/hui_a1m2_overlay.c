@@ -371,9 +371,8 @@ static void a1m2_blit_fb(a1m2_runtime_t *rt, const uint32_t *src_argb)
     }
 
     if (rt->grm_unlock_swap) rt->grm_unlock_swap();
-    /* Only trigger Sony's GraphicsEngine repaint when CLOSING HUI (not while open, so Sony doesn't
-     * repaint stock UI over our overlay). */
-    if (!src_argb && rt->gfx_get_inst && rt->gfx_draw_fb) {
+    /* Required on A1 II double-buffered OSD to present/flush the bitmap to the LCD */
+    if (rt->gfx_get_inst && rt->gfx_draw_fb) {
         void *eng = rt->gfx_get_inst();
         if (eng) rt->gfx_draw_fb(eng);
     }

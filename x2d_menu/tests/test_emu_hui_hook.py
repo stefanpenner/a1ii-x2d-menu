@@ -547,9 +547,9 @@ def test_overlay_end_to_end(ov_bytes: bytes, appfw_bytes: bytes):
     assert send_ev(0x02050002) == 0, "Front dial swallowed while HUI is closed!"
     assert not grm_log
 
-    # 3. MENU press -> opens HUI, swallows MENU, blits 640x480 RGBA4444 into OSD_VA (NO draw_fb while open!)
+    # 3. MENU press -> opens HUI, swallows MENU, blits 640x480 RGBA4444 into OSD_VA and presents via draw_fb
     assert send_ev(0x0201000F) == 1, "MENU press was not consumed to open HUI"
-    assert grm_log == ["lock_swap", "wlock", "wunlock", "unlock_swap"], grm_log
+    assert grm_log == ["lock_swap", "wlock", "wunlock", "unlock_swap", "draw_fb"], grm_log
     osd_open = bytes(mu.mem_read(OSD_VA, 640 * 480 * 2))
     assert any(b != 0 for b in osd_open), "OSD buffer is all zeros after opening HUI!"
 
