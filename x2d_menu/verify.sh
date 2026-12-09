@@ -18,6 +18,10 @@ step "5/7 recon probe emulation + whole USB session on the simulated camera"
 "$PY" x2d_menu/tools/hui_recon_run.py --selftest
 step "6/7 dry-run: the exact packets a live recon would send"
 "$PY" x2d_menu/tools/hui_recon_run.py --dry-run
+step "6b/7 OSD snapshot probe: regression tests, emulation (10 scenarios), simulated session, dry-run"
+"$PY" x2d_menu/tests/test_hui_osd.py
+"$PY" x2d_menu/tools/hui_osd_run.py --selftest
+"$PY" x2d_menu/tools/hui_osd_run.py --dry-run | head -1
 step "7/7 mutation check: each safety test must catch its regression"
 "$PY" x2d_menu/tests/mutation_check.py
 printf '\nALL OFFLINE CHECKS PASSED (nothing was sent to any device; only the read-only recon has run on a camera)\n'

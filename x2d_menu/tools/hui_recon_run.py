@@ -394,20 +394,33 @@ def run_helper(data: bytes):
     return files.get(RESULT, b""), "emulated"
 
 
-def use_ct6() -> bytes:
-    """Point the CT6 runner at the pinned probe. Returns the library bytes (checked against the pin)."""
+class Probe:
+    """One pinned read-only probe and how to check, emulate and report it. Callables are late-bound (lambdas over module
+    globals) so tests can patch the module's functions and paths."""
+
+    def __init__(self, name, so, pin, level, check_result, run_helper, unit_tests, report, normal_ok, normal_what):
+        self.name, self.so, self.pin, self.level = name, so, pin, level
+        self.check_result, self.run_helper, self.unit_tests, self.report = check_result, run_helper, unit_tests, report
+        self.normal_ok, self.normal_what = normal_ok, normal_what
+
+
+def use_ct6(probe=None) -> bytes:
+    """Point the CT6 runner at a pinned probe (default: the recon). Returns the library bytes (checked against the pin)."""
+    probe = probe or RECON
     R, M = _ct6()
-    R.LEVEL, R.DESIGN, R.LIB, R.LIB_SHA256 = RECON_LEVEL, "og4k_data_v1", PROBE_SO, RECON_PIN
-    R.check_result, R.known_answer, R.run_helper, R.make_sim = check_result, M.known_answer, run_helper, M.make_sim
-    R.KNOWN_LIBS = {RECON_PIN: PROBE_SO.name}          # a copy left by a cut-off session of this probe is deleted, then the run goes on
+    so, pin = probe.so(), probe.pin()
+    R.LEVEL, R.DESIGN, R.LIB, R.LIB_SHA256 = probe.level, "og4k_data_v1", so, pin
+    R.check_result, R.known_answer, R.run_helper, R.make_sim = probe.check_result, M.known_answer, probe.run_helper, M.make_sim
+    R.KNOWN_LIBS = {pin: so.name}                      # a copy left by a cut-off session of this probe is deleted, then the run goes on
     R.c.EXPECTED_FIRMWARE = FIRMWARE
-    lib = R.library()                                  # refuses unless the file's SHA-256 equals RECON_PIN
+    lib = R.library()                                  # refuses unless the file's SHA-256 equals the pin
     audit_probe_elf(lib)
     return lib
 
 
-def session_selftest(lib: bytes) -> list:
+def session_selftest(lib: bytes, probe=None) -> list:
     """The whole USB session against the kit's simulated camera, with the probe itself emulated at load time."""
+    probe = probe or RECON
     R, _ = _ct6()
     done = []
 
@@ -425,8 +438,7 @@ def session_selftest(lib: bytes) -> list:
     check(R.LIB_PATH.decode() not in sim.fs and sim.loads == 1 and sim.how == "emulated",
           "normal run: loaded once (emulated AArch64), gone from the service partition afterwards")
     f = r.get("result", {})
-    check(f.get("header_ok") and f.get("complete") and f["s3"]["ready"] and f["s3"]["hook"] == "STOCK",
-          "normal run: the result reads as hui_recon v2, complete, VERDICT READY, hook STOCK")
+    check(bool(f) and probe.normal_ok(f), "normal run: " + probe.normal_what)
     s, sim, stopped = R.simulate(lib, R.body_run, files={R.LIB_PATH.decode(): b"someone else's"})
     check(stopped and W not in R.sent(s) and D not in R.sent(s), "a foreign libJit.so on the camera: stops, nothing written, nothing deleted")
     s, sim, stopped = R.simulate(lib, R.body_run, files={R.LIB_PATH.decode(): bytes(lib)})
@@ -466,32 +478,33 @@ def require_real_firmware() -> None:
         raise SystemExit(f"Refused: {FW_APPFW} has SHA-256 {h}, not the 4.00 file {APPFW_SHA256}. Nothing was sent.")
 
 
-def run_usb(firmware_shown: str, clear_result: str | None, remove_only: bool = False) -> int:
+def run_usb(firmware_shown: str, clear_result: str | None, remove_only: bool = False, probe=None) -> int:
+    probe = probe or RECON
     if firmware_shown != FIRMWARE:
         raise SystemExit("Refused: --firmware-shown must be %s (the version the camera's menu shows). Nothing was sent." % FIRMWARE)
-    lib = use_ct6()
+    lib = use_ct6(probe)
     R, M = _ct6()
     require_real_firmware()            # the emulation gate must run on the real appFw.so pages, never on the fallback stand-ins
-    for line in probe_unit_tests(lib):  # on the day, before the real camera: the probe, then the whole session, emulated
+    for line in probe.unit_tests(lib):  # on the day, before the real camera: the probe, then the whole session, emulated
         print("PASS  " + line)
-    for line in session_selftest(lib):
+    for line in session_selftest(lib, probe):
         print("PASS  [session] " + line)
     R.refusals(lib)
     c = R.c
     import ct1_stage2_service as service  # type: ignore
     R.CLEAR_SHA = clear_result
     body = R.body_remove_only if remove_only else R.body_run
-    print("Sending the strictly READ-ONLY HUI recon probe (%d B, SHA-256 %s) to the %s %s"
-          % (len(lib), RECON_PIN, MODEL, FIRMWARE))
-    with c.Session("remove_only" if remove_only else "hui_recon_v2", test="CT6") as session:
-        session.results.update(firmware_shown_on_camera=firmware_shown, model=MODEL, which="hui_recon_v2", library_sha256=RECON_PIN,
+    print("Sending the strictly READ-ONLY %s probe (%d B, SHA-256 %s) to the %s %s"
+          % (probe.name, len(lib), probe.pin(), MODEL, FIRMWARE))
+    with c.Session("remove_only" if remove_only else probe.name, test="CT6") as session:
+        session.results.update(firmware_shown_on_camera=firmware_shown, model=MODEL, which=probe.name, library_sha256=probe.pin(),
                                pc={"platform": platform.platform(), "python": sys.version.split()[0]})
         inner = service.connect(session)
         try:
             R.service_session(session, inner, lambda cam: body(session, cam, lib), lib)
             facts = session.results.get("ct6", {}).get("result")
             if facts and not remove_only:
-                report(session, facts)
+                probe.report(session, facts)
         finally:
             time.sleep(3)
             c.print_pnp(session, "after the stop request")
@@ -502,6 +515,12 @@ def run_usb(firmware_shown: str, clear_result: str | None, remove_only: bool = F
             print("Nothing in the camera's memory or settings was changed. A cold boot (battery out for 10 seconds) clears the result file "
                   "from the RAM disk; do that before the next read-only run, or pass --clear-result with the saved result's SHA-256.")
     return 0
+
+
+RECON = Probe("hui_recon_v2", lambda: PROBE_SO, lambda: RECON_PIN, RECON_LEVEL,
+              lambda d: check_result(d), lambda d: run_helper(d), lambda lib: probe_unit_tests(lib), lambda s, f: report(s, f),
+              lambda f: f.get("header_ok") and f.get("complete") and f["s3"]["ready"] and f["s3"]["hook"] == "STOCK",
+              "the result reads as hui_recon v2, complete, VERDICT READY, hook STOCK")
 
 
 def main() -> int:

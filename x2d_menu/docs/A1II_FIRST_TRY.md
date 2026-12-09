@@ -98,6 +98,42 @@ lines that decide the next step:
   again. The runner recognises its own pinned copy, deletes it, and continues. `--remove-only` only deletes it.
 - **"a result file is already on the RAM disk":** cold boot, then run again.
 
+## Step 2: OSD pixel snapshot (read-only, ready to run)
+
+`hui_osd` v1 (`x2d_menu/probe/libJit_a1m2_hui_osd.so`, SHA-256 `63ef2a0e42a729e209a83bbf9965cb2d99b30e82541a21b9bc576aba3f3861ec`)
+answers one question: what does `fmt=1` mean on this camera? The candidates are RGBA4444, RGB565 and ARGB1555. The probe copies
+the on-screen 640×480 OSD bitmap as it is, and the Mac decodes it under each hypothesis. The one that shows the camera's own screen
+correctly is the answer.
+
+What it does on the camera:
+
+- It calls only the six GRM query getters that recon v2 already called safely. It does **not** call any lock, draw or swap
+  function. Test O5 checks the binary for this.
+- Every raw read is checked against `/proc/self/maps` first and must fall inside one readable mapping.
+- It dumps the frame only from a mapping it can trust:
+  - a `/dev` mapping whose page offset puts the frame at exactly the physical address the camera reported (`0x436e16100`, which
+    is DRAM, not a register window); or
+  - a dedicated anonymous mapping of about the frame's size.
+- Heap and other candidates are only listed, with a 32-byte peek of ordinary RAM.
+- The frame goes out as run-length-encoded data, capped at 224 KiB.
+
+Status: built, and emulated in 10 scenarios (frame in an anonymous mapping, frame in a `/dev` mapping at the physical address,
+`/dev` mapping at the wrong offset, heap-only candidate, short heap, incompressible frame, guard mismatch, result file already
+present, ...). The simulated session and 5 mutations for this probe pass. **It has not run on the camera.**
+
+Run it the same way as the recon:
+
+1. Cold boot (battery out for 10 s). Set the switch to **STILL** and wait for the live view.
+2. Connect USB, then run:
+   ```bash
+   ./macos/hui_osd_readonly.command
+   ```
+3. Type `4.00`, then your Mac password.
+
+The session folder gets `hui_osd_report.txt`, `osd_rle.bin` and four PNGs (`osd_rgba4444.png`, `osd_argb4444.png`,
+`osd_rgb565.png`, `osd_argb1555.png`). The screen while connected is usually Sony's USB screen; any legible screen is enough. If the
+verdict is `NOT DUMPED`, the candidate list in the report shows where the frame lives, so the next probe can target it.
+
 ## Not ready yet (do not attempt)
 
 - **Install / putback** need `libHuiOverlay.so` (260 KB) on `/tmp_wbshd` first. No tool stages it: the CT6 guard allows one
