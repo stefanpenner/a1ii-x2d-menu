@@ -89,10 +89,14 @@ typedef struct {
     int osd_fmt;
 } a1m2_runtime_t;
 
-/* Static zero-malloc buffers (2.79 MB ARGB8888 internal render framebuffer in BSS) */
+/* Static zero-malloc buffers (2.79 MB internal render FB + 600 KB cached RGBA4444 staging FB in BSS) */
 static uint32_t       g_fb[HUI_WIDTH * HUI_HEIGHT];
+static uint16_t       g_osd16[A1M2_OSD_PLANE_WIDTH * A1M2_OSD_PLANE_HEIGHT];
 static hui_state_t    g_hui;
 static a1m2_runtime_t g_rt;
+
+extern void *memcpy(void *dst, const void *src, size_t n);
+extern void *memset(void *dst, int c, size_t n);
 
 /* ------------------------------------------------------------------ Pixel Format & Box-Filtered Downscaler */
 static inline uint16_t pack_rgba4444(uint32_t a, uint32_t r, uint32_t g, uint32_t b)
@@ -158,7 +162,24 @@ void hui_a1m2_blit_convert(const uint32_t *src_argb,
         return;
     }
 
-    /* Area-averaged box-filtered downscale (e.g. 1024x682 -> 640x480) */
+    /* Fast integer box-filtered downscale (e.g. 1024x682 -> 640x480) with zero inner-loop divisions */
+    int sx0_lut[2048], sx1_lut[2048];
+    int max_x = (dst_w <= 2048) ? dst_w : 2048;
+    for (int x = 0; x < max_x; x++) {
+        int a = (x * HUI_WIDTH) / dst_w;
+        int b = ((x + 1) * HUI_WIDTH) / dst_w;
+        if (b <= a) b = a + 1;
+        if (b > HUI_WIDTH) b = HUI_WIDTH;
+        sx0_lut[x] = a;
+        sx1_lut[x] = b;
+    }
+
+    /* Fixed-point reciprocals: (sum * RECIP[cnt] + 32768) >> 16 for cnt in 1..16 */
+    static const uint32_t RECIP[17] = {
+        0, 65536, 32768, 21845, 16384, 13107, 10923, 9362, 8192,
+        7282, 6554, 5958, 5461, 5041, 4681, 4369, 4096
+    };
+
     for (int y = 0; y < dst_h; y++) {
         int sy0 = (y * HUI_HEIGHT) / dst_h;
         int sy1 = ((y + 1) * HUI_HEIGHT) / dst_h;
@@ -168,11 +189,9 @@ void hui_a1m2_blit_convert(const uint32_t *src_argb,
         uint16_t *drow16 = (uint16_t *)dst_raw + y * stride_px;
         uint32_t *drow32 = (uint32_t *)dst_raw + y * stride_px;
 
-        for (int x = 0; x < dst_w; x++) {
-            int sx0 = (x * HUI_WIDTH) / dst_w;
-            int sx1 = ((x + 1) * HUI_WIDTH) / dst_w;
-            if (sx1 <= sx0) sx1 = sx0 + 1;
-            if (sx1 > HUI_WIDTH) sx1 = HUI_WIDTH;
+        for (int x = 0; x < max_x; x++) {
+            int sx0 = sx0_lut[x];
+            int sx1 = sx1_lut[x];
 
             uint32_t sa = 0, sr = 0, sg = 0, sb = 0, cnt = 0;
             for (int sy = sy0; sy < sy1; sy++) {
@@ -187,11 +206,19 @@ void hui_a1m2_blit_convert(const uint32_t *src_argb,
                 }
             }
             if (cnt > 1u) {
-                uint32_t half = cnt >> 1;
-                sa = (sa + half) / cnt;
-                sr = (sr + half) / cnt;
-                sg = (sg + half) / cnt;
-                sb = (sb + half) / cnt;
+                if (cnt <= 16u) {
+                    uint32_t r = RECIP[cnt];
+                    sa = (sa * r + 32768u) >> 16;
+                    sr = (sr * r + 32768u) >> 16;
+                    sg = (sg * r + 32768u) >> 16;
+                    sb = (sb * r + 32768u) >> 16;
+                } else {
+                    uint32_t half = cnt >> 1;
+                    sa = (sa + half) / cnt;
+                    sr = (sr + half) / cnt;
+                    sg = (sg + half) / cnt;
+                    sb = (sb + half) / cnt;
+                }
             }
 
             if (is_16bpp) {
@@ -320,23 +347,33 @@ static void a1m2_blit_fb(a1m2_runtime_t *rt, const uint32_t *src_argb)
     size_t needed = (size_t)stride_px * (size_t)dst_h * bpp;
     if (bmp_bytes != 0 && bmp_bytes < needed) return;
 
+    /* Stage 640x480 RGBA4444 in cached RAM first, then burst-memcpy into uncached /dev/mem OSD */
+    const bool use_stage16 = (src_argb != NULL && bmp_fmt == A1M2_BMP_FMT_RGBA4444 &&
+                              stride_px == (int)A1M2_OSD_PLANE_WIDTH && dst_h == (int)A1M2_OSD_PLANE_HEIGHT);
+    if (use_stage16) {
+        hui_a1m2_blit_convert(src_argb, g_osd16, dst_w, dst_h, stride_px, bmp_fmt);
+    }
+
     if (rt->grm_lock_swap) rt->grm_lock_swap();
 
     uint64_t dst_buf[2] = { 0, 0 };
     if (rt->grm_bmp_wlock(bmp, 0, (void **)dst_buf) == 0 && dst_buf[0]) {
         void *dst_raw = (void *)(uintptr_t)dst_buf[0];
-        if (src_argb) {
+        if (use_stage16) {
+            memcpy(dst_raw, g_osd16, needed);
+        } else if (src_argb) {
             hui_a1m2_blit_convert(src_argb, dst_raw, dst_w, dst_h, stride_px, bmp_fmt);
         } else {
             /* Clear overlay to transparent (0x0000 in RGBA4444 / 0x00000000 in 32bpp) on close */
-            uint8_t *p = (uint8_t *)dst_raw;
-            for (size_t i = 0; i < needed; i++) p[i] = 0;
+            memset(dst_raw, 0, needed);
         }
         rt->grm_bmp_wunlock(bmp);
     }
 
     if (rt->grm_unlock_swap) rt->grm_unlock_swap();
-    if (rt->gfx_get_inst && rt->gfx_draw_fb) {
+    /* Only trigger Sony's GraphicsEngine repaint when CLOSING HUI (not while open, so Sony doesn't
+     * repaint stock UI over our overlay). */
+    if (!src_argb && rt->gfx_get_inst && rt->gfx_draw_fb) {
         void *eng = rt->gfx_get_inst();
         if (eng) rt->gfx_draw_fb(eng);
     }

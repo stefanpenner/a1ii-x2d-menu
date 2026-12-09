@@ -47,7 +47,7 @@ BACK_VA = 0x01D22168
 DLSYM_VA = 0x0155FE80
 ISO_VA = 0x02C3A794
 CAVE_VA = 0x04D0D8B0
-CAVE_LEN = 144
+CAVE_LEN = 152
 STOCK_INSN = 0xD11203FF
 BRANCH_INSN = 0x14BFADD3
 NOOP_EV = 0x020F00BC
@@ -310,7 +310,7 @@ class AppFwEmu:
         for k, v in init_regs.items():
             got = mu.reg_read(getattr(A, f"UC_ARM64_REG_X{k}"))
             assert got == v, f"Register X{k} clobbered: got {got:#x} want {v:#x}"
-        out_ev_id = struct.unpack("<I", bytes(mu.mem_read(ev_addr + 8, 4)))[0]
+        self.last_out_cat, _, out_ev_id = struct.unpack("<III", bytes(mu.mem_read(ev_addr, 12)))
         return out_ev_id, received
 
 
@@ -547,9 +547,9 @@ def test_overlay_end_to_end(ov_bytes: bytes, appfw_bytes: bytes):
     assert send_ev(0x02050002) == 0, "Front dial swallowed while HUI is closed!"
     assert not grm_log
 
-    # 3. MENU press -> opens HUI, swallows MENU, blits 640x480 RGBA4444 into OSD_VA
+    # 3. MENU press -> opens HUI, swallows MENU, blits 640x480 RGBA4444 into OSD_VA (NO draw_fb while open!)
     assert send_ev(0x0201000F) == 1, "MENU press was not consumed to open HUI"
-    assert grm_log == ["lock_swap", "wlock", "wunlock", "unlock_swap", "draw_fb"], grm_log
+    assert grm_log == ["lock_swap", "wlock", "wunlock", "unlock_swap"], grm_log
     osd_open = bytes(mu.mem_read(OSD_VA, 640 * 480 * 2))
     assert any(b != 0 for b in osd_open), "OSD buffer is all zeros after opening HUI!"
 
@@ -630,9 +630,9 @@ def main() -> int:
     # 5b. Press MENU -> opens HUI and swallows MENU so Sony menu never opens
     out_ev, rec = emu.exec_hook(0x0201000F, py_handler=mock_hui, open_flag=hui_open[0])
     assert out_ev == NOOP_EV and hui_open[0] is True
-    # 5c. Touch press while open -> coordinates forwarded cleanly and event swallowed
+    # 5c. Touch press while open (cat=5) -> coordinates forwarded, event_id=NOOP AND cat=0 so Sony ignores touch!
     out_ev, rec = emu.exec_hook(0x03010000, tx=200, ty=180, py_handler=mock_hui, open_flag=hui_open[0])
-    assert out_ev == NOOP_EV and rec == [(0x03010000, 200, 180)]
+    assert out_ev == NOOP_EV and emu.last_out_cat == 0 and rec == [(0x03010000, 200, 180)]
     # 5d. Front dial CW and D-pad Right while open -> swallowed
     out_ev, rec = emu.exec_hook(0x02050002, py_handler=mock_hui, open_flag=hui_open[0])
     assert out_ev == NOOP_EV

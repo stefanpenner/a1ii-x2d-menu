@@ -23,9 +23,9 @@ HOOK_VA = 0x01D22164
 BACK_VA = 0x01D22168
 MENU_EV = 0x0201000F
 NOOP_EV = 0x020F00BC
-SLOT_OFF = 0x80
-OPEN_FLAG_SLOT_OFF = 0x88
-TOTAL_SIZE = 0x90  # 144 bytes (fits easily in 1,872-byte zero tail)
+SLOT_OFF = 0x88
+OPEN_FLAG_SLOT_OFF = 0x90
+TOTAL_SIZE = 0x98  # 152 bytes (fits easily in 1,872-byte zero tail)
 
 ASM_SRC = f"""
 .section .text.cave, "ax"
@@ -59,6 +59,7 @@ hui_cave_entry:
     ldp  x2,  x3,  [sp, #32]
     ldp  x0,  x1,  [sp, #16]
     cbz  w16, .Lpop
+    str  wzr, [x1, #0]
     movz w17, #{NOOP_EV & 0xFFFF}
     movk w17, #{NOOP_EV >> 16}, lsl #16
     str  w17, [x1, #8]
