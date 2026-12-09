@@ -203,6 +203,20 @@ def run_selftest(action: str, pins: dict) -> int:
     return 0
 
 
+def last_saved_sha(c) -> str | None:
+    """SHA-256 of the newest result already saved in windows/camera_private/CT6_*, or None.
+    Safe to auto-clear: CT6's guard only deletes readcheck_result.txt if its on-camera SHA-256 matches."""
+    root = c.PRIVATE_ROOT
+    if not root.is_dir():
+        return None
+    for folder in sorted((p for p in root.iterdir() if p.is_dir() and p.name.startswith("CT6_")), reverse=True):
+        try:
+            return json.loads((folder / "manifest.json").read_text(encoding="utf8"))["results"]["ct6"]["result"]["sha256"]
+        except (OSError, KeyError, TypeError, ValueError):
+            continue
+    return None
+
+
 def run_replug(plan: list, libs: dict, ad: HuiAdapter, firmware: str, first_clear: str | None) -> int:
     """Fallback: run each step in its own USB service session, asking the user to unplug/replug between steps."""
     import ct1_stage2_service as service  # type: ignore
@@ -256,7 +270,9 @@ def main() -> int:
             print(f"DRY-RUN PASS: {H.PROBE_SO.name} {len(lib)} bytes, SHA-256 {H.RECON_PIN} (pinned)")
             print("\n".join(R.dry_run_lines(lib)))
             return 0
-        return H.run_usb(args.firmware_shown, args.clear_result)
+        R, _ = H._ct6()
+        clear = args.clear_result or last_saved_sha(R.c)
+        return H.run_usb(args.firmware_shown, clear)
 
     pins = load_pins()
     plan = make_plan(args.action, pins)
@@ -285,13 +301,17 @@ def main() -> int:
     import one_session as OS  # type: ignore
     ad = HuiAdapter(R, R.c, M, name=f"hui_{args.action}")
     libs = OS.libraries(plan, ad)
+    clear = args.clear_result or last_saved_sha(R.c)
 
     if args.replug:
         if run_selftest(args.action, pins) != 0:
             raise SystemExit("Self-test failed. Nothing was sent.")
-        return run_replug(plan, libs, ad, args.firmware_shown, args.clear_result)
+        return run_replug(plan, libs, ad, args.firmware_shown, clear)
 
-    OS.run_live(plan, libs, ad, args.firmware_shown, first_clear=args.clear_result)
+    res = OS.run_live(plan, libs, ad, args.firmware_shown, first_clear=clear)
+    done = (res or {}).get("one_session", {}).get("done", 0)
+    if done != len(plan):
+        return 1
     if args.action == "install":
         print("\nHUI installed in RAM. Unplug USB, press MENU to open/close HUI. Battery pull (10 s) restores stock.")
     else:
