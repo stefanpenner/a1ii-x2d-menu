@@ -53,6 +53,9 @@ typedef int32_t  (*pfn_grm_bmp_wunlock)(void *bmp);
 typedef void    *(*pfn_gfx_get_inst)(void);
 typedef uint16_t (*pfn_gfx_get_u16)(void *self);
 typedef void     (*pfn_gfx_draw_fb)(void *self);
+typedef void    *(*pfn_grm_singleton)(void);
+typedef void     (*pfn_grm_set_freeze)(void *grm, int freeze);
+typedef void     (*pfn_grm_present)(void *grm, int swap, void *rect);
 
 /* appFw.so read-only getter prototypes */
 typedef uint32_t *(*pfn_sysmode_acc)(void);
@@ -82,6 +85,9 @@ typedef struct {
     pfn_gfx_get_u16       gfx_get_w;
     pfn_gfx_get_u16       gfx_get_h;
     pfn_gfx_draw_fb       gfx_draw_fb;
+    pfn_grm_singleton     grm_singleton;
+    pfn_grm_set_freeze    grm_set_freeze;
+    pfn_grm_present       grm_present;
 
     /* Live detected OSD dimensions & format (defaults to A1 II hardware 640x480 RGBA8888) */
     int osd_w;
@@ -274,9 +280,37 @@ static void a1m2_resolve_grm(a1m2_runtime_t *rt)
     rt->gfx_get_w         = (pfn_gfx_get_u16)      dlsym(NULL, "_ZNK2ux6gfxeng14GraphicsEngine19getFramebufferWidthEv");
     rt->gfx_get_h         = (pfn_gfx_get_u16)      dlsym(NULL, "_ZNK2ux6gfxeng14GraphicsEngine20getFramebufferHeightEv");
     rt->gfx_draw_fb       = (pfn_gfx_draw_fb)      dlsym(NULL, "_ZN2ux6gfxeng14GraphicsEngine15drawFramebufferEv");
+
+    /* Resolve internal libObj.so 4.00 swap-freeze (0xf4880) & direct present (0xf4a20) with guard check.
+     * Verified on A1 II 4.00 hardware: GRM_screenGetOnBitmap == libObj_base + 0x0f5314. */
+    rt->grm_singleton  = NULL;
+    rt->grm_set_freeze = NULL;
+    rt->grm_present    = NULL;
+    if (rt->grm_get_on_bmp) {
+        uintptr_t on_bmp_va = (uintptr_t)rt->grm_get_on_bmp;
+        if ((on_bmp_va & 0xFFFUL) == 0x314UL && on_bmp_va > 0x0F5314UL) {
+            uintptr_t obj_base = on_bmp_va - 0x0F5314UL;
+            const volatile uint32_t *p = (const volatile uint32_t *)(obj_base + 0x0F4880UL);
+            /* Guard: 0xf4880 is `ldr x0, [x0, #8]` (0xf9400400) ; `b #0xf4e58` (0x14000175) */
+            if (p[0] == 0xF9400400U && p[1] == 0x14000175U) {
+                rt->grm_singleton  = (pfn_grm_singleton)(obj_base + 0x0F44C0UL);
+                rt->grm_set_freeze = (pfn_grm_set_freeze)(obj_base + 0x0F4880UL);
+                rt->grm_present    = (pfn_grm_present)(obj_base + 0x0F4A20UL);
+            }
+        }
+    }
+
     rt->osd_w   = (int)A1M2_OSD_PLANE_WIDTH;
     rt->osd_h   = (int)A1M2_OSD_PLANE_HEIGHT;
     rt->osd_fmt = A1M2_BMP_FMT_RGBA4444; /* measured fmt=1 on A1 II 4.00 */
+}
+
+static void a1m2_set_swap_freeze(a1m2_runtime_t *rt, int freeze)
+{
+    if (rt && rt->grm_singleton && rt->grm_set_freeze) {
+        void *grm = rt->grm_singleton();
+        if (grm) rt->grm_set_freeze(grm, freeze);
+    }
 }
 
 static void a1m2_blit_fb(a1m2_runtime_t *rt, const uint32_t *src_argb)
@@ -371,8 +405,12 @@ static void a1m2_blit_fb(a1m2_runtime_t *rt, const uint32_t *src_argb)
     }
 
     if (rt->grm_unlock_swap) rt->grm_unlock_swap();
-    /* Required on A1 II double-buffered OSD to present/flush the bitmap to the LCD */
-    if (rt->gfx_get_inst && rt->gfx_draw_fb) {
+    /* Present frozen front bitmap directly via libObj 0xf4a20 (skips Sony's UI tree redraw &
+     * keeps swap frozen so Sony's live-view HUD cannot overwrite HUI); fall back to drawFramebuffer. */
+    if (src_argb && rt->grm_singleton && rt->grm_present) {
+        void *grm = rt->grm_singleton();
+        if (grm) rt->grm_present(grm, 1, NULL);
+    } else if (rt->gfx_get_inst && rt->gfx_draw_fb) {
         void *eng = rt->gfx_get_inst();
         if (eng) rt->gfx_draw_fb(eng);
     }
@@ -438,8 +476,12 @@ static void a1m2_on_overlay_toggle(void *ctx, bool open)
 {
     a1m2_runtime_t *rt = (a1m2_runtime_t *)ctx;
     if (!rt) return;
-    if (!open) {
-        /* Clear OSD bitmap to transparent and prompt Sony's GraphicsEngine to repaint stock UI */
+    if (open) {
+        /* Freeze Sony's double-buffer swap so live-view HUD redraws stay in the back buffer */
+        a1m2_set_swap_freeze(rt, 1);
+    } else {
+        /* Unfreeze Sony's double-buffer swap, clear overlay to transparent, and repaint stock UI */
+        a1m2_set_swap_freeze(rt, 0);
         a1m2_blit_fb(rt, NULL);
     }
 }
