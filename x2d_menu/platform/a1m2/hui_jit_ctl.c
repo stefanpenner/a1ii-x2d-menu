@@ -32,11 +32,16 @@ typedef long           i64;
 
 #define RESULT_PATH  "/tmp_wbshd/readcheck_result.txt"
 #define STAGING_PATH "/tmp_wbshd/libHuiOverlay.so.staging"
+#ifdef ACTION_INSTALL
+#define OVERLAY_PATH HUI_OVERLAY_PATH
+#else
 #define OVERLAY_PATH "/tmp_wbshd/libHuiOverlay.so"
+#endif
 #define TOTAL_CAP    (64 * 1024)
 #define MAPS_CAP     (256 * 1024)
 
 /* RTLD flags on AArch64 glibc 2.25 */
+#define RTLD_LOCAL    0x00000
 #define RTLD_NOW      0x00002
 #define RTLD_GLOBAL   0x00100
 #define RTLD_NODELETE 0x01000
@@ -352,35 +357,32 @@ __attribute__((constructor)) static void hui_ctl_main(void)
         goto finish;
     }
 
-    /* Load resident overlay library into RAM (RTLD_NODELETE keeps it alive after libJit dlclose).
-     * Before dlopen, verify exact size and SHA-256 of the staged overlay on /tmp_wbshd. */
-    void *handler = fn_dlsym(0, "hui_a1m2_on_input_event");
-    pfn_hui_open_flag_ptr fn_open_ptr = (pfn_hui_open_flag_ptr)fn_dlsym(0, "hui_a1m2_open_flag_ptr");
-    if (!handler || !fn_open_ptr) {
-        if (verify_file_sha256(STAGING_PATH, HUI_OVERLAY_SIZE, HUI_OVERLAY_SHA256)) {
-            if (sys_rename(STAGING_PATH, OVERLAY_PATH) < 0) {
-                puts_("!! rename(" STAGING_PATH " -> " OVERLAY_PATH ") failed; nothing is written\n");
-                goto finish;
-            }
-        } else if (!verify_file_sha256(OVERLAY_PATH, HUI_OVERLAY_SIZE, HUI_OVERLAY_SHA256)) {
-            puts_("!! staged overlay missing or SHA-256 mismatch; nothing is written\n");
+    /* Verify exact size and SHA-256 of staged overlay, rename to content-hashed path (enables
+     * hot-reload without battery pull), and dlopen with RTLD_NOW | RTLD_LOCAL | RTLD_NODELETE. */
+    if (verify_file_sha256(STAGING_PATH, HUI_OVERLAY_SIZE, HUI_OVERLAY_SHA256)) {
+        if (sys_rename(STAGING_PATH, OVERLAY_PATH) < 0) {
+            puts_("!! rename(" STAGING_PATH " -> " OVERLAY_PATH ") failed; nothing is written\n");
             goto finish;
         }
-        pfn_dlopen fn_dlopen = (pfn_dlopen)fn_dlsym(0, "dlopen");
-        if (!fn_dlopen) {
-            puts_("!! dlsym(dlopen) failed; nothing is written\n");
-            goto finish;
-        }
-        void *h_ov = fn_dlopen(OVERLAY_PATH, RTLD_NOW | RTLD_GLOBAL | RTLD_NODELETE);
-        if (!h_ov) {
-            puts_("!! dlopen(" OVERLAY_PATH ") failed; nothing is written\n");
-            goto finish;
-        }
-        handler = fn_dlsym(h_ov, "hui_a1m2_on_input_event");
-        fn_open_ptr = (pfn_hui_open_flag_ptr)fn_dlsym(h_ov, "hui_a1m2_open_flag_ptr");
-        pfn_hui_init fn_init = (pfn_hui_init)fn_dlsym(h_ov, "hui_a1m2_init");
-        if (fn_init) fn_init(lo);
+    } else if (!verify_file_sha256(OVERLAY_PATH, HUI_OVERLAY_SIZE, HUI_OVERLAY_SHA256)) {
+        puts_("!! staged overlay missing or SHA-256 mismatch; nothing is written\n");
+        goto finish;
     }
+    pfn_dlopen fn_dlopen = (pfn_dlopen)fn_dlsym(0, "dlopen");
+    if (!fn_dlopen) {
+        puts_("!! dlsym(dlopen) failed; nothing is written\n");
+        goto finish;
+    }
+    void *h_ov = fn_dlopen(OVERLAY_PATH, RTLD_NOW | RTLD_LOCAL | RTLD_NODELETE);
+    if (!h_ov) {
+        puts_("!! dlopen(" OVERLAY_PATH ") failed; nothing is written\n");
+        goto finish;
+    }
+    void *handler = fn_dlsym(h_ov, "hui_a1m2_on_input_event");
+    pfn_hui_open_flag_ptr fn_open_ptr = (pfn_hui_open_flag_ptr)fn_dlsym(h_ov, "hui_a1m2_open_flag_ptr");
+    void *fn_shut = fn_dlsym(h_ov, "hui_a1m2_shutdown");
+    pfn_hui_init fn_init = (pfn_hui_init)fn_dlsym(h_ov, "hui_a1m2_init");
+    if (fn_init) fn_init(lo);
     void *open_flag = fn_open_ptr ? fn_open_ptr() : 0;
     if (!handler || !open_flag) {
         puts_("!! hui_a1m2_on_input_event / open_flag_ptr not resolved; nothing is written\n");
@@ -388,13 +390,15 @@ __attribute__((constructor)) static void hui_ctl_main(void)
     }
     puts_("handler="); puthex64((u64)handler); puts_(" open_flag="); puthex64((u64)open_flag); puts_("\n");
 
-    /* Build cave payload with embedded 64-bit handler and open-flag pointers */
+    /* Build cave payload with embedded 64-bit handler, open-flag, and shutdown pointers */
     u8 cave_buf[HUI_CAVE_TRAMPOLINE_SIZE];
     for (u32 i = 0; i < HUI_CAVE_TRAMPOLINE_SIZE; i++) cave_buf[i] = HUI_CAVE_TRAMPOLINE[i];
     u64 hptr = (u64)handler;
     u64 fptr = (u64)open_flag;
-    for (u32 i = 0; i < 8; i++) cave_buf[HUI_CAVE_HANDLER_SLOT_OFF + i] = (u8)(hptr >> (8 * i));
+    u64 sptr = (u64)fn_shut;
+    for (u32 i = 0; i < 8; i++) cave_buf[HUI_CAVE_HANDLER_SLOT_OFF + i]   = (u8)(hptr >> (8 * i));
     for (u32 i = 0; i < 8; i++) cave_buf[HUI_CAVE_OPEN_FLAG_SLOT_OFF + i] = (u8)(fptr >> (8 * i));
+    for (u32 i = 0; i < 8; i++) cave_buf[HUI_CAVE_SHUTDOWN_SLOT_OFF + i]  = (u8)(sptr >> (8 * i));
 
     u32 branch_word = A1M2_APPFW_HOOK_BRANCH_TO_CAVE;
     u8 branch_bytes[4] = { (u8)branch_word, (u8)(branch_word >> 8), (u8)(branch_word >> 16), (u8)(branch_word >> 24) };
@@ -436,7 +440,15 @@ __attribute__((constructor)) static void hui_ctl_main(void)
     puts_("DONE: HUI trampoline and process_input_event hook installed in RAM\n");
 
 #else /* ACTION_PUTBACK */
-    pfn_hui_shutdown fn_shut = (pfn_hui_shutdown)fn_dlsym(0, "hui_a1m2_shutdown");
+    pfn_hui_shutdown fn_shut = 0;
+    if (is_patched) {
+        /* Prefer the shutdown pointer stored in the cave (works with RTLD_LOCAL hot-reloads);
+         * fall back to dlsym(0, "hui_a1m2_shutdown") for earlier RTLD_GLOBAL builds. */
+        u64 sptr = 0;
+        for (u32 i = 0; i < 8; i++) sptr |= ((u64)c[HUI_CAVE_SHUTDOWN_SLOT_OFF + i]) << (8 * i);
+        if (sptr >= 0x100000UL) fn_shut = (pfn_hui_shutdown)sptr;
+    }
+    if (!fn_shut) fn_shut = (pfn_hui_shutdown)fn_dlsym(0, "hui_a1m2_shutdown");
     if (fn_shut) fn_shut();
 
     if (is_stock && mem_is_zero(c, HUI_CAVE_TRAMPOLINE_SIZE)) {

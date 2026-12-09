@@ -47,7 +47,7 @@ BACK_VA = 0x01D22168
 DLSYM_VA = 0x0155FE80
 ISO_VA = 0x02C3A794
 CAVE_VA = 0x04D0D8B0
-CAVE_LEN = 152
+CAVE_LEN = 160
 STOCK_INSN = 0xD11203FF
 BRANCH_INSN = 0x14BFADD3
 NOOP_EV = 0x020F00BC
@@ -133,7 +133,7 @@ class AppFwEmu:
             x0, x1, x2, x3 = (mu_.reg_read(getattr(A, f"UC_ARM64_REG_X{k}")) for k in range(4))
             if nr == 38:  # renameat(dirfd, old, dirfd, new)
                 oldp, newp = read_cstr(x1), read_cstr(x3)
-                assert oldp == "/tmp_wbshd/libHuiOverlay.so.staging" and newp == "/tmp_wbshd/libHuiOverlay.so", (oldp, newp)
+                assert oldp == "/tmp_wbshd/libHuiOverlay.so.staging" and newp.startswith("/tmp_wbshd/libHuiOverlay_") and newp.endswith(".so"), (oldp, newp)
                 if oldp not in self.ramdisk:
                     mu_.reg_write(A.UC_ARM64_REG_X0, (-2) & 0xFFFFFFFFFFFFFFFF)
                 else:
@@ -149,7 +149,7 @@ class AppFwEmu:
                     open_fds[fd] = ["maps", maps_text, 0]
                 elif path == "/proc/self/mem":
                     open_fds[fd] = ["mem"]
-                elif path in ("/tmp_wbshd/libHuiOverlay.so.staging", "/tmp_wbshd/libHuiOverlay.so"):
+                elif path.startswith("/tmp_wbshd/libHuiOverlay"):
                     if flags & 0x40:  # O_CREAT
                         if (flags & 0x200) or path not in self.ramdisk:  # O_TRUNC
                             self.ramdisk[path] = bytearray()
@@ -236,7 +236,7 @@ class AppFwEmu:
                     ret(0)
             elif addr == self.dlopen_va:
                 path = read_cstr(mu_.reg_read(A.UC_ARM64_REG_X0))
-                assert path == "/tmp_wbshd/libHuiOverlay.so"
+                assert path.startswith("/tmp_wbshd/libHuiOverlay_") and path.endswith(".so"), path
                 self.overlay_loaded = True
                 ret(0x61000000)
             elif addr == self.init_va:
@@ -604,7 +604,8 @@ def main() -> int:
     assert bytes(emu.ramdisk["/tmp_wbshd/libHuiOverlay.so.staging"]) == ov_so, "Staged overlay differs from libHuiOverlay.so!"
     txt, log = emu.run_ctl(ins_so)
     assert "DONE: HUI trampoline and process_input_event hook installed in RAM" in txt, txt
-    assert "/tmp_wbshd/libHuiOverlay.so" in emu.ramdisk and "/tmp_wbshd/libHuiOverlay.so.staging" not in emu.ramdisk
+    ov_sha8 = hashlib.sha256(ov_so).hexdigest()[:8]
+    assert f"/tmp_wbshd/libHuiOverlay_{ov_sha8}.so" in emu.ramdisk and "/tmp_wbshd/libHuiOverlay.so.staging" not in emu.ramdisk
     assert len(log) == 2 and log[0][0] == CAVE_VA and log[1][0] == HOOK_VA, f"Wrong apply order: {log}"
     assert emu.init_called_with == emu.APP_BASE
     assert struct.unpack_from("<I", emu.pages[HOOK_VA & ~0xFFF], HOOK_VA & 0xFFF)[0] == BRANCH_INSN

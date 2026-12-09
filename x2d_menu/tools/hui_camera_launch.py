@@ -87,8 +87,12 @@ def check_ctl_result(data: bytes) -> dict:
 
 def make_plan(action: str, pins: dict) -> list:
     """Return list of step dicts: {key, path, sha256, level, what, kind}."""
+    pb = pins["putback"]
     if action == "install":
         plan = [{
+            "key": "putback", "path": A1M2_DIR / pb["file"], "sha256": pb["sha256"], "level": 1491,
+            "what": "unhook any earlier HUI build in RAM (idempotent: NOTHING TO DO on stock)", "kind": "putback",
+        }, {
             "key": "recon", "path": H.PROBE_SO, "sha256": H.RECON_PIN, "level": H.RECON_LEVEL,
             "what": "read-only A1 II 4.00 recon (must report READY, hook STOCK, cave 0)", "kind": "recon",
         }]
@@ -102,12 +106,11 @@ def make_plan(action: str, pins: dict) -> list:
         ins = pins["install"]
         plan.append({
             "key": "install", "path": A1M2_DIR / ins["file"], "sha256": ins["sha256"], "level": 1490,
-            "what": "verify overlay SHA-256, rename, dlopen, install cave FIRST & hook branch SECOND (RAM-only)",
+            "what": "verify overlay SHA-256, rename to content-hashed path, dlopen, install cave FIRST & hook branch SECOND (RAM-only)",
             "kind": "install",
         })
         return plan
     if action == "putback":
-        pb = pins["putback"]
         return [{
             "key": "putback", "path": A1M2_DIR / pb["file"], "sha256": pb["sha256"], "level": 1491,
             "what": "shutdown HUI, restore stock 0x1d22164 FIRST & zero cave SECOND (RAM-only)",

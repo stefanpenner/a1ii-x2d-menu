@@ -38,12 +38,12 @@
   ],
   "install": {
     "file": "libJit_a1m2_hui_install.so",
-    "size": 9160,
-    "sha256": "8ae88eba9d2b0f98a2e1f30aa07463568386249386b86529a2ba45d71129cbae"
+    "size": 9096,
+    "sha256": "c01ec002336002e06536ac20535b7e3fd6d5436743989397c794b2c80b079bfe"
   },
   "putback": {
     "file": "libJit_a1m2_hui_putback.so",
-    "size": 5168,
-    "sha256": "a016fc8a130ee47237cc8dafce99a37bbee4e0fff1a8cac33a23046bf75fb1de"
+    "size": 5240,
+    "sha256": "e87f5f3d3c60cbd9e3b442a89e872a6b22050a3b4cd7b6a984a924c8fcc356c9"
   }
 }

@@ -25,7 +25,8 @@ MENU_EV = 0x0201000F
 NOOP_EV = 0x020F00BC
 SLOT_OFF = 0x88
 OPEN_FLAG_SLOT_OFF = 0x90
-TOTAL_SIZE = 0x98  # 152 bytes (fits easily in 1,872-byte zero tail)
+SHUTDOWN_SLOT_OFF = 0x98
+TOTAL_SIZE = 0xA0  # 160 bytes (fits easily in 1,872-byte zero tail)
 
 ASM_SRC = f"""
 .section .text.cave, "ax"
@@ -75,6 +76,9 @@ hui_cave_entry:
 .org {OPEN_FLAG_SLOT_OFF}
 .Lopen_flag_ptr:
     .quad 0
+.org {SHUTDOWN_SLOT_OFF}
+.Lshutdown_ptr:
+    .quad 0
 """
 
 
@@ -101,7 +105,7 @@ def main() -> int:
         assert sec["sh_addr"] == CAVE_VA
         raw = sec.data()
         assert len(raw) == TOTAL_SIZE, f"Expected {TOTAL_SIZE} bytes, got {len(raw)}"
-        assert raw[SLOT_OFF:TOTAL_SIZE] == b"\x00" * 16
+        assert raw[SLOT_OFF:TOTAL_SIZE] == b"\x00" * 24
 
     # Verify with Capstone
     md = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_ARM)
@@ -121,6 +125,7 @@ def main() -> int:
         f"#define HUI_CAVE_TRAMPOLINE_SIZE     {TOTAL_SIZE}U",
         f"#define HUI_CAVE_HANDLER_SLOT_OFF    {SLOT_OFF}U",
         f"#define HUI_CAVE_OPEN_FLAG_SLOT_OFF  {OPEN_FLAG_SLOT_OFF}U",
+        f"#define HUI_CAVE_SHUTDOWN_SLOT_OFF   {SHUTDOWN_SLOT_OFF}U",
         "",
         f"static const unsigned char HUI_CAVE_TRAMPOLINE[{TOTAL_SIZE}] = {{",
     ]
