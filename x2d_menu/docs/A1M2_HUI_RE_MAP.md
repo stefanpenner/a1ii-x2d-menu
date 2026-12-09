@@ -167,7 +167,19 @@ From `libJiritsu.so`:
 | All Touch, Dial, D-pad, Joystick, MENU, Fn, Trash, C1–C4 event IDs & `ds_event` touch `(x, y)` offsets (`+0x20`, `+0x24`) | **Verified byte-for-byte in extracted 4.00 ELF** |
 | `libObj.so` `GRM_*` & `ux::gfxeng::GraphicsEngine` exported symbols & C signatures | **Verified byte-for-byte in extracted 4.00 ELF** |
 | `model_setting_value::get_*` and `model_api::detail::set_*` entry VAs & prologues | **Verified byte-for-byte in extracted 4.00 ELF** |
-| Exact runtime `BMP_PixelFormat` enum & OSD bitmap dimensions (`1024×682` vs `640×480` scaled) | **Needs live hardware recon (`libJit_a1m2_hui_recon.so`)** |
+| Exact runtime `BMP_PixelFormat` enum & OSD bitmap dimensions (`1024×682` vs `640×480` scaled) | **Measured on hardware (2026-12-09):** `640×480`, `fmt=1`, 640 px/row, 614,400 B (16 bpp). The channel layout behind `fmt=1` (RGBA4444 vs RGB565 vs ARGB1555) is **not yet confirmed** |
+| `GRM_bitmapGetRectangle` out-parameter | **Measured on hardware:** a pointer into the bitmap object (`bitmap + 0xd4`), not the record itself |
+| `GRM_*` / `GraphicsEngine` symbol VAs | **Measured on hardware:** every `dlsym` result equals libObj's mapped base + the VA in §2 (test H3) |
+| `appFw.so` hook guard, ISO getter guard, zero cave | **Measured on hardware:** STOCK, STOCK, 0 non-zero bytes |
+| `system_mode` word in STILL | **Measured on hardware:** `4` |
+| `model_setting_value::get_file_format` / `get_shoot_mode_switch_position` calling convention | **Verified in ELF:** the index is in `w1`, not `w0` (§4 signatures need that fix before any getter is called) |
+| `GRM_bitmapGetFormat` store width (the overlay passes an `int32_t *`) | **Open:** the value fits in 4 bytes, but whether the virtual callee stores 4 or 8 is unverified. Fix before install |
 | Whether `touch_x`/`touch_y` coordinates arrive in `1024×682` or `640×480` coordinate space | **Needs live hardware recon** |
 | Live enum value mappings for every setting getter/setter (`setting_iso_sensitivity_t`, Shutter, Aperture, WB, Focus, Drive, Metering) | **Needs live hardware recon** |
-| Physical A1 II 4.00 execution of recon probe, install, or overlay | **NOT YET RUN on physical hardware** |
+| Physical A1 II 4.00 execution | **Recon v2 RAN on hardware 2026-12-09 (READY).** Install and overlay: **NOT YET RUN** |
+
+### 6.1 Hardware recon log
+
+| Date | Probe | Result | Evidence |
+|---|---|---|---|
+| 2026-12-09 12:07 | `hui_recon` v2 (`bea68bad…`) | READY, `640×480 fmt=1`, rect = bitmap+0xd4, system_mode 4, `/dev` scan matched 0 names | [fixture](../tests/fixtures/a1m2_400_hui_recon_v2_20261209.txt) (SHA-256 `f8a196df…`), tests `H1`–`H6` |

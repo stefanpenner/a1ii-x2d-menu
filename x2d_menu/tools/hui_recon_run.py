@@ -116,10 +116,13 @@ def run_probe_in_unicorn(so_bytes: bytes, tamper_guard: bool = False, preexist_r
     if tamper_guard:
         mu.mem_write(APP_BASE + 0x1D22164, struct.pack("<I", 0xDEADBEEF))
 
-    # Fake data page for sysmode/bitmap/rect
+    # Fake data page for sysmode/bitmap/rect. Values are the ones the real A1 II 4.00 reported on 2026-12-09
+    # (tests/fixtures/a1m2_400_hui_recon_v2_20261209.txt): system_mode 4 in STILL, OSD 640x480 fmt 1, 614400 bytes,
+    # and GRM_bitmapGetRectangle returning a pointer 0xd4 bytes into the bitmap object.
     DATA_VA = STUB_BASE + 0x8000
-    mu.mem_write(DATA_VA + 0x00, struct.pack("<I", 2))          # system_mode = 2 (STILLS)
-    mu.mem_write(DATA_VA + 0x10, struct.pack("<4h", 0, 0, 1024, 682))  # rect record
+    BMP_VA = DATA_VA + 0x100
+    mu.mem_write(DATA_VA + 0x00, struct.pack("<I", HW["system_mode"]))
+    mu.mem_write(BMP_VA + HW["rect_offset"], struct.pack("<4h", 0, 0, HW["w"], HW["h"]))  # rect record inside the bitmap
 
     maps_text = (
         f"{APP_BASE:x}-{APP_BASE + 0x4d0e000:x} r-xp 00000000 08:01 100 /usr/lib/appFw.so\n"
@@ -244,21 +247,21 @@ def run_probe_in_unicorn(so_bytes: bytes, tamper_guard: bool = False, preexist_r
             calls.append(("FORBIDDEN_GETTER", hex(addr - APP_BASE)))
             raise AssertionError(f"probe executed appFw.so code outside the allowlist at {addr - APP_BASE:#x}")
         elif addr == STUB_BASE + 0x100:  # GRM_screenGetOnBitmap
-            mu_.mem_write(mu_.reg_read(A.UC_ARM64_REG_X0), struct.pack("<Q", DATA_VA + 0x100))
+            mu_.mem_write(mu_.reg_read(A.UC_ARM64_REG_X0), struct.pack("<Q", BMP_VA))
             ret(0)
         elif addr == STUB_BASE + 0x110:  # GRM_bitmapGetFormat
-            assert mu_.reg_read(A.UC_ARM64_REG_X0) == DATA_VA + 0x100, "GRM call without the on-screen bitmap in x0"
-            mu_.mem_write(mu_.reg_read(A.UC_ARM64_REG_X1), struct.pack("<Q", 5 | (0xA5A5A5A5 << 32)) if wide_stores else struct.pack("<i", 5))
+            assert mu_.reg_read(A.UC_ARM64_REG_X0) == BMP_VA, "GRM call without the on-screen bitmap in x0"
+            mu_.mem_write(mu_.reg_read(A.UC_ARM64_REG_X1), struct.pack("<Q", HW["fmt"] | (0xA5A5A5A5 << 32)) if wide_stores else struct.pack("<i", HW["fmt"]))
             ret(0)
         elif addr == STUB_BASE + 0x120:  # GRM_bitmapGetSize
-            mu_.mem_write(mu_.reg_read(A.UC_ARM64_REG_X1), struct.pack("<Q", 1024 * 682 * 4))
+            mu_.mem_write(mu_.reg_read(A.UC_ARM64_REG_X1), struct.pack("<Q", HW["bytes"]))
             ret(0)
         elif addr == STUB_BASE + 0x130:  # GRM_bitmapGetRowPixelCount
-            mu_.mem_write(mu_.reg_read(A.UC_ARM64_REG_X1), struct.pack("<h", 1024))
+            mu_.mem_write(mu_.reg_read(A.UC_ARM64_REG_X1), struct.pack("<h", HW["w"]))
             ret(0)
         elif addr == STUB_BASE + 0x140:  # GRM_bitmapGetRectangle
-            # rect_inline: the callee stores the {x,y,w,h} record itself (an invalid pointer if dereferenced).
-            out = struct.pack("<4h", 0, 0, 640, 480) if rect_inline else struct.pack("<Q", DATA_VA + 0x10)
+            # Hardware: a pointer into the bitmap object. rect_inline: the record itself (an invalid pointer if dereferenced).
+            out = struct.pack("<4h", 0, 0, 640, 480) if rect_inline else struct.pack("<Q", BMP_VA + HW["rect_offset"])
             mu_.mem_write(mu_.reg_read(A.UC_ARM64_REG_X1), out + (b"\xa5" * 8 if wide_stores else b""))
             ret(0)
         elif addr == STUB_BASE + 0x150:  # GRM_bitmapGetPhysicalAddress
@@ -267,9 +270,9 @@ def run_probe_in_unicorn(so_bytes: bytes, tamper_guard: bool = False, preexist_r
         elif addr == STUB_BASE + 0x1A0:  # GraphicsEngine::sys_getInstance
             ret(DATA_VA + 0x200)
         elif addr == STUB_BASE + 0x1B0:  # getFramebufferWidth
-            ret(1024)
+            ret(HW["w"])
         elif addr == STUB_BASE + 0x1C0:  # getFramebufferHeight
-            ret(682)
+            ret(HW["h"])
 
     mu.hook_add(U.UC_HOOK_INTR, on_svc)
     mu.hook_add(U.UC_HOOK_CODE, on_code)
@@ -282,6 +285,8 @@ def run_probe_in_unicorn(so_bytes: bytes, tamper_guard: bool = False, preexist_r
 
 
 RESULT = "/tmp_wbshd/readcheck_result.txt"
+# What the physical ILCE-1M2 4.00 reported to hui_recon v2 on 2026-12-09 (x2d_menu/tests/fixtures/a1m2_400_hui_recon_v2_20261209.txt).
+HW = {"w": 640, "h": 480, "fmt": 1, "bytes": 614400, "system_mode": 4, "rect_offset": 0xD4}
 FORBIDDEN_GETTERS = ("FORBIDDEN_GETTER",)
 
 
@@ -296,9 +301,10 @@ def probe_unit_tests(so: bytes) -> list:
     txt = files[RESULT].decode()
     assert txt.startswith("hui_recon 2 A1M2_400 READ-ONLY\n"), txt[:60]
     assert "== verdict: READY" in txt and "== done" in txt, txt
-    assert "gfx_fb_dims = 1024x682" in txt
-    assert "bmp_row_pixels rc=0 px=1024" in txt
-    assert "system_mode ptr=" in txt and " val=2 " in txt
+    assert "gfx_fb_dims = 640x480" in txt
+    assert "bmp_format rc=0 fmt=1 " in txt and "bmp_size rc=0 bytes=614400" in txt
+    assert "bmp_row_pixels rc=0 px=640" in txt
+    assert "system_mode ptr=" in txt and " val=4 " in txt
     assert "/dev/fb0" in txt and "/dev/gpe0" in txt
     assert not any(c[0] in FORBIDDEN_GETTERS for c in calls), calls
     assert "get_iso_sensitivity()" not in txt and "get_file_format" not in txt
@@ -307,7 +313,7 @@ def probe_unit_tests(so: bytes) -> list:
     files, calls = run_probe_in_unicorn(so, rect_inline=True, wide_stores=True)
     txt = files[RESULT].decode()
     assert "== verdict: READY" in txt and "bmp_rect rc=0 raw0=0x1e0028000000000 raw1=0xa5a5a5a5a5a5a5a5" in txt, txt
-    assert "fmt=5 raw=0xa5a5a5a500000005" in txt, txt
+    assert "fmt=1 raw=0xa5a5a5a500000001" in txt, txt
     done.append("[emu-2] rectangle stored inline + 16-byte-wide stores -> no dereference, no stack damage, READY")
 
     files, calls = run_probe_in_unicorn(so, tamper_guard=True)

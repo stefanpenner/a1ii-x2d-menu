@@ -4,7 +4,7 @@ An experimental, **RAM-only** full-screen touch + physical-dial menu overlay for
 
 Built in **zero-malloc, freestanding C99** (`Inter v4.1`, SIL OFL 1.1) shared byte-for-byte between the AArch64 camera runtime (`640×480` box-filtered `libObj.so` OSD blit) and a native macOS `1024×682` SDL2 interactive simulator.
 
-> **Safety & Status:** 100% **RAM-only** over USB service mode (zero flash writes, zero start-up loader, zero card-format calls—pulling the battery restores stock firmware). Live camera setting writes default to safe shadow mode (`HUI_ENABLE_LIVE_WRITES=0`) until hardware recon confirms live enum tables. Static firmware RE, `466/466` unit tests, `10/10` Unicorn ARM64 emulation tests, and visual QA across all 15 screens pass. **Not yet tested on physical A1 II hardware**—run the strictly read-only recon probe first.
+> **Safety & Status:** 100% **RAM-only** over USB service mode (zero flash writes, zero start-up loader, zero card-format calls—pulling the battery restores stock firmware). Live camera setting writes default to safe shadow mode (`HUI_ENABLE_LIVE_WRITES=0`) until hardware recon confirms live enum tables. Static firmware RE, `466/466` unit tests, `10/10` Unicorn ARM64 emulation tests, and visual QA across all 15 screens pass. **The read-only recon probe ran on a physical A1 II 4.00 on 2026-12-09 (VERDICT READY, OSD `640×480` 16 bpp).** The overlay install has not run on hardware yet.
 
 ![SpaceTime x HUI Walkthrough Demo](media/hui_a1ii_demo.gif)
 

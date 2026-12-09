@@ -75,6 +75,11 @@ MUTATIONS = [
      ["B5"]),
     ("result parser always READY", replace(RUNNER, "\"ready\": verdict == \"== verdict: READY\"", "\"ready\": True"), ["R1"]),
     ("old install/putback launcher", from_v1(LAUNCH), ["R8"]),
+    ("emulator drifts back to guessed OSD values (1024x682 RGBA8888, mode 2)",
+     replace(RUNNER, 'HW = {"w": 640, "h": 480, "fmt": 1, "bytes": 614400, "system_mode": 4,',
+             'HW = {"w": 1024, "h": 682, "fmt": 2, "bytes": 1024 * 682 * 4, "system_mode": 2,'), ["H6"]),
+    ("hardware fixture edited", replace("x2d_menu/tests/fixtures/a1m2_400_hui_recon_v2_20261209.txt", "fmt=1 raw=0x1", "fmt=2 raw=0x2"),
+     ["H1", "H4"]),
 ]
 
 

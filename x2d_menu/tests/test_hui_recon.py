@@ -235,5 +235,62 @@ class Runner(unittest.TestCase):
             self.assertIn("Nothing was sent", p.stderr + p.stdout)
 
 
+# --------------------------------------------------------------------------- H: what the physical camera reported
+
+FIXTURE = REPO / "x2d_menu" / "tests" / "fixtures" / "a1m2_400_hui_recon_v2_20261209.txt"
+FIXTURE_SHA256 = "f8a196df2177fd1eeda88b560d18023ac9ae7fd34724436ae4d8af6f3b5ec57e"   # = manifest.json of session CT6_20261209T190710Z
+
+
+class Hardware(unittest.TestCase):
+    """hui_recon v2 on the owner's ILCE-1M2 4.00, 2026-12-09 12:07 local. Facts here are measured, not assumed."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.raw = FIXTURE.read_bytes()
+        cls.text = cls.raw.decode()
+        cls.f = H.check_result(cls.raw)
+
+    def field(self, prefix):
+        return next(ln.strip() for ln in self.text.splitlines() if ln.strip().startswith(prefix))
+
+    def test_H1_fixture_is_the_saved_session_result(self):
+        self.assertEqual(hashlib.sha256(self.raw).hexdigest(), FIXTURE_SHA256)
+
+    def test_H2_camera_matches_the_static_map(self):
+        f = self.f
+        self.assertTrue(f["header_ok"] and f["complete"] and f["s3"]["ready"] and f["problems"] == 0)
+        self.assertEqual(f["s3"]["hook"], "STOCK")
+        self.assertIn("0xa9b57bfd 0x910003fd STOCK", f["s3"]["iso_guard"])
+        self.assertEqual(f["s3"]["cave_nonzero_bytes"], "cave_nonzero_bytes: 0")
+
+    def test_H3_dlsym_results_equal_load_base_plus_the_static_libobj_vas(self):
+        # Every symbol the camera resolved sits exactly at libObj's mapped base + the VA in a1m2_400_hui_addrs.h / the RE map.
+        base = int(self.field("/libObj.so").split()[1].split("-")[0], 16)
+        want = {"GRM_screenGetOnBitmap": 0x0F5314, "GRM_bitmapGetFormat": 0x0FD0D0, "GRM_bitmapGetSize": 0x0FD0BC,
+                "GRM_bitmapGetRowPixelCnt": 0x0FD32C, "GRM_bitmapWriteLockBits": 0x0FD180, "GRM_bitmapWriteUnlockBits": 0x0FD194,
+                "GRM_fbrmLockSwap": 0x0F53B8, "GRM_fbrmUnlockSwap": 0x0F53D4, "GraphicsEngine::instance": 0x1701B0,
+                "GraphicsEngine::drawFB": 0x17151C}
+        for name, va in want.items():
+            self.assertEqual(int(self.field(name).split("=")[1], 16), base + va, name)
+
+    def test_H4_osd_plane_is_640x480_16bpp(self):
+        self.assertEqual(self.field("gfx_fb_dims"), "gfx_fb_dims = 640x480")
+        self.assertIn("fmt=1 ", self.field("bmp_format"))
+        self.assertEqual(self.field("bmp_row_pixels").split()[2], "px=640")
+        self.assertEqual(int(self.field("bmp_size").split("bytes=")[1]), 640 * 480 * 2)
+
+    def test_H5_rectangle_is_a_pointer_into_the_bitmap_object(self):
+        bmp = int(self.field("on_bitmap").split("ptr=")[1], 16)
+        raw0 = int(self.field("bmp_rect").split("raw0=")[1].split()[0], 16)
+        self.assertEqual(raw0 - bmp, H.HW["rect_offset"])
+
+    def test_H6_emulator_uses_the_measured_values(self):
+        # The emulator must not drift back to guesses: its stand-in values are the fixture's.
+        self.assertEqual((H.HW["w"], H.HW["h"]), (640, 480))
+        self.assertEqual(H.HW["fmt"], int(self.field("bmp_format").split("fmt=")[1].split()[0]))
+        self.assertEqual(H.HW["bytes"], int(self.field("bmp_size").split("bytes=")[1]))
+        self.assertEqual(H.HW["system_mode"], int(self.field("system_mode").split("val=")[1].split()[0]))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

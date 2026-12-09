@@ -1,0 +1,36 @@
+hui_recon 2 A1M2_400 READ-ONLY
+maps_bytes 85376
+== libraries in /proc/self/maps
+  /appFw.so 0x7f6ee48000-0x7f73b56000 r-xp
+  /libObj.so 0x7fa0f6e000-0x7fa11b3000 r-xp
+  /libgpe.so 0x7f9cbe8000-0x7f9cc01000 r-xp
+  /libsencore.so 0x7f9ca4c000-0x7f9caab000 r-xp
+== dev nodes (display/input/gpe)
+dev_matched 0
+== appFw.so guard verification
+  hook@0x1d22164: 0xd11203ff 0xa9ba7bfd STOCK
+  iso_getter@0x2c3a794: 0xa9b57bfd 0x910003fd STOCK
+  cave_nonzero_bytes: 0
+== display/OSD recon (libObj.so GRM & GraphicsEngine, read-only)
+  GRM_screenGetOnBitmap     = 0x7fa1063314
+  GRM_bitmapGetFormat       = 0x7fa106b0d0
+  GRM_bitmapGetSize         = 0x7fa106b0bc
+  GRM_bitmapGetRowPixelCnt  = 0x7fa106b32c
+  GRM_bitmapWriteLockBits   = 0x7fa106b180
+  GRM_bitmapWriteUnlockBits = 0x7fa106b194
+  GRM_fbrmLockSwap          = 0x7fa10633b8
+  GRM_fbrmUnlockSwap        = 0x7fa10633d4
+  GraphicsEngine::instance  = 0x7fa10de1b0
+  GraphicsEngine::drawFB    = 0x7fa10df51c
+  gfx_engine_ptr = 0x17afc50
+  gfx_fb_dims = 640x480
+  on_bitmap rc=0 ptr=0x17af7b0
+  bmp_format rc=0 fmt=1 raw=0x1
+  bmp_size rc=0 bytes=614400
+  bmp_row_pixels rc=0 px=640 raw=0x280
+  bmp_rect rc=0 raw0=0x17af884 raw1=0x0
+  bmp_phys rc=0 phys=0x436e16100
+== live camera state (system_mode_acc only; setting getters removed in v2)
+  system_mode ptr=0x7f76771990 val=4 raw=0x00000004
+== verdict: READY
+== done

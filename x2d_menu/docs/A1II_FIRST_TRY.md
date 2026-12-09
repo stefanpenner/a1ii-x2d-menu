@@ -1,8 +1,7 @@
 # First try on a real α1 II (ILCE-1M2, Ver. 4.00)
 
-Prepared 2026-12-09. **Nothing in this kit has run on a camera yet.** The first and only step that's ready is the **read-only
-recon probe**. It changes nothing in the camera's memory or settings. The overlay install is **not** ready yet (see "Not ready yet"
-below).
+Prepared 2026-12-09. The read-only recon probe **ran on the owner's camera on 2026-12-09 and reported READY**. The overlay
+install is **not** ready yet (see "Not ready yet" below).
 
 ## Status
 
@@ -10,7 +9,7 @@ below).
 |---|---|
 | `hui_recon` v2 probe (`x2d_menu/probe/libJit_a1m2_hui_recon.so`, 13,232 B, SHA-256 `bea68bad158d3d78c6d7a6ed9bd1397ebbc5a05f6e7ce157c55e7f62ee5dfabe`) | Built. Emulated in Unicorn on real appFw.so 4.00 pages (4 cases) |
 | USB session for the probe (CT6 guard: one write, one load, one delete, one result read) | Emulated end to end on the kit's simulated camera (11 cases). The 15 guard refusals are checked |
-| Probe on a physical α1 II | **Not run** |
+| Probe on a physical α1 II | **Ran 2026-12-09: READY.** It reported a 640×480 16-bpp OSD (`fmt=1`). Measured facts are in [A1M2_HUI_RE_MAP.md §6](A1M2_HUI_RE_MAP.md); the result is kept as a test fixture (tests H1–H6) |
 | Overlay install / putback over USB | **Not wired. The launcher refuses** |
 
 ## Changes made today, and why
@@ -63,6 +62,8 @@ The firmware-backed tests fail rather than skip when the extracted firmware is m
 4. Mode switch on **STILL**, mode dial on P/A/S/M.
 5. **Cold boot**: battery out for 10 s, then power on. This clears any old `/tmp_wbshd/readcheck_result.txt`, for example from
    the open-gate check. That file shares the same path, and the run stops if one is there.
+
+6. At the prompt, type only `4.00`, without "Ver.".
 
 ## Run
 
