@@ -87,6 +87,7 @@ typedef struct {
     pfn_gfx_draw_fb       gfx_draw_fb;
     pfn_grm_singleton     grm_singleton;
     pfn_grm_set_freeze    grm_set_freeze;
+    pfn_grm_set_freeze    grm_set_visible;
     pfn_grm_present       grm_present;
 
     /* Live detected OSD dimensions & format (defaults to A1 II hardware 640x480 RGBA8888) */
@@ -283,9 +284,10 @@ static void a1m2_resolve_grm(a1m2_runtime_t *rt)
 
     /* Resolve internal libObj.so 4.00 swap-freeze (0xf4880) & direct present (0xf4a20) with guard check.
      * Verified on A1 II 4.00 hardware: GRM_screenGetOnBitmap == libObj_base + 0x0f5314. */
-    rt->grm_singleton  = NULL;
-    rt->grm_set_freeze = NULL;
-    rt->grm_present    = NULL;
+    rt->grm_singleton   = NULL;
+    rt->grm_set_freeze  = NULL;
+    rt->grm_set_visible = NULL;
+    rt->grm_present     = NULL;
     if (rt->grm_get_on_bmp) {
         uintptr_t on_bmp_va = (uintptr_t)rt->grm_get_on_bmp;
         if ((on_bmp_va & 0xFFFUL) == 0x314UL && on_bmp_va > 0x0F5314UL) {
@@ -293,9 +295,10 @@ static void a1m2_resolve_grm(a1m2_runtime_t *rt)
             const volatile uint32_t *p = (const volatile uint32_t *)(obj_base + 0x0F4880UL);
             /* Guard: 0xf4880 is `ldr x0, [x0, #8]` (0xf9400400) ; `b #0xf4e58` (0x14000175) */
             if (p[0] == 0xF9400400U && p[1] == 0x14000175U) {
-                rt->grm_singleton  = (pfn_grm_singleton)(obj_base + 0x0F44C0UL);
-                rt->grm_set_freeze = (pfn_grm_set_freeze)(obj_base + 0x0F4880UL);
-                rt->grm_present    = (pfn_grm_present)(obj_base + 0x0F4A20UL);
+                rt->grm_singleton   = (pfn_grm_singleton)(obj_base + 0x0F44C0UL);
+                rt->grm_set_freeze  = (pfn_grm_set_freeze)(obj_base + 0x0F4880UL);
+                rt->grm_set_visible = (pfn_grm_set_freeze)(obj_base + 0x0F48BCUL);
+                rt->grm_present     = (pfn_grm_present)(obj_base + 0x0F4A20UL);
             }
         }
     }
@@ -409,7 +412,10 @@ static void a1m2_blit_fb(a1m2_runtime_t *rt, const uint32_t *src_argb)
      * keeps swap frozen so Sony's live-view HUD cannot overwrite HUI); fall back to drawFramebuffer. */
     if (src_argb && rt->grm_singleton && rt->grm_present) {
         void *grm = rt->grm_singleton();
-        if (grm) rt->grm_present(grm, 1, NULL);
+        if (grm) {
+            if (rt->grm_set_visible) rt->grm_set_visible(grm, 1);
+            rt->grm_present(grm, 1, NULL);
+        }
     } else if (rt->gfx_get_inst && rt->gfx_draw_fb) {
         void *eng = rt->gfx_get_inst();
         if (eng) rt->gfx_draw_fb(eng);
