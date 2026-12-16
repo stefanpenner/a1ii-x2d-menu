@@ -96,9 +96,14 @@ typedef struct {
     int osd_fmt;
 } a1m2_runtime_t;
 
-/* Static zero-malloc buffers (2.79 MB internal render FB + 600 KB cached RGBA4444 staging FB in BSS) */
+/* Static zero-malloc buffers in BSS (zero ELF binary size overhead!):
+ *   g_fb         : 1.23 MB internal 640x480 ARGB8888 render surface
+ *   g_osd16      : 600 KB cached RGBA4444 staging buffer
+ *   g_osd16_prev : 600 KB previous RGBA4444 frame for 64-bit span-diff blitting to uncached /dev/mem */
 static uint32_t       g_fb[HUI_WIDTH * HUI_HEIGHT];
 static uint16_t       g_osd16[A1M2_OSD_PLANE_WIDTH * A1M2_OSD_PLANE_HEIGHT];
+static uint16_t       g_osd16_prev[A1M2_OSD_PLANE_WIDTH * A1M2_OSD_PLANE_HEIGHT];
+static bool           g_osd16_valid = false;
 static hui_state_t    g_hui;
 static a1m2_runtime_t g_rt;
 
@@ -119,6 +124,7 @@ static long hui_sc(long n, long a, long b, long c, long d)
     return x0;
 }
 
+__attribute__((noinline))
 static void trace_str(const char *s)
 {
     while (*s) {
@@ -135,6 +141,7 @@ static void trace_str(const char *s)
     }
 }
 
+__attribute__((noinline))
 static void trace_hex32(uint32_t v)
 {
     static const char hx[] = "0123456789abcdef";
@@ -145,6 +152,7 @@ static void trace_hex32(uint32_t v)
     trace_str(b);
 }
 
+__attribute__((noinline))
 static void trace_int(int v)
 {
     char b[16]; int i = 15, neg = v < 0;
@@ -204,13 +212,24 @@ static inline uint32_t pack_argb8888(uint32_t a, uint32_t r, uint32_t g, uint32_
     return (a << 24) | (r << 16) | (g << 8) | b;
 }
 
+static inline uint32_t pack2_argb_to_4444_swar64(uint64_t p01)
+{
+    /* Branchless 64-bit 2-pixel SWAR exact 8->4 bit nearest-level pack
+     * (bit-identical to pack_rgba4444 for all 2^64 pixel pairs; zero NEON!). */
+    uint64_t hi   = (p01 >> 4) & 0x0F0F0F0F0F0F0F0FULL;
+    uint64_t rnd  = (p01 >> 3) & 0x0101010101010101ULL;
+    uint64_t sat  = (hi + 0x0101010101010101ULL) >> 4;
+    uint64_t q    = hi + (rnd & ~sat);
+    uint64_t rgba = ((q >> 4)  & 0x0000F0000000F000ULL)
+                  | ( q        & 0x00000F0000000F00ULL)
+                  | ((q << 4)  & 0x000000F0000000F0ULL)
+                  | ((q >> 24) & 0x0000000F0000000FULL);
+    return (uint32_t)rgba | ((uint32_t)(rgba >> 32) << 16);
+}
+
 /*
- * Blit and convert our 1024x682 ARGB8888 framebuffer into the hardware OSD bitmap.
- * Supports:
- *   - 1024x682 native (1:1 channel pack)
- *   - 640x480 (or any smaller size) using exact integer box-filtered area averaging
- *   - fmt == A1M2_BMP_FMT_RGBA4444 (16bpp), fmt == A1M2_BMP_FMT_RGBA8888 (32bpp),
- *     or fallback ARGB8888 (32bpp).
+ * Blit and convert our 640x480 ARGB8888 framebuffer into the hardware OSD bitmap.
+ * Uses branchless 64-bit 2-pixel SWAR packing (4 pixels / 64-bit store) on the 1:1 640x480 RGBA4444 fast path.
  */
 __attribute__((visibility("default")))
 void hui_a1m2_blit_convert(const uint32_t *src_argb,
@@ -227,21 +246,12 @@ void hui_a1m2_blit_convert(const uint32_t *src_argb,
         for (int y = 0; y < HUI_HEIGHT; y++) {
             const uint32_t *srow = src_argb + y * HUI_WIDTH;
             if (is_16bpp) {
-                uint16_t *drow = (uint16_t *)dst_raw + y * stride_px;
-                int x = 0;
-                for (; x + 3 < HUI_WIDTH; x += 4) {
-                    uint32_t p0 = srow[x + 0];
-                    uint32_t p1 = srow[x + 1];
-                    uint32_t p2 = srow[x + 2];
-                    uint32_t p3 = srow[x + 3];
-                    drow[x + 0] = pack_rgba4444((p0 >> 24) & 0xFFu, (p0 >> 16) & 0xFFu, (p0 >> 8) & 0xFFu, p0 & 0xFFu);
-                    drow[x + 1] = pack_rgba4444((p1 >> 24) & 0xFFu, (p1 >> 16) & 0xFFu, (p1 >> 8) & 0xFFu, p1 & 0xFFu);
-                    drow[x + 2] = pack_rgba4444((p2 >> 24) & 0xFFu, (p2 >> 16) & 0xFFu, (p2 >> 8) & 0xFFu, p2 & 0xFFu);
-                    drow[x + 3] = pack_rgba4444((p3 >> 24) & 0xFFu, (p3 >> 16) & 0xFFu, (p3 >> 8) & 0xFFu, p3 & 0xFFu);
-                }
-                for (; x < HUI_WIDTH; x++) {
-                    uint32_t p = srow[x];
-                    drow[x] = pack_rgba4444((p >> 24) & 0xFFu, (p >> 16) & 0xFFu, (p >> 8) & 0xFFu, p & 0xFFu);
+                const uint64_t *srow64 = (const uint64_t *)srow;
+                uint64_t *drow64 = (uint64_t *)((uint16_t *)dst_raw + y * stride_px);
+                for (int k = 0; k < HUI_WIDTH / 4; k++) {
+                    uint32_t lo = pack2_argb_to_4444_swar64(srow64[k * 2 + 0]);
+                    uint32_t hi = pack2_argb_to_4444_swar64(srow64[k * 2 + 1]);
+                    drow64[k] = (uint64_t)lo | ((uint64_t)hi << 32);
                 }
             } else {
                 uint32_t *drow = (uint32_t *)dst_raw + y * stride_px;
@@ -256,38 +266,6 @@ void hui_a1m2_blit_convert(const uint32_t *src_argb,
                         drow[x] = srow[x];
                     }
                 }
-            }
-        }
-        return;
-    }
-
-    /* Ultra-fast crisp 1-sample center-aligned 1024x682 -> 640x480 RGBA4444 path:
-     * 307,200 source loads instead of ~1.2M box-filter loads (~15x faster, zero blur). */
-    if (is_16bpp && dst_w == (int)A1M2_OSD_PLANE_WIDTH && dst_h == (int)A1M2_OSD_PLANE_HEIGHT) {
-        static uint16_t sx_lut[A1M2_OSD_PLANE_WIDTH];
-        static bool lut_ready = false;
-        if (!lut_ready) {
-            for (int x = 0; x < (int)A1M2_OSD_PLANE_WIDTH; x++) {
-                int sx = (x * HUI_WIDTH + ((int)A1M2_OSD_PLANE_WIDTH / 2)) / (int)A1M2_OSD_PLANE_WIDTH;
-                if (sx >= HUI_WIDTH) sx = HUI_WIDTH - 1;
-                sx_lut[x] = (uint16_t)sx;
-            }
-            lut_ready = true;
-        }
-        for (int y = 0; y < (int)A1M2_OSD_PLANE_HEIGHT; y++) {
-            int sy = (y * HUI_HEIGHT + ((int)A1M2_OSD_PLANE_HEIGHT / 2)) / (int)A1M2_OSD_PLANE_HEIGHT;
-            if (sy >= HUI_HEIGHT) sy = HUI_HEIGHT - 1;
-            const uint32_t *srow = src_argb + sy * HUI_WIDTH;
-            uint16_t *drow = (uint16_t *)dst_raw + y * stride_px;
-            for (int x = 0; x < (int)A1M2_OSD_PLANE_WIDTH; x += 4) {
-                uint32_t p0 = srow[sx_lut[x + 0]];
-                uint32_t p1 = srow[sx_lut[x + 1]];
-                uint32_t p2 = srow[sx_lut[x + 2]];
-                uint32_t p3 = srow[sx_lut[x + 3]];
-                drow[x + 0] = pack_rgba4444((p0 >> 24) & 0xFFu, (p0 >> 16) & 0xFFu, (p0 >> 8) & 0xFFu, p0 & 0xFFu);
-                drow[x + 1] = pack_rgba4444((p1 >> 24) & 0xFFu, (p1 >> 16) & 0xFFu, (p1 >> 8) & 0xFFu, p1 & 0xFFu);
-                drow[x + 2] = pack_rgba4444((p2 >> 24) & 0xFFu, (p2 >> 16) & 0xFFu, (p2 >> 8) & 0xFFu, p2 & 0xFFu);
-                drow[x + 3] = pack_rgba4444((p3 >> 24) & 0xFFu, (p3 >> 16) & 0xFFu, (p3 >> 8) & 0xFFu, p3 & 0xFFu);
             }
         }
         return;
@@ -451,6 +429,7 @@ static void a1m2_set_swap_freeze(a1m2_runtime_t *rt, int freeze)
     }
 }
 
+__attribute__((noinline))
 static void a1m2_blit_fb(a1m2_runtime_t *rt, const uint32_t *src_argb)
 {
     if (!rt->grm_get_on_bmp || !rt->grm_bmp_wlock || !rt->grm_bmp_wunlock) return;
@@ -532,12 +511,37 @@ static void a1m2_blit_fb(a1m2_runtime_t *rt, const uint32_t *src_argb)
     if (rt->grm_bmp_wlock(bmp, 0, (void **)dst_buf) == 0 && dst_buf[0]) {
         void *dst_raw = (void *)(uintptr_t)dst_buf[0];
         if (use_stage16) {
-            memcpy(dst_raw, g_osd16, needed);
+            if (!g_osd16_valid) {
+                memcpy(dst_raw, g_osd16, needed);
+                memcpy(g_osd16_prev, g_osd16, needed);
+                g_osd16_valid = true;
+            } else {
+                /* 64-bit span-diff blit: write ONLY changed pixel spans across slow uncached /dev/mem! */
+                const int words_per_row = (int)A1M2_OSD_PLANE_WIDTH / 4; /* 160 u64s per row */
+                uint64_t *dst64  = (uint64_t *)dst_raw;
+                const uint64_t *cur64  = (const uint64_t *)g_osd16;
+                uint64_t *prev64 = (uint64_t *)g_osd16_prev;
+                for (int y = 0; y < (int)A1M2_OSD_PLANE_HEIGHT; y++) {
+                    int off = y * words_per_row;
+                    const uint64_t *cr = cur64 + off;
+                    uint64_t *pr = prev64 + off;
+                    int x0 = 0;
+                    while (x0 < words_per_row && cr[x0] == pr[x0]) x0++;
+                    if (x0 == words_per_row) continue;
+                    int x1 = words_per_row - 1;
+                    while (x1 > x0 && cr[x1] == pr[x1]) x1--;
+                    size_t span_bytes = (size_t)(x1 - x0 + 1) * sizeof(uint64_t);
+                    memcpy(dst64 + off + x0, cr + x0, span_bytes);
+                    memcpy(pr + x0, cr + x0, span_bytes);
+                }
+            }
         } else if (src_argb) {
             hui_a1m2_blit_convert(src_argb, dst_raw, dst_w, dst_h, stride_px, bmp_fmt);
+            g_osd16_valid = false;
         } else {
             /* Clear overlay to transparent (0x0000 in RGBA4444 / 0x00000000 in 32bpp) on close */
             memset(dst_raw, 0, needed);
+            g_osd16_valid = false;
         }
         rt->grm_bmp_wunlock(bmp);
     }
@@ -619,9 +623,11 @@ static void a1m2_on_overlay_toggle(void *ctx, bool open)
     if (!rt) return;
     if (open) {
         /* Freeze Sony's double-buffer swap so live-view HUD redraws stay in the back buffer */
+        g_osd16_valid = false;
         a1m2_set_swap_freeze(rt, 1);
     } else {
         /* Unfreeze Sony's double-buffer swap, clear overlay to transparent, and repaint stock UI */
+        g_osd16_valid = false;
         a1m2_set_swap_freeze(rt, 0);
         a1m2_blit_fb(rt, NULL);
     }
@@ -842,8 +848,8 @@ int hui_a1m2_on_input_event(void *ds_event)
     trace_str(" con="); trace_int(consumed ? 1 : 0);
     trace_str("\n");
     g_trace_ev_cnt++;
-    bool is_touch_or_unk = (ev.type == HUI_EVT_TOUCH_DOWN || ev.type == HUI_EVT_TOUCH_UP || ev.type == HUI_EVT_NONE);
-    if (was_open != g_hui.overlay_open || is_touch_or_unk || (g_trace_ev_cnt & 3U) == 0) {
+    /* Zero filesystem syscalls during active navigation; flush flight recorder cleanly on open/close! */
+    if (was_open != g_hui.overlay_open) {
         trace_flush();
     }
     return consumed ? 1 : 0;
@@ -869,10 +875,12 @@ void hui_a1m2_on_touch(int finger, int raw_x, int raw_y, int action)
     if (action == 1 || action == 2) {
         int tx = 0, ty = 0;
         hui_a1m2_map_touch(raw_x, raw_y, g_rt.osd_w, g_rt.osd_h, &tx, &ty);
-        if (action == 2 && g_have_last_touch) {
+        if (action == 1) {
+            g_last_drag_blit_ms = 0; /* first drag step renders with zero latency */
+        } else if (g_have_last_touch) {
             int dx = tx - g_last_tx; if (dx < 0) dx = -dx;
             int dy = ty - g_last_ty; if (dy < 0) dy = -dy;
-            if (dx < 5 && dy < 5) return; /* filter sub-5px touch-move jitter to keep drags instant */
+            if (dx < 3 && dy < 3) return; /* suppress 1-2px capacitive jitter */
         }
         g_last_tx = tx;
         g_last_ty = ty;
@@ -893,9 +901,9 @@ void hui_a1m2_on_touch(int finger, int raw_x, int raw_y, int action)
     bool consumed = hui_handle_event(&g_hui, ev);
     if (consumed && g_hui.overlay_open && g_hui.dirty) {
         uint64_t now = hui_now_ms();
-        /* Throttle TOUCH_MOVE blits to <= ~35 fps so queued moves drain in <0.01 ms (zero drag lag!).
+        /* Throttle TOUCH_MOVE blits to <= ~45 fps so queued moves drain in <0.01 ms (zero drag lag!).
          * Always render immediately on TOUCH_DOWN (1) and TOUCH_UP (0). */
-        if (action != 2 || now == 0 || (now - g_last_drag_blit_ms) >= 28ULL) {
+        if (action != 2 || now == 0 || (now - g_last_drag_blit_ms) >= 22ULL) {
             hui_render(&g_hui, g_fb);
             g_hui.dirty = false;
             a1m2_blit_fb(&g_rt, g_fb);

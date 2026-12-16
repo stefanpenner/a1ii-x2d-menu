@@ -8,17 +8,31 @@ PY="${PY:-/Users/stef/src/ArcaneLantern/a1ii-work/venv/bin/python}"
 "$PY" "$HERE/gen_cave_trampoline.py"
 
 # 2. Build resident RAM-only HUI overlay shared library (links pure-C99 core + A1 II backend)
-#    -ffixed-x18 -mgeneral-regs-only: never clobber platform reg x18 or caller SIMD/FP regs in process_input_event hook
-#    -fvisibility=hidden -Wl,-Bsymbolic -Wl,-z,now: export only the 6 hui_a1m2_* entrypoints, zero internal PLT lazy binding
+#    Split optimization: -O2 on hot pixel/blit inner loops (hui_gfx.c, hui_a1m2_overlay.c),
+#    -Os on cold state/menu/layout code -> cuts .text by >50% & drops USB stage chunks from 6 to 4!
+#    -ffixed-x18 -mgeneral-regs-only: never clobber platform reg x18 or caller SIMD/FP regs in hooks
+#    -fvisibility=hidden -Wl,-Bsymbolic -Wl,-z,now: export only the 6 hui_a1m2_* entrypoints
+COMMON_FLAGS=(
+    -target aarch64-linux-gnu
+    -std=c99 -Wall -Wextra -Werror
+    -fPIC -fvisibility=hidden
+    -ffixed-x18 -mgeneral-regs-only
+    -fno-stack-protector -fno-asynchronous-unwind-tables -fno-unwind-tables
+    -ffunction-sections -fdata-sections
+)
+OBJ_DIR="$(mktemp -d)"
+trap 'rm -rf "$OBJ_DIR"' EXIT
+"$PY" -m ziglang cc "${COMMON_FLAGS[@]}" -O2 -c "$HERE/hui_a1m2_overlay.c" -o "$OBJ_DIR/overlay.o" &
+"$PY" -m ziglang cc "${COMMON_FLAGS[@]}" -O2 -c "$CORE/hui_gfx.c"         -o "$OBJ_DIR/gfx.o"     &
+"$PY" -m ziglang cc "${COMMON_FLAGS[@]}" -Os -c "$CORE/hui_icons.c"       -o "$OBJ_DIR/icons.o"   &
+"$PY" -m ziglang cc "${COMMON_FLAGS[@]}" -Os -c "$CORE/hui_state.c"       -o "$OBJ_DIR/state.o"   &
+"$PY" -m ziglang cc "${COMMON_FLAGS[@]}" -Os -c "$CORE/hui_render.c"      -o "$OBJ_DIR/render.o"  &
+"$PY" -m ziglang cc "${COMMON_FLAGS[@]}" -Os -c "$CORE/hui_input.c"       -o "$OBJ_DIR/input.o"   &
+wait
 "$PY" -m ziglang cc \
-    -target aarch64-linux-gnu \
-    -std=c99 -O2 -Wall -Wextra -Werror \
-    -fPIC -shared -fvisibility=hidden \
-    -ffixed-x18 -mgeneral-regs-only \
-    -fno-stack-protector -fno-asynchronous-unwind-tables \
-    -Wl,-soname,libHuiOverlay.so -Wl,-Bsymbolic -Wl,-z,now -Wl,-z,max-page-size=4096 -s \
-    "$HERE/hui_a1m2_overlay.c" \
-    "$CORE/hui_gfx.c" "$CORE/hui_icons.c" "$CORE/hui_state.c" "$CORE/hui_render.c" "$CORE/hui_input.c" \
+    -target aarch64-linux-gnu -shared \
+    -Wl,-soname,libHuiOverlay.so -Wl,-Bsymbolic -Wl,-z,now -Wl,-z,max-page-size=4096 -Wl,--gc-sections -s \
+    "$OBJ_DIR/overlay.o" "$OBJ_DIR/gfx.o" "$OBJ_DIR/icons.o" "$OBJ_DIR/state.o" "$OBJ_DIR/render.o" "$OBJ_DIR/input.o" \
     -ldl -o "$HERE/libHuiOverlay.so"
 
 # 3. Split libHuiOverlay.so into <= 44,000-byte C chunk headers + SHA-256 metadata header

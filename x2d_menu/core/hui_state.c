@@ -51,94 +51,97 @@ void hui_int_to_str(int val, char *out, int cap) {
     out[pos] = '\0';
 }
 
-/* ---- 3 Optical Monolith Readability Themes (Obsidian / Sunlight / Night Red) ---- */
+/* ---- 3 RGBA4444-Native Readability Themes (Obsidian / Sunlight / Night Red) ----
+ * Every channel is snapped to exact 4-bit RGBA4444 steps (0x00, 0x11, ..., 0xFF)
+ * so the 3.2" Sony A1 II 16bpp OSD renders with pure neutral carbon greys and
+ * zero blue/purple quantization cast or banding. */
 
 static const hui_theme_colors_t k_themes[HUI_THEME_COUNT] = {
-    /* 0: OBSIDIAN MONOLITH (SpaceTime Optical Monolith × Hasselblad HUI) */
+    /* 0: OBSIDIAN MONOLITH (Hasselblad X2D II × Leica SL3 Matte Carbon) */
     {
-        .bg_canvas     = 0xFF040406u,
-        .bg_chrome     = 0xFF121318u,
-        .bg_hist       = 0xFF0D0E12u,
-        .surface       = 0xFF1A1C24u,
-        .surface_lift  = 0xFF232632u,
-        .surface_focus = 0xFF2A2E3Cu,
-        .surface_press = 0xFF34394Au,
-        .surface_well  = 0xFF0E1015u,
-        .border        = 0xFF3C4150u,
-        .border_subtle = 0xFF282C36u,
-        .border_bright = 0xFF60677Cu,
-        .accent        = 0xFFF26522u,
-        .accent_dim    = 0xFF3A1C0Du,
+        .bg_canvas     = 0xFF000000u,
+        .bg_chrome     = 0xFF111111u,
+        .bg_hist       = 0xFF000000u,
+        .surface       = 0xFF111111u,
+        .surface_lift  = 0xFF222222u,
+        .surface_focus = 0xFF222222u,
+        .surface_press = 0xFF333333u,
+        .surface_well  = 0xFF000000u,
+        .border        = 0xFF222222u,
+        .border_subtle = 0xFF222222u,
+        .border_bright = 0xFF444444u,
+        .accent        = 0xFFFF6622u,
+        .accent_dim    = 0xFF331100u,
         .text_primary  = 0xFFFFFFFFu,
-        .text_second   = 0xFFC8CCD8u,
-        .text_tertiary = 0xFF989EAEu,
-        .green         = 0xFF6ECFB0u, /* OPTICAL_SAGE */
-        .green_bg      = 0xFF0E1B17u,
-        .amber         = 0xFFF0D070u, /* OPTICAL_WARM */
-        .amber_bg      = 0xFF1C180Du,
-        .teal          = 0xFF7AA2F0u, /* OPTICAL_COOL */
-        .teal_bg       = 0xFF0E1422u,
-        .red           = 0xFFDF585Du, /* OPTICAL_RED  */
-        .red_bg        = 0xFF210E10u,
-        .toast_bg      = 0xEB09090Bu,
+        .text_second   = 0xFFAAAAAAu,
+        .text_tertiary = 0xFF777777u,
+        .green         = 0xFF55DDAAu,
+        .green_bg      = 0xFF112211u,
+        .amber         = 0xFFFFCC44u,
+        .amber_bg      = 0xFF221100u,
+        .teal          = 0xFF66AAFFu,
+        .teal_bg       = 0xFF111122u,
+        .red           = 0xFFEE4444u,
+        .red_bg        = 0xFF221111u,
+        .toast_bg      = 0xFF222222u,
         .is_night_red  = false
     },
-    /* 1: SUNLIGHT BOOST (Ultra-crisp outdoor noon visibility, 2px geometry) */
+    /* 1: SUNLIGHT BOOST (High-glare outdoor noon visibility, crisp structural contrast) */
     {
-        .bg_canvas     = 0xFF020203u,
-        .bg_chrome     = 0xFF08090Bu,
-        .bg_hist       = 0xFF060709u,
-        .surface       = 0xFF13161Cu,
-        .surface_lift  = 0xFF191D26u,
-        .surface_focus = 0xFF1F242Fu,
-        .surface_press = 0xFF272D3Au,
-        .surface_well  = 0xFF0B0D11u,
-        .border        = 0xFF424957u,
-        .border_subtle = 0xFF2B303Au,
-        .border_bright = 0xFF667084u,
-        .accent        = 0xFFFF7426u,
-        .accent_dim    = 0xFF361B0Du,
+        .bg_canvas     = 0xFF000000u,
+        .bg_chrome     = 0xFF111111u,
+        .bg_hist       = 0xFF000000u,
+        .surface       = 0xFF222222u,
+        .surface_lift  = 0xFF333333u,
+        .surface_focus = 0xFF333333u,
+        .surface_press = 0xFF444444u,
+        .surface_well  = 0xFF000000u,
+        .border        = 0xFF555555u,
+        .border_subtle = 0xFF444444u,
+        .border_bright = 0xFF888888u,
+        .accent        = 0xFFFF7711u,
+        .accent_dim    = 0xFF442200u,
         .text_primary  = 0xFFFFFFFFu,
-        .text_second   = 0xFFD0D5DFu,
-        .text_tertiary = 0xFF96A0B0u,
-        .green         = 0xFF7CE8C5u,
-        .green_bg      = 0xFF0E2920u,
-        .amber         = 0xFFFFDE7Au,
-        .amber_bg      = 0xFF2E250Eu,
-        .teal          = 0xFF8BB4FFu,
-        .teal_bg       = 0xFF11223Du,
-        .red           = 0xFFFF6E73u,
-        .red_bg        = 0xFF331114u,
-        .toast_bg      = 0xF212151Cu,
+        .text_second   = 0xFFDDDDDDu,
+        .text_tertiary = 0xFFAAAAAAu,
+        .green         = 0xFF66EEBBu,
+        .green_bg      = 0xFF113322u,
+        .amber         = 0xFFFFDD44u,
+        .amber_bg      = 0xFF332200u,
+        .teal          = 0xFF77BBFFu,
+        .teal_bg       = 0xFF112244u,
+        .red           = 0xFFFF5555u,
+        .red_bg        = 0xFF331111u,
+        .toast_bg      = 0xFF222222u,
         .is_night_red  = false
     },
-    /* 2: NIGHT RED (Dark-adapted astro / theater — zero blue/green glare) */
+    /* 2: NIGHT RED (Dark-adapted astro / theater — strict zero blue/green emission) */
     {
-        .bg_canvas     = 0xFF050101u,
-        .bg_chrome     = 0xFF090202u,
-        .bg_hist       = 0xFF070202u,
-        .surface       = 0xFF100404u,
-        .surface_lift  = 0xFF170707u,
-        .surface_focus = 0xFF1E0909u,
-        .surface_press = 0xFF260C0Cu,
-        .surface_well  = 0xFF0B0303u,
-        .border        = 0xFF3B1313u,
-        .border_subtle = 0xFF260C0Cu,
-        .border_bright = 0xFF5E1E1Eu,
-        .accent        = 0xFFFF3B30u,
-        .accent_dim    = 0xFF2E0B0Bu,
-        .text_primary  = 0xFFE85D55u,
-        .text_second   = 0xFFA6413Cu,
-        .text_tertiary = 0xFF732B28u,
-        .green         = 0xFFD94A43u,
-        .green_bg      = 0xFF210909u,
-        .amber         = 0xFFFF6B57u,
-        .amber_bg      = 0xFF260B09u,
-        .teal          = 0xFFE0524Cu,
-        .teal_bg       = 0xFF210909u,
-        .red           = 0xFFFF3B30u,
-        .red_bg        = 0xFF2D0A0Au,
-        .toast_bg      = 0xEE1A0606u,
+        .bg_canvas     = 0xFF000000u,
+        .bg_chrome     = 0xFF110000u,
+        .bg_hist       = 0xFF000000u,
+        .surface       = 0xFF110000u,
+        .surface_lift  = 0xFF220000u,
+        .surface_focus = 0xFF220000u,
+        .surface_press = 0xFF330000u,
+        .surface_well  = 0xFF000000u,
+        .border        = 0xFF331111u,
+        .border_subtle = 0xFF220000u,
+        .border_bright = 0xFF662222u,
+        .accent        = 0xFFFF3322u,
+        .accent_dim    = 0xFF330000u,
+        .text_primary  = 0xFFEE5544u,
+        .text_second   = 0xFFAA3322u,
+        .text_tertiary = 0xFF772211u,
+        .green         = 0xFFDD4433u,
+        .green_bg      = 0xFF220000u,
+        .amber         = 0xFFFF6644u,
+        .amber_bg      = 0xFF220000u,
+        .teal          = 0xFFEE4433u,
+        .teal_bg       = 0xFF220000u,
+        .red           = 0xFFFF3322u,
+        .red_bg        = 0xFF330000u,
+        .toast_bg      = 0xFF220000u,
         .is_night_red  = true
     }
 };
@@ -150,7 +153,7 @@ const hui_theme_colors_t *hui_theme_palette(hui_theme_t theme) {
 
 /* ---- Canonical Camera Value Tables (Sony α1 II Ver. 4.00) ---- */
 
-static const char *const k_shutter_vals[] = {
+static const char k_shutter_vals[][8] = {
     "30\"", "25\"", "20\"", "15\"", "13\"", "10\"", "8\"", "6\"", "5\"", "4\"",
     "3.2\"", "2.5\"", "2\"", "1.6\"", "1.3\"", "1\"", "0.8\"", "0.6\"", "0.5\"", "0.4\"",
     "1/3", "1/4", "1/5", "1/6", "1/8", "1/10", "1/13", "1/15", "1/20", "1/25",
@@ -160,7 +163,7 @@ static const char *const k_shutter_vals[] = {
 };
 #define K_SHUTTER_COUNT ((int)(sizeof(k_shutter_vals) / sizeof(k_shutter_vals[0])))
 
-static const char *const k_aperture_vals[] = {
+static const char k_aperture_vals[][6] = {
     "f/1.2", "f/1.4", "f/1.6", "f/1.8", "f/2.0", "f/2.2", "f/2.5", "f/2.8",
     "f/3.2", "f/3.5", "f/4.0", "f/4.5", "f/5.0", "f/5.6", "f/6.3", "f/7.1",
     "f/8.0", "f/9.0", "f/10",  "f/11",  "f/13",  "f/14",  "f/16",  "f/18",
@@ -168,7 +171,7 @@ static const char *const k_aperture_vals[] = {
 };
 #define K_APERTURE_COUNT ((int)(sizeof(k_aperture_vals) / sizeof(k_aperture_vals[0])))
 
-static const char *const k_iso_vals[] = {
+static const char k_iso_vals[][7] = {
     "AUTO", "50", "64", "80", "100", "125", "160", "200", "250", "320",
     "400", "500", "640", "800", "1000", "1250", "1600", "2000", "2500", "3200",
     "4000", "5000", "6400", "8000", "10000", "12800", "16000", "20000", "25600", "32000",
@@ -177,7 +180,7 @@ static const char *const k_iso_vals[] = {
 #define K_ISO_COUNT ((int)(sizeof(k_iso_vals) / sizeof(k_iso_vals[0])))
 
 /* Full -5.0 to +5.0 EV in 1/3-stop steps (31 steps, index 15 = ±0.0) */
-static const char *const k_ev_vals[] = {
+static const char k_ev_vals[][6] = {
     "-5.0", "-4.7", "-4.3", "-4.0", "-3.7", "-3.3",
     "-3.0", "-2.7", "-2.3", "-2.0", "-1.7", "-1.3", "-1.0", "-0.7", "-0.3",
     "±0.0",
@@ -284,7 +287,7 @@ static const hui_option_item_t k_focus_area[] = {
 };
 #define K_FOCUS_AREA_COUNT ((int)(sizeof(k_focus_area) / sizeof(k_focus_area[0])))
 
-static const char *const k_tracking_sens[] = { "1", "2", "3", "4", "5" };
+static const char k_tracking_sens[][2] = { "1", "2", "3", "4", "5" };
 #define K_TRACKING_SENS_COUNT 5
 
 static const hui_option_item_t k_peaking_level[] = {
@@ -316,7 +319,7 @@ static const hui_option_item_t k_video_fps[] = {
     {"25p",  "25.00 fps PAL"},
     {"30p",  "29.97 fps Broadcast"},
     {"60p",  "59.94 fps Smooth"},
-    {"120p", "119.88 fps Slow Motion"},
+    {"120p", "119.88 fps Slo-Mo"},
     {"S&Q",  "Slow & Quick 1–240 fps"}
 };
 #define K_VIDEO_FPS_COUNT ((int)(sizeof(k_video_fps) / sizeof(k_video_fps[0])))
@@ -355,7 +358,7 @@ static const hui_option_item_t k_steadyshot[] = {
 };
 #define K_STEADYSHOT_COUNT ((int)(sizeof(k_steadyshot) / sizeof(k_steadyshot[0])))
 
-static const char *const k_brightness_vals[] = { "-2", "-1", "0", "+1", "+2" };
+static const char k_brightness_vals[][3] = { "-2", "-1", "0", "+1", "+2" };
 #define K_BRIGHTNESS_COUNT 5
 
 static const hui_option_item_t k_finder_mon[] = {
@@ -373,37 +376,37 @@ static const hui_option_item_t k_grid_lines[] = {
 };
 #define K_GRID_LINES_COUNT ((int)(sizeof(k_grid_lines) / sizeof(k_grid_lines[0])))
 
-/* Extended 2026 α1 II Ver. 4.00 tables */
-static const char *const k_iso_min_vals[] = { "50", "100", "200", "400", "800" };
-static const char *const k_iso_max_vals[] = { "1600", "3200", "6400", "12800", "25600", "51200", "102400" };
-static const char *const k_auto_min_ss[]  = { "Slower", "Slow", "Std", "Fast", "Faster", "1/250", "1/500", "1/1000" };
-static const char *const k_awb_prio[]     = { "Standard", "Ambience", "White" };
-static const char *const k_precap_buf[]   = { "0.05s", "0.1s", "0.2s", "0.5s", "1.0s" };
-static const char *const k_c5_boost[]     = { "Off", "15 fps", "20 fps", "30 fps" };
-static const char *const k_dual_slot[]    = { "Simultaneous", "Sort RAW+JPEG", "Auto Switch" };
-static const char *const k_jpeg_qual[]    = { "Extra Fine", "Fine", "Standard" };
-static const char *const k_dro_vals[]     = { "Off", "Auto", "Lv 2", "Lv 4" };
-static const char *const k_color_space[]  = { "sRGB", "AdobeRGB" };
-static const char *const k_fine_steps[]   = { "-3", "-2", "-1", "0", "+1", "+2", "+3" };
-static const char *const k_flash_modes[]  = { "Off", "Fill Flash", "Slow Sync", "Rear Sync" };
-static const char *const k_flash_comp[]   = { "-3.0", "-2.5", "-2.0", "-1.5", "-1.0", "-0.5", "0.0", "+0.5", "+1.0", "+1.5", "+2.0", "+2.5", "+3.0" };
-static const char *const k_zebras[]       = { "Off", "70%", "95%", "100+" };
-static const char *const k_af_prio[]      = { "AF", "Balanced", "Release" };
-static const char *const k_eye_prio[]     = { "Auto", "Left Eye", "Right Eye" };
-static const char *const k_frame_col[]    = { "White", "Red" };
-static const char *const k_trans_spd[]    = { "1", "2", "3", "4", "5", "6", "7" };
-static const char *const k_sq_fps[]       = { "1 fps", "12 fps", "24 fps", "60 fps", "120 fps", "240 fps" };
-static const char *const k_bitdepth[]     = { "10-bit 4:2:2", "10-bit 4:2:0", "8-bit 4:2:0" };
-static const char *const k_cine_ei[]      = { "Flexible ISO", "Cine EI", "Cine EI Quick" };
-static const char *const k_audio_ch[]     = { "2-Ch Stereo", "4-Ch MI Shoe" };
-static const char *const k_wind_filt[]    = { "Off", "Auto", "On" };
-static const char *const k_tc_mode[]      = { "Free Run", "Rec Run" };
-static const char *const k_theme_names[]  = { "Obsidian", "Sunlight", "Night Red" };
-static const char *const k_evf_fps[]      = { "60 fps", "120 fps", "240 fps" };
-static const char *const k_asp_markers[]  = { "Off", "2.39:1", "16:9", "4:3", "1:1" };
-static const char *const k_hui_trig[]     = { "MENU Key", "C4 Custom", "Fn Hold" };
-static const char *const k_usb_modes[]    = { "PC Remote", "Mass Storage", "MTP", "UVC Stream" };
-static const char *const k_pwr_temp[]     = { "Standard", "High" };
+/* Extended 2026 α1 II Ver. 4.00 tables (packed 2D char arrays = zero PIC relocations) */
+static const char k_iso_min_vals[][4] = { "50", "100", "200", "400", "800" };
+static const char k_iso_max_vals[][7] = { "1600", "3200", "6400", "12800", "25600", "51200", "102400" };
+static const char k_auto_min_ss[][7]  = { "Slower", "Slow", "Std", "Fast", "Faster", "1/250", "1/500", "1/1000" };
+static const char k_awb_prio[][9]     = { "Standard", "Ambience", "White" };
+static const char k_precap_buf[][6]   = { "0.05s", "0.1s", "0.2s", "0.5s", "1.0s" };
+static const char k_c5_boost[][7]     = { "Off", "15 fps", "20 fps", "30 fps" };
+static const char k_dual_slot[][14]   = { "Simultaneous", "Sort RAW+JPEG", "Auto Switch" };
+static const char k_jpeg_qual[][11]   = { "Extra Fine", "Fine", "Standard" };
+static const char k_dro_vals[][5]     = { "Off", "Auto", "Lv 2", "Lv 4" };
+static const char k_color_space[][9]  = { "sRGB", "AdobeRGB" };
+static const char k_fine_steps[][3]   = { "-3", "-2", "-1", "0", "+1", "+2", "+3" };
+static const char k_flash_modes[][11] = { "Off", "Fill Flash", "Slow Sync", "Rear Sync" };
+static const char k_flash_comp[][5]   = { "-3.0", "-2.5", "-2.0", "-1.5", "-1.0", "-0.5", "0.0", "+0.5", "+1.0", "+1.5", "+2.0", "+2.5", "+3.0" };
+static const char k_zebras[][5]       = { "Off", "70%", "95%", "100+" };
+static const char k_af_prio[][9]      = { "AF", "Balanced", "Release" };
+static const char k_eye_prio[][10]    = { "Auto", "Left Eye", "Right Eye" };
+static const char k_frame_col[][6]    = { "White", "Red" };
+static const char k_trans_spd[][2]    = { "1", "2", "3", "4", "5", "6", "7" };
+static const char k_sq_fps[][8]       = { "1 fps", "12 fps", "24 fps", "60 fps", "120 fps", "240 fps" };
+static const char k_bitdepth[][13]    = { "10-bit 4:2:2", "10-bit 4:2:0", "8-bit 4:2:0" };
+static const char k_cine_ei[][9]      = { "Flexible", "Cine EI", "EI Quick" };
+static const char k_audio_ch[][13]    = { "2-Ch Stereo", "4-Ch MI Shoe" };
+static const char k_wind_filt[][5]    = { "Off", "Auto", "On" };
+static const char k_tc_mode[][9]      = { "Free Run", "Rec Run" };
+static const char k_theme_names[][10] = { "Obsidian", "Sunlight", "Night Red" };
+static const char k_evf_fps[][8]      = { "60 fps", "120 fps", "240 fps" };
+static const char k_asp_markers[][7]  = { "Off", "2.39:1", "16:9", "4:3", "1:1" };
+static const char k_hui_trig[][10]    = { "MENU Key", "C4 Custom", "Fn Hold" };
+static const char k_usb_modes[][13]   = { "PC Remote", "Mass Storage", "MTP", "UVC Stream" };
+static const char k_pwr_temp[][9]     = { "Standard", "High" };
 
 static const hui_option_item_t k_multishot_modes[] = {
     {"Off",           "Standard Single/Cont."},
@@ -414,10 +417,10 @@ static const hui_option_item_t k_multishot_modes[] = {
 };
 #define K_MULTISHOT_COUNT ((int)(sizeof(k_multishot_modes) / sizeof(k_multishot_modes[0])))
 
-static const char *const k_brk_shots[]   = { "3 Shots", "5 Shots", "7 Shots", "9 Shots" };
-static const char *const k_brk_step[]    = { "0.3 EV", "0.7 EV", "1.0 EV", "2.0 EV" };
-static const char *const k_pxshift[]     = { "4-Shot (50MP)", "16-Shot (199MP)" };
-static const char *const k_comp_nr[]     = { "4 Frames", "8 Frames", "16 Frames", "32 Frames" };
+static const char k_brk_shots[][8]  = { "3 Shots", "5 Shots", "7 Shots", "9 Shots" };
+static const char k_brk_step[][7]   = { "0.3 EV", "0.7 EV", "1.0 EV", "2.0 EV" };
+static const char k_pxshift[][16]   = { "4-Shot (50MP)", "16-Shot (199MP)" };
+static const char k_comp_nr[][10]   = { "4 Frames", "8 Frames", "16 Frames", "32 Frames" };
 
 static const hui_option_item_t k_touch_ops[] = {
     {"Touch Tracking", "Tap Subject to Track"},
@@ -459,10 +462,10 @@ static const hui_setting_id_t k_tab_tiles_still[HUI_TAB_COUNT][6] = {
 /* ---- Quick Profiles (MR1–MR4) ---- */
 
 static const hui_profile_info_t k_profiles[HUI_PROFILE_COUNT] = {
-    {"MR1", "Birds 30fps",     "30fps · Pre-Cap 0.5s · Bird AF · 1/3200 · Elec",     "ACTION"},
-    {"MR2", "Studio Portrait", "Single · Human Eye-AF · f/1.4 · 1/250 · Lossless L",   "PORTRAIT"},
-    {"MR3", "Open Gate 24p",   "MOVIE · OG 3×3 · 24p · 1/50 (180°) · S-Log3 · S-I",   "CINEMA"},
-    {"MR4", "Silent Event",    "10fps · Silent · Auto+ AF · ISO Auto (1/250 min)",     "EVENT"}
+    {"MR1", "Birds 30fps",     "30fps · Pre-Cap 0.5s · Bird AF",  "ACTION"},
+    {"MR2", "Studio Portrait", "Single · Human Eye-AF · f/1.4",   "PORTRAIT"},
+    {"MR3", "Open Gate 24p",   "OG 3×3 · 24p · 1/50 · S-Log3",    "CINEMA"},
+    {"MR4", "Silent Event",    "10fps · Silent · Auto+ AF",       "EVENT"}
 };
 
 /* ---- Initialization ---- */
@@ -1759,20 +1762,22 @@ int hui_setting_get_options(hui_setting_id_t id, hui_option_item_t *out_items, i
 }
 
 int hui_setting_get_presets(hui_setting_id_t id, hui_preset_item_t *out, int max_presets) {
+    /* 4 spacious presets per primary exposure scale (each 148x74px = 15.6x7.0mm!).
+     * Fine 1/3-stop nudges belong to Front/Rear Dials + Scale Ruler drag/tap. */
     static const hui_preset_item_t p_shutter[] = {
-        {"1/4000", 51}, {"1/1000", 45}, {"1/500", 42}, {"1/250", 39}, {"1/125", 36}, {"1/50", 32}
+        {"1/4000", 51}, {"1/1000", 45}, {"1/250", 39}, {"1/50", 32}
     };
     static const hui_preset_item_t p_aperture[] = {
-        {"f/1.4", 1}, {"f/2.0", 4}, {"f/2.8", 7}, {"f/4.0", 10}, {"f/5.6", 13}, {"f/8.0", 16}
+        {"f/1.4", 1}, {"f/2.8", 7}, {"f/5.6", 13}, {"f/8.0", 16}
     };
     static const hui_preset_item_t p_iso[] = {
-        {"AUTO", 0}, {"100", 4}, {"800", 13}, {"2500", 18}, {"6400", 22}, {"12800", 25}
+        {"AUTO", 0}, {"100", 4}, {"800", 13}, {"6400", 22}
     };
     static const hui_preset_item_t p_ev[] = {
-        {"-3.0", 6}, {"-1.0", 12}, {"±0.0", 15}, {"+1.0", 18}, {"+3.0", 24}
+        {"-2.0", 9}, {"-1.0", 12}, {"±0.0", 15}, {"+1.0", 18}
     };
     static const hui_preset_item_t p_kelvin[] = {
-        {"3200K", 7}, {"4300K", 18}, {"5600K", 31}, {"6500K", 40}, {"7500K", 50}
+        {"3200K", 7}, {"4300K", 18}, {"5600K", 31}, {"7500K", 50}
     };
     static const hui_preset_item_t p_track[] = {
         {"1", 0}, {"2", 1}, {"3", 2}, {"4", 3}, {"5", 4}
@@ -1781,21 +1786,21 @@ int hui_setting_get_presets(hui_setting_id_t id, hui_preset_item_t *out, int max
         {"-2", 0}, {"-1", 1}, {"0", 2}, {"+1", 3}, {"+2", 4}
     };
     static const hui_preset_item_t p_audio[] = {
-        {"-24 dB", 12}, {"-18 dB", 15}, {"-12 dB", 18}, {"-6 dB", 21}, {"0 dB", 24}
+        {"-24 dB", 12}, {"-12 dB", 18}, {"-6 dB", 21}, {"0 dB", 24}
     };
 
     const hui_preset_item_t *src = NULL;
     int n = 0;
     switch (id) {
-    case HUI_SET_SHUTTER:       src = p_shutter;  n = 6; break;
-    case HUI_SET_APERTURE:      src = p_aperture; n = 6; break;
-    case HUI_SET_ISO:           src = p_iso;      n = 6; break;
-    case HUI_SET_EV_COMP:       src = p_ev;       n = 5; break;
+    case HUI_SET_SHUTTER:       src = p_shutter;  n = 4; break;
+    case HUI_SET_APERTURE:      src = p_aperture; n = 4; break;
+    case HUI_SET_ISO:           src = p_iso;      n = 4; break;
+    case HUI_SET_EV_COMP:       src = p_ev;       n = 4; break;
     case HUI_SET_WB_KELVIN:
-    case HUI_SET_WHITE_BALANCE: src = p_kelvin;   n = 5; break;
+    case HUI_SET_WHITE_BALANCE: src = p_kelvin;   n = 4; break;
     case HUI_SET_TRACKING_SENS: src = p_track;    n = 5; break;
     case HUI_SET_BRIGHTNESS:    src = p_bright;   n = 5; break;
-    case HUI_SET_AUDIO_GAIN:    src = p_audio;    n = 5; break;
+    case HUI_SET_AUDIO_GAIN:    src = p_audio;    n = 4; break;
     default: return 0;
     }
     if (n > max_presets) n = max_presets;
@@ -2047,12 +2052,12 @@ int hui_l3_sheet_get_items(const hui_state_t *st, hui_l3_sheet_t sheet,
         break;
 
     case HUI_L3_VIDEO_LOG_OPTICS:
-        ADD_SET("Log Exposure Mode", "Flexible ISO, Cine EI or Cine EI Quick",  HUI_SET_CINE_EI_MODE);
-        ADD_SET("Gamma Disp. Assist","Monitor S-Log3 with Rec.709 preview",     HUI_SET_GAMMA_ASSIST);
-        ADD_SET("Anamorphic De-Sq.", "Monitor 1.33× to 2.0× anamorphic",        HUI_SET_DESQUEEZE);
-        ADD_SET("Framing Stabilizer","Keep subject centered while walking",     HUI_SET_FRAMING_STAB);
-        ADD_SET("Breathing Comp.",   "Compensate focus breathing optically",    HUI_SET_BREATHING_COMP);
-        ADD_SET("HDMI 16-bit RAW",   "External 16-bit RAW recorder output",     HUI_SET_HDMI_RAW);
+        ADD_SET("Log Exposure Mode", "Flexible ISO or Cine EI",               HUI_SET_CINE_EI_MODE);
+        ADD_SET("Gamma Disp. Assist","S-Log3 to Rec.709 preview",               HUI_SET_GAMMA_ASSIST);
+        ADD_SET("Anamorphic De-Sq.", "1.33× to 2.0× monitor view",              HUI_SET_DESQUEEZE);
+        ADD_SET("Framing Stabilizer","Keep subject centered walking",           HUI_SET_FRAMING_STAB);
+        ADD_SET("Breathing Comp.",   "Optical focus breathing fix",             HUI_SET_BREATHING_COMP);
+        ADD_SET("HDMI 16-bit RAW",   "External 16-bit RAW output",              HUI_SET_HDMI_RAW);
         break;
 
     case HUI_L3_VIDEO_AUDIO:
@@ -2172,19 +2177,19 @@ void hui_apply_profile(hui_state_t *st, int idx) {
 
 const char *hui_find_cat_name(hui_find_cat_t cat) {
     switch (cat) {
-    case HUI_FIND_ACTION:    return "ACTION & SPEED";
-    case HUI_FIND_AUTOFOCUS: return "AUTOFOCUS";
-    case HUI_FIND_EXPOSURE:  return "EXPOSURE & COLOR";
-    case HUI_FIND_VIDEO:     return "VIDEO & CINEMA";
-    case HUI_FIND_HARDWARE:  return "HARDWARE";
-    default:                 return "ACTION & SPEED";
+    case HUI_FIND_ACTION:    return "ACTION";
+    case HUI_FIND_AUTOFOCUS: return "FOCUS";
+    case HUI_FIND_EXPOSURE:  return "COLOR";
+    case HUI_FIND_VIDEO:     return "VIDEO";
+    case HUI_FIND_HARDWARE:  return "BODY";
+    default:                 return "ACTION";
     }
 }
 
 int hui_find_get_items(hui_find_cat_t cat, hui_find_item_t *out, int max_items) {
     static const hui_find_item_t k_action[] = {
         {"Pre-Capture Buffer",     "0.05s – 1.0s pre-shutter capture",    HUI_TAB_CAPTURE, HUI_SET_DRIVE_MODE,    HUI_L3_NONE, false},
-        {"C5 Speed Boost",         "Front C5 button burst jump (15–30)",  HUI_TAB_SYSTEM,  HUI_SET_CONTROLS_DIALS,HUI_L3_CONTROLS_HW, false},
+        {"C5 Speed Boost",         "C5 front button burst jump",          HUI_TAB_SYSTEM,  HUI_SET_CONTROLS_DIALS,HUI_L3_CONTROLS_HW, false},
         {"30 fps Electronic Drive","Blackout-free continuous burst",      HUI_TAB_CAPTURE, HUI_SET_DRIVE_MODE,    HUI_L3_NONE, false},
         {"Silent Shooting",        "Mute shutter & operational beeps",    HUI_TAB_CAPTURE, HUI_SET_SHUTTER_TYPE,  HUI_L3_SHUTTER_SYNC, false},
         {"Hi-Freq Variable Shutter","Eliminate LED wall banding",         HUI_TAB_CAPTURE, HUI_SET_SHUTTER_TYPE,  HUI_L3_SHUTTER_SYNC, false},

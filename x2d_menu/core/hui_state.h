@@ -7,6 +7,7 @@
 #define HUI_MAX_PRESETS   6
 #define HUI_MAX_INLINE    3
 #define HUI_MAX_L3_ROWS   8
+#define HUI_L3_PAGE_SIZE  4
 #define HUI_MAX_FIND_ITEMS 6
 #define HUI_PROFILE_COUNT 4
 
@@ -26,7 +27,10 @@ typedef struct {
     int                  picker_focus;     /* Focused option index inside option picker */
     bool                 dragging_scale;
     bool                 dragging_wb_pad;  /* Dragging 2D A-B / G-M tint pad */
+    bool                 wb_tint_view;     /* false = Kelvin TEMP view, true = giant 2D TINT view */
+    bool                 drag_moved;       /* True once drag exceeded tap deadzone */
     int                  drag_start_x;
+    int                  drag_start_y;
     int                  drag_start_val;
     int                  drag_px_accum;    /* Sub-step pixel offset for smooth scale feel */
 
@@ -36,18 +40,20 @@ typedef struct {
     hui_setting_id_t     speed_edit_setting;
     int                  speed_edit_ticks; /* Auto-dismiss countdown */
 
-    /* L3 Pro Drill-In Sheet state */
+    /* L3 Pro Drill-In Sheet state (paginated 4 giant rows per page) */
     hui_l3_sheet_t       l3_sheet;
     hui_modal_t          l3_return_modal;
     hui_setting_id_t     l3_return_setting;
     int                  l3_focus;
+    int                  l3_page;
     bool                 dragging_l3_fader;
     int                  l3_drag_row;
 
-    /* Quick Profiles (MR1-MR4) & FIND state */
+    /* Quick Profiles (MR1-MR4), FIND & Hub state */
     int                  profile_focus;
     hui_find_cat_t       find_cat;
     int                  find_focus;
+    int                  hub_focus;
 
     /* Non-blocking feedback toast */
     char                 toast_text[64];

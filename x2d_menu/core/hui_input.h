@@ -16,6 +16,7 @@ void hui_open_setting_modal(hui_state_t *st, hui_setting_id_t id);
 void hui_open_l3_sheet(hui_state_t *st, hui_l3_sheet_t sheet, bool keep_return);
 void hui_open_profiles(hui_state_t *st);
 void hui_open_find(hui_state_t *st, hui_find_cat_t cat);
+void hui_open_hub(hui_state_t *st);
 void hui_close_modal(hui_state_t *st);
 void hui_switch_tab(hui_state_t *st, hui_tab_t tab);
 

@@ -9,43 +9,45 @@
 #define HUI_WIDTH  640
 #define HUI_HEIGHT 480
 
-/* SpaceTime Optical Monolith Flush Command Bar Metrics (native 640x480) */
-#define HUI_TOPBAR_H    40
-#define HUI_DOCK_H      54
-#define HUI_DOCK_Y      (HUI_HEIGHT - HUI_DOCK_H) /* 426 */
-#define HUI_CANVAS_Y    HUI_TOPBAR_H              /* 40  */
-#define HUI_CANVAS_H    (HUI_DOCK_Y - HUI_TOPBAR_H) /* 386 */
+/* 3.2-inch Zero-Sub-7mm Camera HCI Metrics (native 640x480 hardware OSD, ~9.5x10.6 px/mm)
+ * Every primary touch target is >= 72px tall (>= 6.8-7.1mm) and >= 118px wide (>= 12.5mm). */
+#define HUI_TOPBAR_H    56 /* Used ONLY on L0 Live View HUD */
+#define HUI_MODAL_HDR_H 72 /* 6.8 mm Fitts corner-anchored unified modal header */
+#define HUI_DOCK_H      76 /* 7.1 mm single bottom thumb bar on L1 (zero top chrome bar!) */
+#define HUI_DOCK_Y      (HUI_HEIGHT - HUI_DOCK_H) /* 404 */
+#define HUI_CANVAS_Y    0
+#define HUI_CANVAS_H    HUI_DOCK_Y                /* 404 */
 
-/* Default Obsidian Monolith ARGB8888 Color Palette Constants (0xAARRGGBB) */
-#define HUI_COL_BG_CANVAS     0xFF040406u /* Deep obsidian optical well */
-#define HUI_COL_BG_CHROME     0xFF09090Bu /* Flush command bars & sheets */
-#define HUI_COL_BG_HIST       0xFF070709u /* Histogram well */
-#define HUI_COL_SURFACE       0xFF0C0C0Fu /* Architectural tile / cell */
-#define HUI_COL_SURFACE_LIFT  0xFF101015u /* Lifted / hover surface */
-#define HUI_COL_SURFACE_FOCUS 0xFF131318u /* Focused / selected cell */
-#define HUI_COL_SURFACE_PRESS 0xFF17181Fu /* Pressed cell / control */
-#define HUI_COL_SURFACE_WELL  0xFF070709u /* Recessed fader / scale well */
-#define HUI_COL_BORDER        0xFF1D1E22u /* Crisp 1px hairline seam */
-#define HUI_COL_BORDER_SUBTLE 0xFF15161Au /* Subtle internal hairline */
-#define HUI_COL_BORDER_BRIGHT 0xFF2A2B32u /* Elevated hairline edge */
+/* RGBA4444-Native Neutral Matte Carbon Palette (zero 4-bit color cast or banding!) */
+#define HUI_COL_BG_CANVAS     0xFF000000u /* True black optical well (#000) */
+#define HUI_COL_BG_CHROME     0xFF111111u /* Matte carbon command bars (#111) */
+#define HUI_COL_BG_HIST       0xFF000000u /* Recessed histogram well (#000) */
+#define HUI_COL_SURFACE       0xFF111111u /* Quiet borderless matte tile (#111) */
+#define HUI_COL_SURFACE_LIFT  0xFF222222u /* Lifted / elevated control (#222) */
+#define HUI_COL_SURFACE_FOCUS 0xFF222222u /* Focused / selected tile (#222) */
+#define HUI_COL_SURFACE_PRESS 0xFF333333u /* Active pressed tactile state (#333) */
+#define HUI_COL_SURFACE_WELL  0xFF000000u /* Recessed ruler / scale well (#000) */
+#define HUI_COL_BORDER        0xFF222222u /* Whisper-quiet seam (#222) */
+#define HUI_COL_BORDER_SUBTLE 0xFF222222u /* Internal divider (#222) */
+#define HUI_COL_BORDER_BRIGHT 0xFF444444u /* Crisp focused edge (#444) */
 
-#define HUI_COL_ACCENT        0xFFF26522u /* Hasselblad Shutter-Orange */
-#define HUI_COL_ACCENT_DIM    0xFF24130Bu /* Subtle dark orange wash */
-#define HUI_COL_ACCENT_SOFT   0x66F26522u /* Translucent orange glow */
+#define HUI_COL_ACCENT        0xFFFF6622u /* RGBA4444-exact Hasselblad Shutter Orange (#F62) */
+#define HUI_COL_ACCENT_DIM    0xFF331100u /* Deep warm orange wash (#310) */
+#define HUI_COL_ACCENT_SOFT   0x66FF6622u /* Translucent orange highlight */
 
-#define HUI_COL_TEXT_PRIMARY  0xFFF5F5F7u /* Crisp white ink */
-#define HUI_COL_TEXT_SECOND   0xFF9595A0u /* Muted ink (#EBEBF5 @ 58%) */
-#define HUI_COL_TEXT_TERTIARY 0xFF62626Bu /* Quiet metadata (#EBEBF5 @ 38%) */
+#define HUI_COL_TEXT_PRIMARY  0xFFFFFFFFu /* Pure white daylight ink (#FFF) */
+#define HUI_COL_TEXT_SECOND   0xFFAAAAAAu /* Neutral silver metadata (#AAA) */
+#define HUI_COL_TEXT_TERTIARY 0xFF777777u /* Quiet secondary hint (#777) */
 
-/* SpaceTime Semantic Optical Dot Accents */
-#define HUI_COL_GREEN         0xFF6ECFB0u /* OPTICAL_SAGE — active/healthy/IBIS */
-#define HUI_COL_GREEN_BG      0xFF0E1B17u
-#define HUI_COL_AMBER         0xFFF0D070u /* OPTICAL_WARM — caution/Pre-Cap */
-#define HUI_COL_AMBER_BG      0xFF1C180Du
-#define HUI_COL_TEAL          0xFF7AA2F0u /* OPTICAL_COOL — optical/OG 3:2/shadow */
-#define HUI_COL_TEAL_BG       0xFF0E1422u
-#define HUI_COL_RED           0xFFDF585Du /* OPTICAL_RED  — alert/S35/highlight */
-#define HUI_COL_RED_BG        0xFF210E10u
+/* RGBA4444-Native Semantic Optical Accents */
+#define HUI_COL_GREEN         0xFF55DDAAu /* Optical sage (#5DA) */
+#define HUI_COL_GREEN_BG      0xFF112211u
+#define HUI_COL_AMBER         0xFFFFCC44u /* Optical amber (#FC4) */
+#define HUI_COL_AMBER_BG      0xFF221100u
+#define HUI_COL_TEAL          0xFF66AAFFu /* Optical blue (#6AF) */
+#define HUI_COL_TEAL_BG       0xFF111122u
+#define HUI_COL_RED           0xFFEE4444u /* Signal red (#E44) */
+#define HUI_COL_RED_BG        0xFF221111u
 
 typedef struct {
     int x;
@@ -244,12 +246,13 @@ typedef enum {
 /* Active modal overlay (Strict 3-layer max depth) */
 typedef enum {
     HUI_MODAL_NONE = 0,
-    HUI_MODAL_PICKER_SCALE,   /* L2: Precision horizontal wheel/scrubber + inline sub-controls */
+    HUI_MODAL_PICKER_SCALE,   /* L2: Precision vernier wheel/scrubber + 4 giant presets + inline */
     HUI_MODAL_PICKER_OPTIONS, /* L2: Option grid + conflict dimming + inline sub-controls */
     HUI_MODAL_STORAGE_RO,     /* L2: Read-only dual card telemetry + dual-slot routing (ZERO format) */
-    HUI_MODAL_L3_SHEET,       /* L3: 3-column Swiss typographic table with < TAB · PARENT breadcrumb */
-    HUI_MODAL_PROFILES,       /* Quick Profiles Drawer (MR1–MR4 + Still/Movie Mode strip) */
-    HUI_MODAL_FIND            /* Plain-English Quick-Jump Index */
+    HUI_MODAL_L3_SHEET,       /* L3: Paginated 4-row giant Swiss table (94px/row) */
+    HUI_MODAL_PROFILES,       /* Quick Profiles Drawer (MR1-MR4 + Still/Movie Mode strip) */
+    HUI_MODAL_FIND,           /* Plain-English Quick-Jump Index */
+    HUI_MODAL_HUB             /* Hasselblad 2x2 Giant Category Hub (Capture / Focus / Video / System) */
 } hui_modal_t;
 
 /* L3 Pro Drill-In Sheets */

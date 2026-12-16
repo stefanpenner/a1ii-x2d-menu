@@ -35,14 +35,14 @@ static void render_simulated_liveview(const hui_state_t *st, uint32_t *fb) {
     hui_surface_t s;
     hui_surface_init(&s, fb, HUI_WIDTH, HUI_HEIGHT);
 
-    /* Nordic twilight architectural/fjord sky gradient */
-    int horizon = 420;
+    /* Nordic twilight architectural/fjord sky gradient (native 640x480) */
+    int horizon = 300;
     for (int y = 0; y < HUI_HEIGHT; ++y) {
         uint32_t row_col;
-        if (y < 230) {
-            row_col = lerp_rgb(0xFF0E1826u, 0xFF1F3147u, y, 230);
+        if (y < 165) {
+            row_col = lerp_rgb(0xFF0E1826u, 0xFF1F3147u, y, 165);
         } else if (y < horizon) {
-            row_col = lerp_rgb(0xFF1F3147u, 0xFF6B4E44u, y - 230, horizon - 230);
+            row_col = lerp_rgb(0xFF1F3147u, 0xFF6B4E44u, y - 165, horizon - 165);
         } else {
             row_col = lerp_rgb(0xFF171D26u, 0xFF0A0D12u, y - horizon, HUI_HEIGHT - horizon);
         }
@@ -55,48 +55,48 @@ static void render_simulated_liveview(const hui_state_t *st, uint32_t *fb) {
     /* Soft layered golden-hour atmospheric glow clipped cleanly above horizon */
     hui_rect_t sky_clip = {0, 0, HUI_WIDTH, horizon};
     hui_set_clip(&s, sky_clip);
-    hui_fill_circle(&s, 680.0f, 412.0f, 260.0f, 0x0EF28A3Eu);
-    hui_fill_circle(&s, 680.0f, 412.0f, 185.0f, 0x14F28A3Eu);
-    hui_fill_circle(&s, 680.0f, 412.0f, 120.0f, 0x1CF5A558u);
-    hui_fill_circle(&s, 680.0f, 412.0f, 68.0f,  0x28F7C47Cu);
+    hui_fill_circle(&s, 430.0f, 294.0f, 180.0f, 0x0EF28A3Eu);
+    hui_fill_circle(&s, 430.0f, 294.0f, 130.0f, 0x14F28A3Eu);
+    hui_fill_circle(&s, 430.0f, 294.0f, 84.0f,  0x1CF5A558u);
+    hui_fill_circle(&s, 430.0f, 294.0f, 48.0f,  0x28F7C47Cu);
     hui_reset_clip(&s);
 
     /* Distant mountain ridge silhouettes */
     for (int x = 0; x < HUI_WIDTH; ++x) {
-        int ridge1 = 395 - (int)(45.0f * (1.0f - ((float)((x - 280) * (x - 280)) / 180000.0f)));
-        if (ridge1 > 418) ridge1 = 418;
-        int ridge2 = 382 - (int)(58.0f * (1.0f - ((float)((x - 760) * (x - 760)) / 210000.0f)));
-        if (ridge2 > 418) ridge2 = 418;
+        int ridge1 = 282 - (int)(32.0f * (1.0f - ((float)((x - 180) * (x - 180)) / 70000.0f)));
+        if (ridge1 > 298) ridge1 = 298;
+        int ridge2 = 272 - (int)(42.0f * (1.0f - ((float)((x - 480) * (x - 480)) / 85000.0f)));
+        if (ridge2 > 298) ridge2 = 298;
         int top = ridge1 < ridge2 ? ridge1 : ridge2;
-        if (top < 310) top = 310;
+        if (top < 220) top = 220;
         for (int y = top; y < horizon; ++y) {
             fb[y * HUI_WIDTH + x] = 0xFF151C26u;
         }
-        int fg = 436 - (int)(26.0f * (1.0f - ((float)((x - 160) * (x - 160)) / 95000.0f)));
-        if (fg < 428) {
-            for (int y = fg; y < 448; ++y) {
+        int fg = 312 - (int)(18.0f * (1.0f - ((float)((x - 100) * (x - 100)) / 40000.0f)));
+        if (fg < 306) {
+            for (int y = fg; y < 322; ++y) {
                 fb[y * HUI_WIDTH + x] = 0xFF0D1117u;
             }
         }
     }
 
     /* Subtle water reflection shimmer */
-    for (int i = 0; i < 16; ++i) {
-        int ry = 432 + i * 11;
-        int rw = 140 - i * 6;
-        if (rw < 20) rw = 20;
-        hui_rect_t ref = {680 - rw / 2 + ((i % 3) - 1) * 14, ry, rw, 2};
+    for (int i = 0; i < 12; ++i) {
+        int ry = 310 + i * 9;
+        int rw = 96 - i * 5;
+        if (rw < 16) rw = 16;
+        hui_rect_t ref = {430 - rw / 2 + ((i % 3) - 1) * 10, ry, rw, 2};
         hui_fill_rect(&s, ref, 0x28F2A666u);
     }
 
     /* Soft photographic bokeh circles */
-    hui_fill_circle(&s, 220.0f, 220.0f, 26.0f, 0x10FFFFFFu);
-    hui_fill_circle(&s, 840.0f, 180.0f, 34.0f, 0x0EFFFFFFu);
+    hui_fill_circle(&s, 140.0f, 155.0f, 18.0f, 0x10FFFFFFu);
+    hui_fill_circle(&s, 520.0f, 128.0f, 24.0f, 0x0EFFFFFFu);
 
     /* Respect L0 mode: in CLEAN mode keep 100% unobstructed viewfinder */
     if (st->l0_mode != HUI_L0_CLEAN) {
         int g_top = (st->l0_mode == HUI_L0_FULL) ? HUI_TOPBAR_H : 0;
-        int g_bot = (st->l0_mode == HUI_L0_FULL) ? (HUI_HEIGHT - 56) : (HUI_HEIGHT - 42);
+        int g_bot = (st->l0_mode == HUI_L0_FULL) ? (HUI_HEIGHT - 64) : (HUI_HEIGHT - 54);
         if (st->cam.grid_lines_idx == 1 || st->cam.grid_lines_idx == 3) {
             hui_vline(&s, HUI_WIDTH / 3, g_top, g_bot - g_top, 0x24FFFFFFu);
             hui_vline(&s, (HUI_WIDTH * 2) / 3, g_top, g_bot - g_top, 0x24FFFFFFu);
@@ -108,13 +108,13 @@ static void render_simulated_liveview(const hui_state_t *st, uint32_t *fb) {
         }
 
         if (st->cam.level_on && st->l0_mode == HUI_L0_FULL) {
-            hui_hline(&s, HUI_WIDTH / 2 - 44, HUI_HEIGHT / 2, 30, 0x776ECFB0u);
-            hui_hline(&s, HUI_WIDTH / 2 + 14, HUI_HEIGHT / 2, 30, 0x776ECFB0u);
+            hui_hline(&s, HUI_WIDTH / 2 - 36, HUI_HEIGHT / 2, 24, 0x7755DDAAu);
+            hui_hline(&s, HUI_WIDTH / 2 + 12, HUI_HEIGHT / 2, 24, 0x7755DDAAu);
         }
 
         /* Crisp 2px Real-time Recognition AF+ tracking reticle */
-        hui_rect_t af_box = {638, 368, 84, 84};
-        hui_stroke_round_rect(&s, af_box, 2, 1.4f, 0xCC6ECFB0u);
+        hui_rect_t af_box = {398, 248, 64, 64};
+        hui_stroke_round_rect(&s, af_box, 2, 1.4f, 0xCC55DDAAu);
     }
 
     /* Composite L0 Interactive HUD + Speed-Edit Plate directly on top of live view */
@@ -240,11 +240,17 @@ static int run_dump_all_screens(const char *out_dir) {
     hui_open_setting_modal(&st, HUI_SET_DRIVE_MODE);
     err |= dump_one(&st, out_dir, "08_l2_drive_precapture.png");
 
-    /* 09: L2 WB with 1px prismatic spectral filament, Kelvin scale, 2D A-B/G-M Tint Pad & AWB Priority */
+    /* 09: L2 WB Kelvin Temp view (56px Kelvin + 616x138 prismatic vernier + 4 giant presets) */
     hui_switch_tab(&st, HUI_TAB_CONTROL);
     hui_set_wb_shift(&st, 3, 1); /* A1.5 G0.5 */
     hui_open_setting_modal(&st, HUI_SET_WHITE_BALANCE);
-    err |= dump_one(&st, out_dir, "09_l2_wb_tintpad.png");
+    st.wb_tint_view = false;
+    err |= dump_one(&st, out_dir, "09_l2_wb_temp.png");
+
+    /* 09b: L2 WB Giant 2D Tint Pad view (384x384 pad + giant Reset / AWB Priority / Back) */
+    st.wb_tint_view = true;
+    err |= dump_one(&st, out_dir, "09b_l2_wb_tintpad.png");
+    st.wb_tint_view = false;
 
     /* 10: L3 Pro Drill-In Sheet as 3-Column Swiss Typographic Table (Log, Anamorphic & Optics) */
     hui_switch_tab(&st, HUI_TAB_VIDEO);
@@ -281,6 +287,16 @@ static int run_dump_all_screens(const char *out_dir) {
     hui_switch_tab(&st, HUI_TAB_CONTROL);
     st.focused_tile = 0;
     err |= dump_one(&st, out_dir, "15_theme_night_red.png");
+
+    /* 16: Hasselblad X2D II 2x2 Category Hub (CAPTURE / FOCUS / VIDEO / SYSTEM) */
+    hui_state_init(&st, &backend);
+    hui_open_hub(&st);
+    err |= dump_one(&st, out_dir, "16_hub_sections.png");
+
+    /* 17: Storage Read-Only Telemetry Modal */
+    hui_switch_tab(&st, HUI_TAB_SYSTEM);
+    hui_open_setting_modal(&st, HUI_SET_STORAGE_INFO);
+    err |= dump_one(&st, out_dir, "17_l2_storage_ro.png");
 
     return err;
 }
@@ -344,7 +360,7 @@ static int run_record_demo(const char *out_dir) {
     st.l0_mode = HUI_L0_FULL;
     err |= demo_emit(&rec, &st, 4);
 
-    /* Beat 2: L1 Control Still -> L2 EV Live Histogram Scrub -> Subject Rec -> L3 Swiss Table */
+    /* Beat 2: L1 Control Still -> L2 EV Live Histogram Scrub -> Hasselblad 2x2 Hub -> Subject Rec -> L3 Paginated Table */
     hui_state_set_overlay(&st, true);
     hui_switch_tab(&st, HUI_TAB_CONTROL);
     st.focused_tile = 3; /* EV Comp */
@@ -357,15 +373,19 @@ static int run_record_demo(const char *out_dir) {
         err |= demo_emit(&rec, &st, 2);
     }
 
+    hui_open_hub(&st);
+    st.hub_focus = 1; /* FOCUS card highlighted */
+    err |= demo_emit(&rec, &st, 8);
+
     hui_switch_tab(&st, HUI_TAB_FOCUS);
     hui_open_setting_modal(&st, HUI_SET_SUBJECT_REC);
     err |= demo_emit(&rec, &st, 6);
 
     hui_open_l3_sheet(&st, HUI_L3_AUTO_SUBJECT_POOL, true);
     err |= demo_emit(&rec, &st, 6);
-    hui_toggle_auto_pool_bit(&st, 5);
+    hui_toggle_auto_pool_bit(&st, 0);
     err |= demo_emit(&rec, &st, 5);
-    hui_toggle_auto_pool_bit(&st, 5);
+    hui_toggle_auto_pool_bit(&st, 0);
 
     /* Beat 3: Quick Profiles -> MR3 Open Gate 24p -> Adaptive Movie Control + L3 Log/Optics Swiss Table */
     hui_open_profiles(&st);
@@ -380,10 +400,12 @@ static int run_record_demo(const char *out_dir) {
     st.l3_focus = 2;
     err |= demo_emit(&rec, &st, 8);
 
-    /* Beat 4: WB Picker w/ Spectral Filament + 2D Tint Pad Drag */
+    /* Beat 4: WB Picker w/ Spectral Filament -> 2D Tint Pad View + Drag */
     hui_state_init(&st, &backend);
     hui_open_setting_modal(&st, HUI_SET_WHITE_BALANCE);
     err |= demo_emit(&rec, &st, 4);
+    st.wb_tint_view = true;
+    err |= demo_emit(&rec, &st, 3);
     hui_rect_t pad = hui_layout_wb_tint_pad();
     int pcx = pad.x + pad.w / 2;
     int pcy = pad.y + pad.h / 2;

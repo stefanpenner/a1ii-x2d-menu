@@ -23,8 +23,9 @@ hui_rect_t hui_layout_l0_ribbon_pill(int idx);
 hui_rect_t hui_layout_l0_speed_plate(void);
 hui_rect_t hui_layout_l0_speed_fader(void);
 
-/* L1 Dashboard Flush Hairline Matrix Geometry */
-hui_rect_t hui_layout_dock_tab(int tab_idx);
+/* L1 Single 76px Bottom Thumb Bar & Hasselblad 2x2 Category Hub Geometry */
+hui_rect_t hui_layout_dock_tab(int tab_idx); /* 0=Mode/Ctrl, 1=Sections, 2=Find, 3=Close */
+hui_rect_t hui_layout_hub_card(int idx);     /* 0=Capture, 1=Focus, 2=Video, 3=System */
 hui_rect_t hui_layout_tile(hui_tab_t tab, int tile_idx);
 hui_rect_t hui_layout_system_exit_btn(void);
 
@@ -38,13 +39,17 @@ hui_rect_t hui_layout_picker_plus_btn(void);
 hui_rect_t hui_layout_picker_preset_btn(int idx, int count);
 hui_rect_t hui_layout_picker_inline_btn(int idx, int count);
 
-/* L2 White Balance Unified Kelvin + 2D A-B / G-M Tint Pad Geometry */
+/* L2 White Balance Split 2-View (TEMP | Giant 2D TINT) Geometry */
 hui_rect_t hui_layout_wb_scale_track(void);
 hui_rect_t hui_layout_wb_minus_btn(void);
 hui_rect_t hui_layout_wb_plus_btn(void);
 hui_rect_t hui_layout_wb_preset_btn(int idx, int count);
+hui_rect_t hui_layout_wb_mode_card(void);
+hui_rect_t hui_layout_wb_tint_card(void);
 hui_rect_t hui_layout_wb_tint_pad(void);
 hui_rect_t hui_layout_wb_tint_reset_btn(void);
+hui_rect_t hui_layout_wb_tint_awb_btn(void);
+hui_rect_t hui_layout_wb_tint_back_btn(void);
 hui_rect_t hui_layout_picker_wb_mode_btn(int idx, int count);
 hui_rect_t hui_layout_wb_awb_prio_btn(int idx);
 

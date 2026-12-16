@@ -250,35 +250,45 @@ static void test_l3_swiss_table_controls(void) {
     hui_state_t st;
     hui_state_init(&st, &b);
 
-    /* Open L3 Video Log & Optics (row 0 = 3-seg Log Exposure Mode, row 1 = toggle Gamma Assist, row 2 = vernier De-Squeeze) */
+    /* Open L3 Video Log & Optics (paginated 4 giant rows/page: page 0 = rows 0..3, page 1 = rows 4..5) */
     hui_open_l3_sheet(&st, HUI_L3_VIDEO_LOG_OPTICS, false);
     ASSERT_EQ(st.modal, HUI_MODAL_L3_SHEET);
+    ASSERT_EQ(st.l3_page, 0);
 
-    /* Click segment 2 ("Cine EI Quick") directly in row 0 */
-    hui_rect_t ctrl0 = hui_layout_l3_ctrl_col(0, 6);
-    hui_event_t tap_seg2 = {HUI_EVT_TOUCH_DOWN, ctrl0.x + (ctrl0.w * 5) / 6, ctrl0.y + 15};
+    /* Click segment 2 ("EI Quick") directly in row 0 */
+    hui_rect_t ctrl0 = hui_layout_l3_ctrl_col(0, HUI_L3_PAGE_SIZE);
+    hui_event_t tap_seg2 = {HUI_EVT_TOUCH_DOWN, ctrl0.x + (ctrl0.w * 5) / 6, ctrl0.y + ctrl0.h / 2};
     hui_handle_event(&st, tap_seg2);
     ASSERT_EQ(st.cam.cine_ei_mode_idx, 2);
 
     /* Click OFF side of row 1 toggle (Gamma Display Assist, default 1) */
-    hui_rect_t ctrl1 = hui_layout_l3_ctrl_col(1, 6);
-    hui_event_t tap_off = {HUI_EVT_TOUCH_DOWN, ctrl1.x + 20, ctrl1.y + 15};
+    hui_rect_t ctrl1 = hui_layout_l3_ctrl_col(1, HUI_L3_PAGE_SIZE);
+    hui_event_t tap_off = {HUI_EVT_TOUCH_DOWN, ctrl1.x + 20, ctrl1.y + ctrl1.h / 2};
     hui_handle_event(&st, tap_off);
     ASSERT_EQ(st.cam.gamma_disp_assist, 0);
 
     /* Drag row 2 inline vernier fader (Anamorphic De-Squeeze 0..5) to right edge */
-    hui_rect_t ctrl2 = hui_layout_l3_ctrl_col(2, 6);
-    hui_event_t tap_f = {HUI_EVT_TOUCH_DOWN, ctrl2.x + ctrl2.w - 6, ctrl2.y + 15};
-    hui_event_t rel_f = {HUI_EVT_TOUCH_UP,   ctrl2.x + ctrl2.w - 6, ctrl2.y + 15};
+    hui_rect_t ctrl2 = hui_layout_l3_ctrl_col(2, HUI_L3_PAGE_SIZE);
+    hui_event_t tap_f = {HUI_EVT_TOUCH_DOWN, ctrl2.x + ctrl2.w - 6, ctrl2.y + ctrl2.h / 2};
+    hui_event_t rel_f = {HUI_EVT_TOUCH_UP,   ctrl2.x + ctrl2.w - 6, ctrl2.y + ctrl2.h / 2};
     hui_handle_event(&st, tap_f);
     hui_handle_event(&st, rel_f);
     ASSERT_EQ(st.cam.desqueeze_idx, 5); /* 2.0x */
 
+    /* Page flip via header 1/2 button -> page 1, and Rear Dial back -> page 0 */
+    hui_rect_t pg_btn = hui_layout_picker_more_btn();
+    hui_event_t tap_pg = {HUI_EVT_TOUCH_DOWN, pg_btn.x + pg_btn.w / 2, pg_btn.y + pg_btn.h / 2};
+    hui_handle_event(&st, tap_pg);
+    ASSERT_EQ(st.l3_page, 1);
+    hui_event_t r_ccw = {HUI_EVT_DIAL_REAR_CCW, 0, 0};
+    hui_handle_event(&st, r_ccw);
+    ASSERT_EQ(st.l3_page, 0);
+
     /* Test Auto-Subject Pool bit toggle & non-empty guard */
     hui_open_l3_sheet(&st, HUI_L3_AUTO_SUBJECT_POOL, true);
     ASSERT_EQ(hui_auto_pool_active_count(&st), 7);
-    hui_rect_t p0 = hui_layout_l3_ctrl_col(0, 8);
-    hui_event_t mute_human = {HUI_EVT_TOUCH_DOWN, p0.x + 20, p0.y + 15}; /* OFF half */
+    hui_rect_t p0 = hui_layout_l3_ctrl_col(0, HUI_L3_PAGE_SIZE);
+    hui_event_t mute_human = {HUI_EVT_TOUCH_DOWN, p0.x + 20, p0.y + p0.h / 2}; /* OFF half */
     hui_handle_event(&st, mute_human);
     ASSERT_EQ(hui_auto_pool_active_count(&st), 6);
     for (int bit = 1; bit < 7; ++bit) hui_toggle_auto_pool_bit(&st, bit);
@@ -298,18 +308,54 @@ static void test_still_movie_profiles_wb_conflicts_find_ro(void) {
     ASSERT_EQ(hui_tab_tile_setting_ex(&st, HUI_TAB_CONTROL, 3), HUI_SET_AUDIO_GAIN);
     ASSERT_TRUE(st.toast_ticks > 0);
 
-    /* WB 2D Tint Pad */
+    /* Split 2-View WB: TEMP view -> tap 2D Tint Card -> Giant 384x384 Tint Pad -> Reset -> Back to TEMP */
     hui_open_setting_modal(&st, HUI_SET_WHITE_BALANCE);
+    ASSERT_TRUE(!st.wb_tint_view);
+    hui_rect_t tint_card = hui_layout_wb_tint_card();
+    hui_event_t open_tint = {HUI_EVT_TOUCH_DOWN, tint_card.x + tint_card.w / 2, tint_card.y + tint_card.h / 2};
+    hui_handle_event(&st, open_tint);
+    ASSERT_TRUE(st.wb_tint_view);
+
     hui_rect_t pad = hui_layout_wb_tint_pad();
     hui_event_t p_dn = {HUI_EVT_TOUCH_DOWN, pad.x + pad.w - 20, pad.y + 20};
+    hui_event_t p_up = {HUI_EVT_TOUCH_UP,   pad.x + pad.w - 20, pad.y + 20};
     hui_handle_event(&st, p_dn);
+    hui_handle_event(&st, p_up);
     ASSERT_TRUE(st.cam.wb_shift_ab > 0);
     ASSERT_TRUE(st.cam.wb_shift_gm > 0);
     hui_rect_t rst = hui_layout_wb_tint_reset_btn();
-    hui_event_t tap_rst = {HUI_EVT_TOUCH_DOWN, rst.x + 10, rst.y + 10};
+    hui_event_t tap_rst = {HUI_EVT_TOUCH_DOWN, rst.x + rst.w / 2, rst.y + rst.h / 2};
     hui_handle_event(&st, tap_rst);
     ASSERT_EQ(st.cam.wb_shift_ab, 0);
     ASSERT_EQ(st.cam.wb_shift_gm, 0);
+    hui_rect_t back_temp = hui_layout_wb_tint_back_btn();
+    hui_event_t tap_bt = {HUI_EVT_TOUCH_DOWN, back_temp.x + back_temp.w / 2, back_temp.y + back_temp.h / 2};
+    hui_handle_event(&st, tap_bt);
+    ASSERT_TRUE(!st.wb_tint_view);
+
+    /* Hasselblad 2x2 Category Hub: Dock SECTIONS -> Hub -> Tap VIDEO card -> Physical nav */
+    hui_close_modal(&st);
+    hui_rect_t sec_btn = hui_layout_dock_tab(1);
+    hui_event_t tap_sec = {HUI_EVT_TOUCH_DOWN, sec_btn.x + sec_btn.w / 2, sec_btn.y + sec_btn.h / 2};
+    hui_handle_event(&st, tap_sec);
+    ASSERT_EQ(st.modal, HUI_MODAL_HUB);
+    hui_rect_t vid_card = hui_layout_hub_card(2); /* VIDEO */
+    hui_event_t tap_vid = {HUI_EVT_TOUCH_DOWN, vid_card.x + vid_card.w / 2, vid_card.y + vid_card.h / 2};
+    hui_handle_event(&st, tap_vid);
+    ASSERT_EQ(st.modal, HUI_MODAL_NONE);
+    ASSERT_EQ(st.active_tab, HUI_TAB_VIDEO);
+    /* Physical D-pad + Center inside Hub -> SYSTEM */
+    hui_open_hub(&st);
+    st.hub_focus = 0;
+    hui_event_t k_r = {HUI_EVT_BTN_RIGHT, 0, 0};
+    hui_event_t k_d = {HUI_EVT_BTN_DOWN,  0, 0};
+    hui_event_t k_c = {HUI_EVT_BTN_CENTER, 0, 0};
+    hui_handle_event(&st, k_r);
+    hui_handle_event(&st, k_d);
+    ASSERT_EQ(st.hub_focus, 3);
+    hui_handle_event(&st, k_c);
+    ASSERT_EQ(st.active_tab, HUI_TAB_SYSTEM);
+    ASSERT_EQ(st.modal, HUI_MODAL_NONE);
 
     /* Conflict dimming & 1-tap safe resolution */
     st.cam.video_res_idx = 2; /* Open Gate */
@@ -338,6 +384,134 @@ static void test_still_movie_profiles_wb_conflicts_find_ro(void) {
     ASSERT_TRUE(!hui_setting_set(&st, HUI_SET_STORAGE_INFO, 1));
 }
 
+static bool rect_in_bounds(hui_rect_t r) {
+    return r.w > 0 && r.h > 0 && r.x >= 0 && r.y >= 0 &&
+           (r.x + r.w) <= HUI_WIDTH && (r.y + r.h) <= HUI_HEIGHT;
+}
+
+static bool col_is_rgba4444_exact(uint32_t c) {
+    uint32_t r = (c >> 16) & 0xFFu;
+    uint32_t g = (c >> 8)  & 0xFFu;
+    uint32_t b =  c        & 0xFFu;
+    return ((r >> 4) == (r & 0xFu)) && ((g >> 4) == (g & 0xFu)) && ((b >> 4) == (b & 0xFu));
+}
+
+static void test_32in_hci_ergonomics_and_bounds(void) {
+    mock_ctx_t m;
+    hui_camera_backend_t b = make_backend(&m);
+    hui_state_t st;
+    hui_state_init(&st, &b);
+
+    /* Verify every layout rect fits strictly inside 640x480 with Zero-Sub-7mm ergonomics (>= 72px H) */
+    ASSERT_TRUE(rect_in_bounds(hui_layout_mode_mr_btn(&st)));
+    ASSERT_TRUE(rect_in_bounds(hui_layout_find_btn()));
+    ASSERT_TRUE(rect_in_bounds(hui_layout_close_btn()));
+    ASSERT_TRUE(hui_layout_close_btn().w >= 140 && hui_layout_close_btn().h >= 72);
+    ASSERT_TRUE(rect_in_bounds(hui_layout_picker_back_btn()));
+    ASSERT_TRUE(hui_layout_picker_back_btn().w >= 140 && hui_layout_picker_back_btn().h >= 72);
+    ASSERT_TRUE(rect_in_bounds(hui_layout_picker_more_btn()));
+    ASSERT_TRUE(hui_layout_picker_more_btn().w >= 118 && hui_layout_picker_more_btn().h >= 72);
+    ASSERT_TRUE(rect_in_bounds(hui_layout_picker_done_btn()));
+    ASSERT_TRUE(hui_layout_picker_done_btn().w >= 130 && hui_layout_picker_done_btn().h >= 72);
+    ASSERT_TRUE(rect_in_bounds(hui_layout_picker_scale_track()));
+    ASSERT_TRUE(hui_layout_picker_scale_track().h >= 130);
+    ASSERT_TRUE(rect_in_bounds(hui_layout_wb_scale_track()));
+    ASSERT_TRUE(hui_layout_wb_scale_track().h >= 130);
+    ASSERT_TRUE(rect_in_bounds(hui_layout_wb_mode_card()) && hui_layout_wb_mode_card().h >= 84);
+    ASSERT_TRUE(rect_in_bounds(hui_layout_wb_tint_card()) && hui_layout_wb_tint_card().h >= 84);
+    ASSERT_TRUE(rect_in_bounds(hui_layout_wb_tint_pad()));
+    ASSERT_TRUE(hui_layout_wb_tint_pad().w >= 380 && hui_layout_wb_tint_pad().h >= 380);
+    ASSERT_TRUE(rect_in_bounds(hui_layout_wb_tint_reset_btn()));
+    ASSERT_TRUE(hui_layout_wb_tint_reset_btn().w >= 200 && hui_layout_wb_tint_reset_btn().h >= 84);
+    ASSERT_TRUE(rect_in_bounds(hui_layout_wb_tint_awb_btn()) && hui_layout_wb_tint_awb_btn().h >= 84);
+    ASSERT_TRUE(rect_in_bounds(hui_layout_wb_tint_back_btn()) && hui_layout_wb_tint_back_btn().h >= 76);
+    ASSERT_TRUE(rect_in_bounds(hui_layout_storage_routing_btn()) && hui_layout_storage_routing_btn().h >= 72);
+    ASSERT_TRUE(rect_in_bounds(hui_layout_system_exit_btn()) && hui_layout_system_exit_btn().h >= 72);
+    ASSERT_TRUE(rect_in_bounds(hui_layout_l0_speed_plate()));
+    ASSERT_TRUE(rect_in_bounds(hui_layout_l0_speed_fader()));
+
+    for (int i = 0; i < 4; ++i) {
+        hui_rect_t d = hui_layout_dock_tab(i);
+        ASSERT_TRUE(rect_in_bounds(d) && d.w >= 150 && d.h >= 76);
+        hui_rect_t h = hui_layout_hub_card(i);
+        ASSERT_TRUE(rect_in_bounds(h) && h.w >= 300 && h.h >= 190);
+        hui_rect_t p = hui_layout_picker_preset_btn(i, 4);
+        ASSERT_TRUE(rect_in_bounds(p) && p.w >= 140 && p.h >= 74);
+        hui_rect_t wbp = hui_layout_wb_preset_btn(i, 4);
+        ASSERT_TRUE(rect_in_bounds(wbp) && wbp.w >= 140 && wbp.h >= 74);
+    }
+    for (int i = 0; i < HUI_TAB_COUNT; ++i) {
+        for (int t = 0; t < 6; ++t) {
+            hui_rect_t tr = hui_layout_tile((hui_tab_t)i, t);
+            ASSERT_TRUE(rect_in_bounds(tr) && tr.w >= 200 && tr.h >= 150);
+        }
+    }
+    for (int i = 0; i < 7; ++i) {
+        ASSERT_TRUE(rect_in_bounds(hui_layout_l0_ribbon_pill(i)));
+    }
+    for (int i = 0; i < 5; ++i) {
+        hui_rect_t pm = hui_layout_profile_mode_btn(i);
+        ASSERT_TRUE(rect_in_bounds(pm) && pm.h >= 72);
+    }
+    for (int i = 0; i < HUI_PROFILE_COUNT; ++i) ASSERT_TRUE(rect_in_bounds(hui_layout_profile_card(i)));
+    for (int i = 0; i < HUI_FIND_CAT_COUNT; ++i) {
+        hui_rect_t ft = hui_layout_find_cat_tab(i);
+        ASSERT_TRUE(rect_in_bounds(ft) && ft.h >= 72);
+    }
+    for (int i = 0; i < HUI_MAX_FIND_ITEMS; ++i) {
+        hui_rect_t fc = hui_layout_find_card(i);
+        ASSERT_TRUE(rect_in_bounds(fc) && fc.h >= 94);
+    }
+    for (int i = 0; i < 9; ++i) {
+        hui_rect_t oc = hui_layout_picker_option_card(i, 9, true);
+        ASSERT_TRUE(rect_in_bounds(oc) && oc.h >= 84);
+    }
+    for (int i = 0; i < HUI_L3_PAGE_SIZE; ++i) {
+        hui_rect_t lr = hui_layout_l3_card(i, HUI_L3_PAGE_SIZE);
+        hui_rect_t lc = hui_layout_l3_ctrl_col(i, HUI_L3_PAGE_SIZE);
+        ASSERT_TRUE(rect_in_bounds(lr) && lr.h >= 90);
+        ASSERT_TRUE(rect_in_bounds(lc) && lc.h >= 56);
+    }
+
+    /* Scale ruler tap-to-jump + symmetric drag */
+    hui_state_set_overlay(&st, true);
+    hui_setting_set(&st, HUI_SET_ISO, 10);
+    hui_open_setting_modal(&st, HUI_SET_ISO);
+    hui_rect_t trk = hui_layout_picker_scale_track();
+    int cx = trk.x + trk.w / 2;
+    int step = hui_layout_scale_step_px(HUI_SET_ISO);
+    hui_event_t tap_dn = {HUI_EVT_TOUCH_DOWN, cx + step * 2, trk.y + 40};
+    hui_event_t tap_up = {HUI_EVT_TOUCH_UP,   cx + step * 2, trk.y + 40};
+    hui_handle_event(&st, tap_dn);
+    hui_handle_event(&st, tap_up);
+    ASSERT_EQ(st.cam.iso_idx, 12);
+
+    /* L1 tile press-highlight, slide-off cancel, tap-open, and horizontal swipe tab switch */
+    hui_close_modal(&st);
+    ASSERT_EQ(st.active_tab, HUI_TAB_CONTROL);
+    hui_rect_t t0 = hui_layout_tile(HUI_TAB_CONTROL, 0);
+    hui_event_t p_dn = {HUI_EVT_TOUCH_DOWN, t0.x + 20, t0.y + 20};
+    hui_event_t p_mv = {HUI_EVT_TOUCH_MOVE, t0.x + 260, t0.y + 20}; /* slide outside */
+    hui_event_t p_up = {HUI_EVT_TOUCH_UP,   t0.x + 260, t0.y + 20};
+    hui_handle_event(&st, p_dn);
+    ASSERT_EQ(st.pressed_tile, 0);
+    hui_handle_event(&st, p_mv);
+    ASSERT_EQ(st.pressed_tile, -1); /* cancelled highlight */
+    hui_handle_event(&st, p_up);
+    ASSERT_EQ(st.modal, HUI_MODAL_NONE); /* did NOT accidentally open modal */
+    /* Swipe right -> switched tab backwards to SYSTEM */
+    ASSERT_EQ(st.active_tab, HUI_TAB_SYSTEM);
+
+    /* Clean tap-and-release inside tile 0 opens modal */
+    hui_switch_tab(&st, HUI_TAB_CONTROL);
+    hui_event_t c_dn = {HUI_EVT_TOUCH_DOWN, t0.x + 40, t0.y + 40};
+    hui_event_t c_up = {HUI_EVT_TOUCH_UP,   t0.x + 42, t0.y + 41};
+    hui_handle_event(&st, c_dn);
+    hui_handle_event(&st, c_up);
+    ASSERT_EQ(st.modal, HUI_MODAL_PICKER_SCALE);
+    ASSERT_EQ(st.picker_setting, HUI_SET_SHUTTER);
+}
+
 static void test_themes_and_render_smoke(void) {
     static uint32_t fb[HUI_WIDTH * HUI_HEIGHT];
     hui_state_t st;
@@ -346,9 +520,14 @@ static void test_themes_and_render_smoke(void) {
     const hui_theme_colors_t *p0 = hui_theme_palette(HUI_THEME_OBSIDIAN);
     const hui_theme_colors_t *p1 = hui_theme_palette(HUI_THEME_SUNLIGHT);
     const hui_theme_colors_t *p2 = hui_theme_palette(HUI_THEME_NIGHT_RED);
-    ASSERT_EQ((int)p0->bg_canvas, (int)0xFF040406u);
-    ASSERT_EQ((int)p0->bg_chrome, (int)0xFF121318u);
-    ASSERT_TRUE(p0->bg_canvas != p1->bg_canvas);
+    ASSERT_EQ((int)p0->bg_canvas, (int)0xFF000000u);
+    ASSERT_EQ((int)p0->bg_chrome, (int)0xFF111111u);
+    ASSERT_TRUE(col_is_rgba4444_exact(p0->bg_canvas));
+    ASSERT_TRUE(col_is_rgba4444_exact(p0->surface));
+    ASSERT_TRUE(col_is_rgba4444_exact(p0->surface_focus));
+    ASSERT_TRUE(col_is_rgba4444_exact(p0->accent));
+    ASSERT_TRUE(col_is_rgba4444_exact(p0->text_second));
+    ASSERT_TRUE(p0->surface != p1->surface);
     ASSERT_TRUE(p2->is_night_red);
     ASSERT_TRUE(!p0->is_night_red);
 
@@ -361,7 +540,11 @@ static void test_themes_and_render_smoke(void) {
         }
     }
 
-    /* Smoke render EV Histogram, WB Spectral Pad, L3 Swiss Table, L0 Full/Minimal/Clean + Speed-Edit */
+    /* Smoke render Hub, EV Histogram, WB Temp + Tint Pad, Storage RO, L3 Paginated Table, L0 HUD + Speed-Edit */
+    hui_open_hub(&st);
+    hui_render(&st, fb);
+    ASSERT_EQ((int)(fb[HUI_WIDTH * 200 + 200] >> 24), 0xFF);
+
     hui_open_setting_modal(&st, HUI_SET_EV_COMP);
     hui_render(&st, fb);
     ASSERT_EQ((int)(fb[HUI_WIDTH * 120 + (HUI_WIDTH * 3) / 4] >> 24), 0xFF);
@@ -369,6 +552,14 @@ static void test_themes_and_render_smoke(void) {
     hui_open_setting_modal(&st, HUI_SET_WHITE_BALANCE);
     hui_render(&st, fb);
     ASSERT_EQ((int)(fb[HUI_WIDTH * 200 + (HUI_WIDTH * 4) / 5] >> 24), 0xFF);
+    st.wb_tint_view = true;
+    hui_render(&st, fb);
+    ASSERT_EQ((int)(fb[HUI_WIDTH * 240 + 200] >> 24), 0xFF);
+    st.wb_tint_view = false;
+
+    hui_open_setting_modal(&st, HUI_SET_STORAGE_INFO);
+    hui_render(&st, fb);
+    ASSERT_EQ((int)(fb[HUI_WIDTH * 200 + 160] >> 24), 0xFF);
 
     hui_open_l3_sheet(&st, HUI_L3_VIDEO_LOG_OPTICS, false);
     hui_render(&st, fb);
@@ -390,6 +581,7 @@ int main(void) {
     test_histogram_shifts_with_ev();
     test_l3_swiss_table_controls();
     test_still_movie_profiles_wb_conflicts_find_ro();
+    test_32in_hci_ergonomics_and_bounds();
     test_themes_and_render_smoke();
 
     printf("HUI Optical Monolith Unit Tests: %d passed, %d failed\n", g_pass, g_fail);
