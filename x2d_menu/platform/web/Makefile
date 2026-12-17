@@ -1,0 +1,36 @@
+ZIG      ?= zig
+OUT_WASM := ../../../docs/hui_menu.wasm
+
+CORE_SRCS := \
+	../../core/hui_gfx.c \
+	../../core/hui_icons.c \
+	../../core/hui_state.c \
+	../../core/hui_render.c \
+	../../core/hui_input.c
+
+CFLAGS := \
+	-target wasm32-freestanding \
+	-std=c99 \
+	-Os \
+	-ffreestanding \
+	-fno-builtin \
+	-Wall -Wextra -Werror \
+	-I../../core
+
+LDFLAGS := \
+	-Wl,--no-entry \
+	-Wl,--export-dynamic \
+	-Wl,--strip-all \
+	-Wl,--initial-memory=4194304
+
+.PHONY: all clean
+
+all: $(OUT_WASM)
+
+$(OUT_WASM): hui_web_wasm.c $(CORE_SRCS) ../../core/*.h
+	@mkdir -p $(dir $(OUT_WASM))
+	$(ZIG) cc $(CFLAGS) hui_web_wasm.c $(CORE_SRCS) $(LDFLAGS) -o $(OUT_WASM)
+	@ls -lh $(OUT_WASM)
+
+clean:
+	rm -f $(OUT_WASM)
