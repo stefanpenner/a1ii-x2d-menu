@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Sony α1 II — Hasselblad X2D-Style Menu Emulator</title>
   <style>
     :root {
@@ -22,19 +23,32 @@
       --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
     }
 
-    * { box-sizing: border-box; }
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html {
+      touch-action: manipulation;
+      -webkit-text-size-adjust: 100%;
+    }
 
     body {
       margin: 0;
       min-height: 100vh;
+      min-height: 100dvh;
       background: radial-gradient(circle at 50% 0%, #171a22 0%, var(--bg) 68%);
       color: var(--text);
       font-family: var(--sans);
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 24px 16px 40px;
+      padding: max(20px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
       -webkit-font-smoothing: antialiased;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: manipulation;
     }
 
     header {
@@ -94,6 +108,7 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
+      min-width: 0;
     }
 
     .lcd-bezel {
@@ -103,11 +118,16 @@
       border: 1px solid #2b2e37;
       box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.85);
       position: relative;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
     }
 
     #lcd {
       display: block;
       width: 100%;
+      max-width: 100%;
       height: auto;
       aspect-ratio: 4 / 3;
       background: #000;
@@ -116,6 +136,7 @@
       touch-action: none;
       user-select: none;
       -webkit-user-select: none;
+      -webkit-touch-callout: none;
       image-rendering: pixelated;
       image-rendering: crisp-edges;
     }
@@ -204,6 +225,10 @@
       font-size: 0.76rem;
       font-family: var(--sans);
       cursor: pointer;
+      touch-action: manipulation;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
     }
 
     .mini-btn:hover { background: var(--btn-hover); }
@@ -214,6 +239,7 @@
       display: flex;
       flex-direction: column;
       gap: 11px;
+      min-width: 0;
     }
 
     .ctrl-group {
@@ -221,6 +247,7 @@
       border: 1px solid #23262e;
       border-radius: 10px;
       padding: 10px;
+      min-width: 0;
     }
 
     .ctrl-label {
@@ -251,6 +278,9 @@
       cursor: pointer;
       text-align: center;
       user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: manipulation;
       transition: background 0.08s, border-color 0.08s, transform 0.05s;
     }
 
@@ -393,12 +423,69 @@
 
     @media (max-width: 820px) {
       .camera-shell {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
         padding: 12px;
       }
       .controls-col {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 560px) {
+      body {
+        padding: max(10px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+      }
+      header {
+        margin-bottom: 10px;
+      }
+      header .subtitle {
+        display: none;
+      }
+      .camera-shell {
+        padding: 8px;
+        gap: 10px;
+        border-radius: 12px;
+      }
+      .lcd-bezel {
+        padding: 4px;
+        border-radius: 8px;
+      }
+      .controls-col {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .ctrl-group {
+        padding: 8px;
+      }
+      .ctrl-label span:last-child {
+        display: none;
+      }
+      .cam-btn {
+        padding: 8px 4px;
+        font-size: 0.74rem;
+      }
+      .cam-btn .kbd {
+        display: none;
+      }
+      .dial-row {
+        grid-template-columns: 30px minmax(0, 1fr) 30px;
+        gap: 4px;
+      }
+      .dial-name {
+        font-size: 0.68rem;
+        padding: 6px 2px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .dpad {
+        width: 118px;
+        grid-template-rows: repeat(3, 32px);
+      }
+      .status-strip {
+        padding: 7px 9px;
+        gap: 6px;
       }
     }
   </style>
@@ -573,38 +660,95 @@
       }
       requestAnimationFrame(frame);
 
-      // Pointer / touch mapping onto 640x480 canvas
-      let activePointer = null;
+      // Prevent iOS Safari selection, context menus, and pinch-zoom inside the camera shell
+      const shell = document.querySelector(".camera-shell");
+      shell.addEventListener("selectstart", (e) => e.preventDefault());
+      shell.addEventListener("contextmenu", (e) => e.preventDefault());
+      shell.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
+      shell.addEventListener("gesturechange", (e) => e.preventDefault(), { passive: false });
+      document.querySelector(".lcd-bezel").addEventListener("touchstart", (e) => {
+        if (e.target !== canvas) e.preventDefault();
+      }, { passive: false });
 
-      function canvasCoords(e) {
+      // Pointer & iOS Touch mapping onto 640x480 canvas
+      let activePointer = null;
+      let activeTouchId = null;
+
+      function coordsFromClient(clientX, clientY) {
         const rect = canvas.getBoundingClientRect();
-        const x = Math.round(((e.clientX - rect.left) / rect.width) * width);
-        const y = Math.round(((e.clientY - rect.top) / rect.height) * height);
+        const x = Math.round(((clientX - rect.left) / rect.width) * width);
+        const y = Math.round(((clientY - rect.top) / rect.height) * height);
         return [
           Math.max(0, Math.min(width - 1, x)),
           Math.max(0, Math.min(height - 1, y))
         ];
       }
 
+      // Dedicated non-passive touch listeners so iOS Safari never zooms, scrolls, or selects on canvas
+      function findTouch(touchList, id) {
+        for (let i = 0; i < touchList.length; i++) {
+          if (touchList[i].identifier === id) return touchList[i];
+        }
+        return null;
+      }
+
+      canvas.addEventListener("touchstart", (e) => {
+        e.preventDefault();
+        if (activeTouchId !== null) return;
+        const t = e.changedTouches[0];
+        if (!t) return;
+        activeTouchId = t.identifier;
+        const [x, y] = coordsFromClient(t.clientX, t.clientY);
+        wasm.hui_web_touch(0, x, y);
+        present();
+      }, { passive: false });
+
+      canvas.addEventListener("touchmove", (e) => {
+        e.preventDefault();
+        if (activeTouchId === null) return;
+        const t = findTouch(e.changedTouches, activeTouchId) || findTouch(e.touches, activeTouchId);
+        if (!t) return;
+        const [x, y] = coordsFromClient(t.clientX, t.clientY);
+        wasm.hui_web_touch(1, x, y);
+        present();
+      }, { passive: false });
+
+      function endTouch(e) {
+        e.preventDefault();
+        if (activeTouchId === null) return;
+        const t = findTouch(e.changedTouches, activeTouchId);
+        if (!t) return;
+        activeTouchId = null;
+        const [x, y] = coordsFromClient(t.clientX, t.clientY);
+        wasm.hui_web_touch(2, x, y);
+        present();
+      }
+
+      canvas.addEventListener("touchend", endTouch, { passive: false });
+      canvas.addEventListener("touchcancel", endTouch, { passive: false });
+
+      // Mouse / pen via Pointer Events (touch handled above)
       canvas.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "touch") return;
         if (e.button !== 0 && e.pointerType === "mouse") return;
+        e.preventDefault();
         activePointer = e.pointerId;
         canvas.setPointerCapture(e.pointerId);
-        const [x, y] = canvasCoords(e);
+        const [x, y] = coordsFromClient(e.clientX, e.clientY);
         wasm.hui_web_touch(0, x, y);
         present();
       });
 
       canvas.addEventListener("pointermove", (e) => {
-        if (activePointer !== e.pointerId) return;
-        const [x, y] = canvasCoords(e);
+        if (e.pointerType === "touch" || activePointer !== e.pointerId) return;
+        const [x, y] = coordsFromClient(e.clientX, e.clientY);
         wasm.hui_web_touch(1, x, y);
         present();
       });
 
       function endPointer(e) {
-        if (activePointer !== e.pointerId) return;
-        const [x, y] = canvasCoords(e);
+        if (e.pointerType === "touch" || activePointer !== e.pointerId) return;
+        const [x, y] = coordsFromClient(e.clientX, e.clientY);
         activePointer = null;
         wasm.hui_web_touch(2, x, y);
         present();
