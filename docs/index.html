@@ -12,10 +12,13 @@
       --body: #181a1f;
       --body-edge: #282b33;
       --well: #090a0d;
-      --btn: #23262e;
-      --btn-hover: #2d313b;
+      --btn: #22252d;
+      --btn-hover: #2c303a;
       --btn-active: #393e4a;
       --accent: #f26522;
+      --red: #e53935;
+      --green: #4cd98b;
+      --amber: #f5c242;
       --text: #eceef2;
       --muted: #8b919e;
       --dim: #5d6370;
@@ -43,7 +46,7 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: max(20px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+      padding: max(18px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
       -webkit-font-smoothing: antialiased;
       -webkit-user-select: none;
       user-select: none;
@@ -53,18 +56,18 @@
 
     header {
       width: 100%;
-      max-width: 920px;
+      max-width: 1000px;
       display: flex;
       align-items: baseline;
       justify-content: space-between;
       gap: 12px;
       flex-wrap: wrap;
-      margin-bottom: 18px;
+      margin-bottom: 14px;
     }
 
     header h1 {
       margin: 0;
-      font-size: 1.05rem;
+      font-size: 1.02rem;
       font-weight: 600;
       letter-spacing: -0.01em;
     }
@@ -73,15 +76,14 @@
       color: var(--muted);
       font-weight: 400;
       margin-left: 8px;
-      font-size: 0.9rem;
+      font-size: 0.88rem;
     }
 
     header a {
       color: var(--muted);
       text-decoration: none;
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       border-bottom: 1px solid transparent;
-      transition: color 0.12s, border-color 0.12s;
     }
 
     header a:hover {
@@ -92,15 +94,239 @@
     /* Camera housing */
     .camera-shell {
       width: 100%;
-      max-width: 920px;
-      background: linear-gradient(180deg, #1d2026 0%, var(--body) 100%);
+      max-width: 1000px;
+      background: linear-gradient(180deg, #1e2128 0%, var(--body) 100%);
       border: 1px solid var(--body-edge);
       border-radius: 16px;
-      padding: 18px;
+      padding: 14px;
       box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* ---- Top Plate (Drive / Focus / Mode / Still-Movie / C1-C2-C5 / REC / Shutter / PWR) ---- */
+    .top-plate {
+      background: var(--well);
+      border: 1px solid #242730;
+      border-radius: 11px;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .top-cluster {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .mini-dial {
+      display: inline-flex;
+      align-items: center;
+      background: #14161b;
+      border: 1px solid #2c303b;
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .mini-dial .dial-lbl {
+      font-size: 0.67rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding: 0 6px;
+      white-space: nowrap;
+    }
+
+    .mini-dial button {
+      background: var(--btn);
+      color: var(--text);
+      border: 1px solid #323643;
+      border-radius: 5px;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .mini-dial button:hover { background: var(--btn-hover); }
+    .mini-dial button:active { background: var(--btn-active); }
+
+    /* Mode Dial & Still/Movie Switch */
+    .seg-group {
+      display: inline-flex;
+      background: #14161b;
+      border: 1px solid #2c303b;
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .seg-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid transparent;
+      border-radius: 5px;
+      padding: 4px 7px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      font-family: var(--sans);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .seg-btn:hover { color: var(--text); background: #1e2129; }
+    .seg-btn.active {
+      background: #2b2f3b;
+      color: var(--text);
+      border-color: #464c5f;
+    }
+
+    .seg-btn.active.movie-mode {
+      border-color: rgba(229, 57, 53, 0.7);
+      color: #ff8a80;
+    }
+
+    /* Shutter, REC, Power, C-buttons */
+    .shutter-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #14161b;
+      border: 1px solid #2e3340;
+      border-radius: 999px;
+      padding: 3px 5px 3px 8px;
+    }
+
+    .shutter-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #4b505e 0%, #242730 70%, #171920 100%);
+      border: 2px solid #596072;
+      box-shadow: inset 0 1px 2px rgba(255,255,255,0.22), 0 2px 6px rgba(0,0,0,0.6);
+      color: #fff;
+      font-size: 0.62rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      touch-action: manipulation;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.06s, border-color 0.1s;
+    }
+
+    .shutter-btn:hover { border-color: #828ca3; }
+    .shutter-btn:active { transform: scale(0.93); border-color: var(--accent); }
+
+    .half-btn {
+      background: var(--btn);
+      color: var(--muted);
+      border: 1px solid #323643;
+      border-radius: 999px;
+      padding: 5px 8px;
+      font-size: 0.68rem;
+      font-weight: 600;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .half-btn:hover { color: var(--text); background: var(--btn-hover); }
+    .half-btn:active { background: #1e3328; color: var(--green); border-color: var(--green); }
+
+    .rec-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: #231618;
+      color: #ffb3b3;
+      border: 1px solid #5a2528;
+      border-radius: 999px;
+      padding: 6px 10px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .rec-btn .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--red);
+      box-shadow: 0 0 6px rgba(229, 57, 53, 0.7);
+    }
+
+    .rec-btn.recording {
+      background: #421417;
+      border-color: var(--red);
+      color: #fff;
+      box-shadow: 0 0 12px rgba(229, 57, 53, 0.35);
+    }
+
+    .pwr-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--btn);
+      color: var(--muted);
+      border: 1px solid #323643;
+      border-radius: 7px;
+      padding: 6px 8px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .pwr-btn .led {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #444954;
+    }
+
+    .pwr-btn.on .led {
+      background: var(--green);
+      box-shadow: 0 0 6px rgba(76, 217, 139, 0.7);
+    }
+
+    .c-pill {
+      background: var(--btn);
+      color: var(--text);
+      border: 1px solid #333846;
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .c-pill:hover { background: var(--btn-hover); }
+    .c-pill:active { background: var(--btn-active); }
+    .c-pill.c5 {
+      border-color: rgba(242, 101, 34, 0.55);
+      color: #ff9c6e;
+    }
+
+    /* ---- Main Rear Deck (LCD Left + Rear Plate Right) ---- */
+    .rear-deck {
       display: grid;
-      grid-template-columns: minmax(0, 640px) 220px;
-      gap: 18px;
+      grid-template-columns: minmax(0, 640px) minmax(240px, 1fr);
+      gap: 14px;
       align-items: start;
     }
 
@@ -114,14 +340,11 @@
     .lcd-bezel {
       background: #050507;
       border-radius: 10px;
-      padding: 10px;
+      padding: 9px;
       border: 1px solid #2b2e37;
       box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.85);
       position: relative;
       touch-action: none;
-      -webkit-user-select: none;
-      user-select: none;
-      -webkit-touch-callout: none;
     }
 
     #lcd {
@@ -134,22 +357,19 @@
       border-radius: 3px;
       cursor: pointer;
       touch-action: none;
-      user-select: none;
-      -webkit-user-select: none;
-      -webkit-touch-callout: none;
       image-rendering: pixelated;
       image-rendering: crisp-edges;
     }
 
     .loading-overlay {
       position: absolute;
-      inset: 10px;
+      inset: 9px;
       background: rgba(5, 5, 7, 0.9);
       display: flex;
       align-items: center;
       justify-content: center;
       font-family: var(--mono);
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       color: var(--muted);
       border-radius: 3px;
     }
@@ -162,11 +382,11 @@
       justify-content: space-between;
       gap: 10px;
       flex-wrap: wrap;
-      padding: 8px 12px;
+      padding: 8px 11px;
       background: var(--well);
       border: 1px solid #23262e;
       border-radius: 8px;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
     }
 
     .log-readout {
@@ -174,18 +394,19 @@
       color: var(--muted);
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
       min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+      flex: 1 1 200px;
     }
 
     .log-dot {
       width: 7px;
       height: 7px;
       border-radius: 50%;
-      background: #55ddaa;
+      background: var(--green);
       flex: none;
     }
 
@@ -197,48 +418,40 @@
     .status-tools {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       flex: none;
     }
 
     .toggle-label {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
       color: var(--muted);
       cursor: pointer;
-      user-select: none;
-      font-size: 0.78rem;
+      font-size: 0.76rem;
     }
 
-    .toggle-label input {
-      accent-color: var(--accent);
-      cursor: pointer;
-    }
+    .toggle-label input { accent-color: var(--accent); cursor: pointer; }
 
     .mini-btn {
       background: var(--btn);
       color: var(--text);
       border: 1px solid #303440;
       border-radius: 6px;
-      padding: 4px 9px;
-      font-size: 0.76rem;
+      padding: 4px 8px;
+      font-size: 0.74rem;
       font-family: var(--sans);
       cursor: pointer;
       touch-action: manipulation;
-      -webkit-user-select: none;
-      user-select: none;
-      -webkit-touch-callout: none;
     }
 
     .mini-btn:hover { background: var(--btn-hover); }
-    .mini-btn:active { background: var(--btn-active); }
 
-    /* Hardware controls column */
+    /* Rear plate controls */
     .controls-col {
       display: flex;
       flex-direction: column;
-      gap: 11px;
+      gap: 9px;
       min-width: 0;
     }
 
@@ -246,24 +459,24 @@
       background: var(--well);
       border: 1px solid #23262e;
       border-radius: 10px;
-      padding: 10px;
+      padding: 9px;
       min-width: 0;
     }
 
     .ctrl-label {
-      font-size: 0.68rem;
+      font-size: 0.65rem;
       text-transform: uppercase;
       letter-spacing: 0.08em;
       color: var(--dim);
-      margin-bottom: 8px;
+      margin-bottom: 7px;
       display: flex;
       justify-content: space-between;
     }
 
-    .btn-row {
+    .btn-grid-4 {
       display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 7px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
     }
 
     .cam-btn {
@@ -271,113 +484,133 @@
       color: var(--text);
       border: 1px solid #323643;
       border-radius: 7px;
-      padding: 9px 6px;
-      font-size: 0.78rem;
+      padding: 7px 5px;
+      font-size: 0.74rem;
       font-weight: 600;
       font-family: var(--sans);
       cursor: pointer;
       text-align: center;
-      user-select: none;
-      -webkit-user-select: none;
-      -webkit-touch-callout: none;
       touch-action: manipulation;
       transition: background 0.08s, border-color 0.08s, transform 0.05s;
     }
 
-    .cam-btn:hover {
-      background: var(--btn-hover);
-      border-color: #414757;
-    }
-
-    .cam-btn:active {
-      background: var(--btn-active);
-      transform: translateY(1px);
-    }
+    .cam-btn:hover { background: var(--btn-hover); border-color: #414757; }
+    .cam-btn:active { background: var(--btn-active); transform: translateY(1px); }
 
     .cam-btn.primary {
       border-color: rgba(242, 101, 34, 0.55);
       color: #ff9c6e;
     }
 
-    .cam-btn.primary:hover {
-      background: #2b211d;
-      border-color: var(--accent);
+    .cam-btn.lit-amber {
+      border-color: var(--amber);
+      color: var(--amber);
+      background: #272010;
     }
 
-    .cam-btn .kbd {
+    .cam-btn.lit-green {
+      border-color: var(--green);
+      color: var(--green);
+      background: #12261c;
+    }
+
+    .cam-btn .sub {
       display: block;
-      font-size: 0.65rem;
+      font-size: 0.6rem;
       font-weight: 400;
       font-family: var(--mono);
       color: var(--dim);
-      margin-top: 2px;
+      margin-top: 1px;
     }
 
-    /* D-pad */
-    .dpad {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      grid-template-rows: repeat(3, 38px);
-      gap: 5px;
-      width: 150px;
-      margin: 0 auto;
-    }
-
-    .dpad .cam-btn {
-      padding: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 0.85rem;
-    }
-
-    .dpad .ok-btn {
-      border-radius: 50%;
-      font-size: 0.72rem;
-      background: #2a2e38;
-      border-color: #454b5c;
-    }
-
-    .dpad-up    { grid-column: 2; grid-row: 1; }
-    .dpad-left  { grid-column: 1; grid-row: 2; }
-    .dpad-ok    { grid-column: 2; grid-row: 2; }
-    .dpad-right { grid-column: 3; grid-row: 2; }
-    .dpad-down  { grid-column: 2; grid-row: 3; }
-
-    /* Dials */
+    /* 4 Command Dials */
     .dial-row {
       display: grid;
-      grid-template-columns: 36px 1fr 36px;
+      grid-template-columns: 32px minmax(0, 1fr) 32px;
       align-items: center;
-      gap: 6px;
-      margin-bottom: 7px;
+      gap: 5px;
+      margin-bottom: 5px;
     }
 
     .dial-row:last-child { margin-bottom: 0; }
 
     .dial-name {
       text-align: center;
-      font-size: 0.75rem;
+      font-size: 0.72rem;
       color: var(--muted);
       background: #14161b;
       border: 1px dashed #2c303b;
       border-radius: 6px;
-      padding: 6px 4px;
-      user-select: none;
+      padding: 5px 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .dial-row .cam-btn {
-      padding: 6px 0;
-      font-size: 0.9rem;
+      padding: 5px 0;
+      font-size: 0.85rem;
     }
+
+    /* Sony Control Wheel + Multi-Selector */
+    .wheel-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .wheel-spin {
+      width: 34px;
+      height: 54px;
+      padding: 0;
+      font-size: 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .wheel-ring {
+      display: grid;
+      grid-template-columns: repeat(3, 48px);
+      grid-template-rows: repeat(3, 38px);
+      gap: 4px;
+      padding: 6px;
+      border-radius: 18px;
+      background: #12141a;
+      border: 1px solid #2b2f3c;
+    }
+
+    .wheel-ring .cam-btn {
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1.05;
+      font-size: 0.74rem;
+    }
+
+    .wheel-ring .ok-btn {
+      border-radius: 50%;
+      background: #2b303c;
+      border-color: #495064;
+      font-size: 0.7rem;
+    }
+
+    .w-up    { grid-column: 2; grid-row: 1; }
+    .w-left  { grid-column: 1; grid-row: 2; }
+    .w-ok    { grid-column: 2; grid-row: 2; }
+    .w-right { grid-column: 3; grid-row: 2; }
+    .w-down  { grid-column: 2; grid-row: 3; }
 
     /* Shortcuts & notes */
     .footer-notes {
       width: 100%;
-      max-width: 920px;
-      margin-top: 16px;
+      max-width: 1000px;
+      margin-top: 12px;
       color: var(--muted);
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       line-height: 1.5;
     }
 
@@ -385,22 +618,21 @@
       background: rgba(24, 26, 31, 0.7);
       border: 1px solid #23262e;
       border-radius: 10px;
-      padding: 10px 14px;
+      padding: 9px 13px;
     }
 
     summary {
       cursor: pointer;
       font-weight: 500;
       color: var(--text);
-      user-select: none;
     }
 
     .kbd-grid {
       margin-top: 10px;
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-      gap: 6px 16px;
-      font-size: 0.78rem;
+      gap: 5px 16px;
+      font-size: 0.76rem;
     }
 
     .kbd-item {
@@ -417,14 +649,13 @@
       border: 1px solid #353a47;
       border-radius: 4px;
       padding: 1px 5px;
-      font-size: 0.72rem;
+      font-size: 0.7rem;
       color: var(--text);
     }
 
-    @media (max-width: 820px) {
-      .camera-shell {
+    @media (max-width: 860px) {
+      .rear-deck {
         grid-template-columns: minmax(0, 1fr);
-        padding: 12px;
       }
       .controls-col {
         display: grid;
@@ -434,152 +665,194 @@
 
     @media (max-width: 560px) {
       body {
-        padding: max(10px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+        padding: max(8px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
       }
-      header {
-        margin-bottom: 10px;
-      }
-      header .subtitle {
-        display: none;
-      }
-      .camera-shell {
-        padding: 8px;
-        gap: 10px;
-        border-radius: 12px;
-      }
-      .lcd-bezel {
-        padding: 4px;
-        border-radius: 8px;
-      }
+      header { margin-bottom: 8px; }
+      header .subtitle { display: none; }
+      .camera-shell { padding: 8px; gap: 8px; border-radius: 12px; }
+      .top-plate { padding: 7px 8px; gap: 6px; }
+      .lcd-bezel { padding: 4px; border-radius: 8px; }
       .controls-col {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: minmax(0, 1fr);
         gap: 8px;
       }
-      .ctrl-group {
-        padding: 8px;
+      .btn-grid-4 {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
       }
-      .ctrl-label span:last-child {
-        display: none;
+      .ctrl-group { padding: 8px; }
+      .ctrl-label span:last-child { display: none; }
+      .cam-btn { padding: 8px 3px; font-size: 0.72rem; }
+      .seg-btn { padding: 4px 5px; font-size: 0.66rem; }
+      .shutter-btn { width: 36px; height: 36px; }
+      .wheel-ring {
+        grid-template-columns: repeat(3, 46px);
+        grid-template-rows: repeat(3, 36px);
       }
-      .cam-btn {
-        padding: 8px 4px;
-        font-size: 0.74rem;
-      }
-      .cam-btn .kbd {
-        display: none;
-      }
-      .dial-row {
-        grid-template-columns: 30px minmax(0, 1fr) 30px;
-        gap: 4px;
-      }
-      .dial-name {
-        font-size: 0.68rem;
-        padding: 6px 2px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .dpad {
-        width: 118px;
-        grid-template-rows: repeat(3, 32px);
-      }
-      .status-strip {
-        padding: 7px 9px;
-        gap: 6px;
-      }
+      .status-strip { padding: 7px 8px; gap: 6px; }
     }
   </style>
 </head>
 <body>
   <header>
     <div>
-      <h1>Sony α1 II — X2D-Style Menu<span class="subtitle">WebAssembly Emulator (640×480)</span></h1>
+      <h1>Sony α1 II — X2D-Style Menu<span class="subtitle">Full Body WebAssembly Emulator</span></h1>
     </div>
     <a href="https://github.com/stefanpenner/a1ii-x2d-menu" target="_blank" rel="noopener">GitHub Repo &rarr;</a>
   </header>
 
   <main class="camera-shell">
-    <section class="screen-col">
-      <div class="lcd-bezel">
-        <canvas id="lcd" width="640" height="480" aria-label="Sony A1 II Menu Touchscreen"></canvas>
-        <div id="loading" class="loading-overlay">Loading hui_menu.wasm…</div>
+    <!-- Top Plate -->
+    <section class="top-plate" aria-label="Sony A1 II Top Plate Controls">
+      <div class="top-cluster">
+        <div class="mini-dial" data-scroll-dial="drive" title="Drive Mode Dial (Single / Hi+ 30fps / Hi / Mid / Lo)">
+          <button type="button" data-fn="drive-ccw" aria-label="Drive dial CCW">−</button>
+          <span class="dial-lbl">Drive</span>
+          <button type="button" data-fn="drive-cw" aria-label="Drive dial CW">+</button>
+        </div>
+
+        <div class="mini-dial" data-scroll-dial="focus" title="Focus Mode Dial (AF-S / AF-C / DMF / MF)">
+          <button type="button" data-fn="focus-ccw" aria-label="Focus dial CCW">−</button>
+          <span class="dial-lbl">Focus</span>
+          <button type="button" data-fn="focus-cw" aria-label="Focus dial CW">+</button>
+        </div>
+
+        <div class="seg-group" id="mode-dial" role="group" aria-label="Mode Dial">
+          <button type="button" class="seg-btn" data-mode="3">P</button>
+          <button type="button" class="seg-btn" data-mode="1">A</button>
+          <button type="button" class="seg-btn" data-mode="2">S</button>
+          <button type="button" class="seg-btn active" data-mode="0">M</button>
+          <button type="button" class="seg-btn" data-mode="4" title="Memory Recall 1">1</button>
+          <button type="button" class="seg-btn" data-mode="5" title="Memory Recall 2">2</button>
+          <button type="button" class="seg-btn" data-mode="6" title="Memory Recall 3">3</button>
+          <button type="button" class="seg-btn" data-mode="7" title="Memory Recall 4">4</button>
+        </div>
+
+        <div class="seg-group" id="sm-switch" role="group" aria-label="Still Movie S&Q Switch">
+          <button type="button" class="seg-btn active" data-sm="0">STILL</button>
+          <button type="button" class="seg-btn" data-sm="1">MOVIE</button>
+          <button type="button" class="seg-btn" data-sm="2">S&amp;Q</button>
+        </div>
       </div>
 
-      <div class="status-strip">
-        <div class="log-readout" title="Simulated camera backend callback output">
-          <span class="log-dot"></span>
-          <span>Backend: <strong id="log-text">Ready — click or drag on the screen</strong></span>
+      <div class="top-cluster">
+        <button type="button" class="c-pill" data-c="1" title="C1 — Focus tab">C1</button>
+        <button type="button" class="c-pill" data-c="2" title="C2 — Capture tab">C2</button>
+        <button type="button" class="c-pill c5" data-c="5" title="Front C5 — Speed Boost">C5</button>
+
+        <button type="button" class="rec-btn" id="btn-rec" title="Movie Record button">
+          <span class="dot"></span>REC
+        </button>
+
+        <div class="shutter-wrap" title="2-stage Shutter Release (Space = Capture)">
+          <button type="button" class="half-btn" id="btn-half" title="Half-press Shutter (AF Lock)">AF½</button>
+          <button type="button" class="shutter-btn" id="btn-shutter" aria-label="Shutter Release">SHOT</button>
         </div>
-        <div class="status-tools">
-          <label class="toggle-label" title="Simulate the Sony A1 II 16-bit RGBA4444 hardware OSD quantization">
-            <input type="checkbox" id="chk-4444">
-            16-bit RGBA4444
-          </label>
-          <button type="button" class="mini-btn" id="btn-png">Save PNG</button>
-        </div>
+
+        <button type="button" class="pwr-btn on" id="btn-pwr" title="Power ON / OFF">
+          <span class="led"></span>PWR
+        </button>
       </div>
     </section>
 
-    <aside class="controls-col" aria-label="Simulated camera buttons and dials">
-      <div class="ctrl-group">
-        <div class="ctrl-label"><span>Camera Buttons</span><span>Keys</span></div>
-        <div class="btn-row">
-          <button type="button" class="cam-btn primary" data-evt="9">MENU<span class="kbd">M</span></button>
-          <button type="button" class="cam-btn" data-evt="11">BACK<span class="kbd">Esc</span></button>
-          <button type="button" class="cam-btn" data-evt="20">DISP<span class="kbd">I</span></button>
-          <button type="button" class="cam-btn" data-evt="10">Fn<span class="kbd">F</span></button>
+    <!-- Main Rear Deck -->
+    <div class="rear-deck">
+      <section class="screen-col">
+        <div class="lcd-bezel">
+          <canvas id="lcd" width="640" height="480" aria-label="Sony A1 II 640x480 Touchscreen"></canvas>
+          <div id="loading" class="loading-overlay">Loading hui_menu.wasm…</div>
         </div>
-      </div>
 
-      <div class="ctrl-group">
-        <div class="ctrl-label"><span>D-Pad</span><span>Arrows / Enter</span></div>
-        <div class="dpad">
-          <button type="button" class="cam-btn dpad-up"    data-evt="4" aria-label="Up">▲</button>
-          <button type="button" class="cam-btn dpad-left"  data-evt="6" aria-label="Left">◀</button>
-          <button type="button" class="cam-btn dpad-ok ok-btn" data-evt="8">OK</button>
-          <button type="button" class="cam-btn dpad-right" data-evt="7" aria-label="Right">▶</button>
-          <button type="button" class="cam-btn dpad-down"  data-evt="5" aria-label="Down">▼</button>
+        <div class="status-strip">
+          <div class="log-readout" title="Simulated camera backend output">
+            <span class="log-dot" id="status-dot"></span>
+            <span><strong id="log-text">Ready — tap screen or camera buttons</strong></span>
+          </div>
+          <div class="status-tools">
+            <label class="toggle-label" title="Simulate the A1 II 16-bit RGBA4444 hardware OSD quantization">
+              <input type="checkbox" id="chk-4444">
+              16-bit OSD
+            </label>
+            <button type="button" class="mini-btn" id="btn-png">PNG</button>
+          </div>
         </div>
-      </div>
+      </section>
 
-      <div class="ctrl-group">
-        <div class="ctrl-label"><span>Dials</span><span>Scroll / [ ]</span></div>
-        <div class="dial-row" data-dial="front">
-          <button type="button" class="cam-btn" data-evt="17" aria-label="Front dial CCW">−</button>
-          <div class="dial-name" title="Scroll wheel over dial to turn">Front Dial</div>
-          <button type="button" class="cam-btn" data-evt="16" aria-label="Front dial CW">+</button>
+      <aside class="controls-col" aria-label="Sony A1 II Rear Plate Controls">
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>Rear Upper</span><span>M · AF · AE</span></div>
+          <div class="btn-grid-4">
+            <button type="button" class="cam-btn primary" data-evt="9">MENU<span class="sub">M</span></button>
+            <button type="button" class="cam-btn" data-c="3">C3<span class="sub">Video</span></button>
+            <button type="button" class="cam-btn" id="btn-afon">AF-ON<span class="sub">Track</span></button>
+            <button type="button" class="cam-btn" id="btn-ael">AEL<span class="sub">Lock</span></button>
+          </div>
         </div>
-        <div class="dial-row" data-dial="rear">
-          <button type="button" class="cam-btn" data-evt="19" aria-label="Rear dial CCW">−</button>
-          <div class="dial-name" title="Scroll wheel over dial to turn">Rear Dial</div>
-          <button type="button" class="cam-btn" data-evt="18" aria-label="Rear dial CW">+</button>
-        </div>
-      </div>
 
-      <div class="ctrl-group">
-        <div class="ctrl-label"><span>Quick Jump</span></div>
-        <div class="btn-row">
-          <button type="button" class="cam-btn" data-action="hub">Sections</button>
-          <button type="button" class="cam-btn" data-action="find">Find<span class="kbd">G</span></button>
-          <button type="button" class="cam-btn" data-action="profiles">Profiles<span class="kbd">R</span></button>
-          <button type="button" class="cam-btn" data-action="theme">Theme<span class="kbd">T</span></button>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>Command Dials</span><span>Scroll / [ ]</span></div>
+          <div class="dial-row" data-scroll-dial="front">
+            <button type="button" class="cam-btn" data-evt="17" aria-label="Front dial CCW">−</button>
+            <div class="dial-name">Front Dial</div>
+            <button type="button" class="cam-btn" data-evt="16" aria-label="Front dial CW">+</button>
+          </div>
+          <div class="dial-row" data-scroll-dial="rear">
+            <button type="button" class="cam-btn" data-evt="19" aria-label="Rear dial L CCW">−</button>
+            <div class="dial-name">Rear Dial L</div>
+            <button type="button" class="cam-btn" data-evt="18" aria-label="Rear dial L CW">+</button>
+          </div>
+          <div class="dial-row" data-scroll-dial="ev">
+            <button type="button" class="cam-btn" data-fn="ev-ccw" aria-label="EV dial minus">−</button>
+            <div class="dial-name">±EV Dial</div>
+            <button type="button" class="cam-btn" data-fn="ev-cw" aria-label="EV dial plus">+</button>
+          </div>
+          <div class="dial-row" data-scroll-dial="iso">
+            <button type="button" class="cam-btn" data-fn="iso-ccw" aria-label="Rear dial R ISO minus">−</button>
+            <div class="dial-name">Rear R (ISO)</div>
+            <button type="button" class="cam-btn" data-fn="iso-cw" aria-label="Rear dial R ISO plus">+</button>
+          </div>
         </div>
-      </div>
-    </aside>
+
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>Control Wheel</span><span>Arrows / OK</span></div>
+          <div class="wheel-wrap">
+            <button type="button" class="cam-btn wheel-spin" data-evt="17" title="Spin control wheel CCW" aria-label="Wheel CCW">↺</button>
+            <div class="wheel-ring">
+              <button type="button" class="cam-btn w-up"    data-wheel="0">▲<span class="sub">DISP</span></button>
+              <button type="button" class="cam-btn w-left"  data-wheel="3">◀<span class="sub">DRV</span></button>
+              <button type="button" class="cam-btn w-ok ok-btn" data-evt="8">OK</button>
+              <button type="button" class="cam-btn w-right" data-wheel="1">▶<span class="sub">ISO</span></button>
+              <button type="button" class="cam-btn w-down"  data-wheel="2">▼<span class="sub">EV</span></button>
+            </div>
+            <button type="button" class="cam-btn wheel-spin" data-evt="16" title="Spin control wheel CW" aria-label="Wheel CW">↻</button>
+          </div>
+        </div>
+
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>Rear Lower</span><span>Fn · Play · Trash</span></div>
+          <div class="btn-grid-4">
+            <button type="button" class="cam-btn" data-evt="10">Fn<span class="sub">F</span></button>
+            <button type="button" class="cam-btn" id="btn-play">▶ PLAY<span class="sub">Review</span></button>
+            <button type="button" class="cam-btn" data-evt="11">🗑 BACK<span class="sub">Esc</span></button>
+            <button type="button" class="cam-btn" data-c="4">C4<span class="sub">System</span></button>
+          </div>
+        </div>
+      </aside>
+    </div>
   </main>
 
   <section class="footer-notes">
     <details>
-      <summary>Keyboard shortcuts &amp; tips</summary>
+      <summary>Keyboard shortcuts &amp; button notes</summary>
       <div class="kbd-grid">
         <div class="kbd-item"><span>Touch / Drag sliders &amp; WB pad</span><span><kbd>Click</kbd> / <kbd>Drag</kbd></span></div>
-        <div class="kbd-item"><span>Turn Front / Rear dial</span><span><kbd>[</kbd><kbd>]</kbd> / <kbd>-</kbd><kbd>=</kbd></span></div>
-        <div class="kbd-item"><span>Scroll over screen</span><span>Front dial (<kbd>Shift</kbd>=Rear)</span></div>
+        <div class="kbd-item"><span>Shutter release</span><span><kbd>Space</kbd></span></div>
         <div class="kbd-item"><span>Toggle Menu / Live View</span><span><kbd>M</kbd></span></div>
-        <div class="kbd-item"><span>Back / Unwind</span><span><kbd>Esc</kbd> / <kbd>Backspace</kbd></span></div>
-        <div class="kbd-item"><span>D-pad / Select</span><span><kbd>Arrows</kbd> / <kbd>Enter</kbd></span></div>
+        <div class="kbd-item"><span>Back / Trash unwind</span><span><kbd>Esc</kbd> / <kbd>Backspace</kbd></span></div>
+        <div class="kbd-item"><span>D-pad / OK</span><span><kbd>Arrows</kbd> / <kbd>Enter</kbd></span></div>
+        <div class="kbd-item"><span>Front / Rear L Dial</span><span><kbd>[</kbd><kbd>]</kbd> / <kbd>-</kbd><kbd>=</kbd></span></div>
+        <div class="kbd-item"><span>Scroll over screen</span><span>Front (<kbd>Shift</kbd>=Rear L)</span></div>
         <div class="kbd-item"><span>Jump to tabs 1–5</span><span><kbd>1</kbd>–<kbd>5</kbd></span></div>
-        <div class="kbd-item"><span>Live View HUD mode</span><span><kbd>I</kbd></span></div>
+        <div class="kbd-item"><span>DISP / Fn / Playback</span><span><kbd>I</kbd> / <kbd>F</kbd> / <kbd>V</kbd></span></div>
         <div class="kbd-item"><span>Live View Quick-Edit</span><span><kbd>S</kbd> <kbd>A</kbd> <kbd>E</kbd> <kbd>W</kbd></span></div>
         <div class="kbd-item"><span>Find / Profiles / Theme</span><span><kbd>G</kbd> / <kbd>R</kbd> / <kbd>T</kbd></span></div>
         <div class="kbd-item"><span>Save 640×480 PNG</span><span><kbd>P</kbd></span></div>
@@ -600,8 +873,13 @@
       const ctx = canvas.getContext("2d", { alpha: false });
       const loadingEl = document.getElementById("loading");
       const logEl = document.getElementById("log-text");
+      const statusDot = document.getElementById("status-dot");
       const chk4444 = document.getElementById("chk-4444");
       const btnPng = document.getElementById("btn-png");
+      const btnRec = document.getElementById("btn-rec");
+      const btnPwr = document.getElementById("btn-pwr");
+      const btnAel = document.getElementById("btn-ael");
+      const btnPlay = document.getElementById("btn-play");
 
       let wasm;
       try {
@@ -632,6 +910,33 @@
         return new TextDecoder().decode(mem.subarray(0, len));
       }
 
+      function syncHardwareIndicators() {
+        const pwr = wasm.hui_web_is_power_on() !== 0;
+        const rec = wasm.hui_web_is_recording() !== 0;
+        const ael = wasm.hui_web_is_ael() !== 0;
+        const play = wasm.hui_web_is_playback() !== 0;
+        const mode = wasm.hui_web_shoot_mode();
+        const sm = wasm.hui_web_still_movie_pos();
+
+        btnPwr.classList.toggle("on", pwr);
+        btnRec.classList.toggle("recording", rec);
+        btnAel.classList.toggle("lit-amber", ael);
+        btnPlay.classList.toggle("lit-green", play);
+        statusDot.style.background = !pwr ? "#555" : rec ? "#e53935" : "#4cd98b";
+
+        document.querySelectorAll("#sm-switch .seg-btn").forEach((b) => {
+          const v = Number(b.dataset.sm);
+          b.classList.toggle("active", v === sm);
+          b.classList.toggle("movie-mode", v === sm && sm > 0);
+        });
+
+        document.querySelectorAll("#mode-dial .seg-btn").forEach((b) => {
+          const m = Number(b.dataset.mode);
+          if (m <= 3) b.classList.toggle("active", sm === 0 && m === mode);
+          else b.classList.remove("active");
+        });
+      }
+
       function syncLog() {
         const seq = wasm.hui_web_log_seq();
         if (seq !== lastLogSeq) {
@@ -639,6 +944,7 @@
           const msg = readCString(logPtr);
           if (msg) logEl.textContent = msg;
         }
+        syncHardwareIndicators();
       }
 
       function present() {
@@ -652,7 +958,7 @@
       present();
       loadingEl.classList.add("hidden");
 
-      // 60Hz tick loop for timers, toasts, and simulated movie audio VU
+      // 60Hz tick loop for timers, toasts, AF/shutter flash, REC timecode, audio VU
       function frame() {
         wasm.hui_web_tick();
         present();
@@ -660,7 +966,7 @@
       }
       requestAnimationFrame(frame);
 
-      // Prevent iOS Safari selection, context menus, and pinch-zoom inside the camera shell
+      // Prevent iOS Safari selection, callouts, and pinch-zoom inside the camera shell
       const shell = document.querySelector(".camera-shell");
       shell.addEventListener("selectstart", (e) => e.preventDefault());
       shell.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -670,7 +976,7 @@
         if (e.target !== canvas) e.preventDefault();
       }, { passive: false });
 
-      // Pointer & iOS Touch mapping onto 640x480 canvas
+      // Touch + Pointer mapping onto 640x480 canvas
       let activePointer = null;
       let activeTouchId = null;
 
@@ -684,7 +990,6 @@
         ];
       }
 
-      // Dedicated non-passive touch listeners so iOS Safari never zooms, scrolls, or selects on canvas
       function findTouch(touchList, id) {
         for (let i = 0; i < touchList.length; i++) {
           if (touchList[i].identifier === id) return touchList[i];
@@ -727,7 +1032,6 @@
       canvas.addEventListener("touchend", endTouch, { passive: false });
       canvas.addEventListener("touchcancel", endTouch, { passive: false });
 
-      // Mouse / pen via Pointer Events (touch handled above)
       canvas.addEventListener("pointerdown", (e) => {
         if (e.pointerType === "touch") return;
         if (e.button !== 0 && e.pointerType === "mouse") return;
@@ -757,7 +1061,7 @@
       canvas.addEventListener("pointerup", endPointer);
       canvas.addEventListener("pointercancel", endPointer);
 
-      // Scroll wheel over canvas acts as Front Dial (Shift + scroll = Rear Dial)
+      // Scroll wheel over canvas = Front Dial (Shift = Rear Dial L)
       let wheelAcc = 0;
       canvas.addEventListener("wheel", (e) => {
         e.preventDefault();
@@ -766,37 +1070,35 @@
         while (Math.abs(wheelAcc) >= step) {
           const cw = wheelAcc > 0;
           wheelAcc -= cw ? step : -step;
-          if (e.shiftKey) {
-            wasm.hui_web_event(cw ? EVT.REAR_CW : EVT.REAR_CCW);
-          } else {
-            wasm.hui_web_event(cw ? EVT.FRONT_CW : EVT.FRONT_CCW);
-          }
+          if (e.shiftKey) wasm.hui_web_event(cw ? EVT.REAR_CW : EVT.REAR_CCW);
+          else wasm.hui_web_event(cw ? EVT.FRONT_CW : EVT.FRONT_CCW);
         }
         present();
       }, { passive: false });
 
-      // Scroll wheel over individual dial rows
-      document.querySelectorAll(".dial-row").forEach((row) => {
+      // Scroll wheel over any physical dial widget
+      document.querySelectorAll("[data-scroll-dial]").forEach((el) => {
         let acc = 0;
-        const isRear = row.dataset.dial === "rear";
-        row.addEventListener("wheel", (e) => {
+        const kind = el.dataset.scrollDial;
+        el.addEventListener("wheel", (e) => {
           e.preventDefault();
           acc += e.deltaY;
           const step = 24;
           while (Math.abs(acc) >= step) {
             const cw = acc > 0;
             acc -= cw ? step : -step;
-            wasm.hui_web_event(
-              isRear
-                ? (cw ? EVT.REAR_CW : EVT.REAR_CCW)
-                : (cw ? EVT.FRONT_CW : EVT.FRONT_CCW)
-            );
+            if (kind === "front") wasm.hui_web_event(cw ? EVT.FRONT_CW : EVT.FRONT_CCW);
+            else if (kind === "rear") wasm.hui_web_event(cw ? EVT.REAR_CW : EVT.REAR_CCW);
+            else if (kind === "ev") wasm.hui_web_step_ev_dial(cw ? 1 : -1);
+            else if (kind === "iso") wasm.hui_web_step_iso_dial(cw ? 1 : -1);
+            else if (kind === "drive") wasm.hui_web_step_drive_dial(cw ? 1 : -1);
+            else if (kind === "focus") wasm.hui_web_step_focus_dial(cw ? 1 : -1);
           }
           present();
         }, { passive: false });
       });
 
-      // On-screen hardware buttons
+      // Wire all body buttons
       document.querySelectorAll("[data-evt]").forEach((btn) => {
         btn.addEventListener("click", () => {
           wasm.hui_web_event(Number(btn.dataset.evt));
@@ -804,16 +1106,56 @@
         });
       });
 
-      document.querySelectorAll("[data-action]").forEach((btn) => {
+      document.querySelectorAll("[data-wheel]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          const act = btn.dataset.action;
-          if (act === "hub") wasm.hui_web_open_hub();
-          else if (act === "find") wasm.hui_web_open_find();
-          else if (act === "profiles") wasm.hui_web_open_profiles();
-          else if (act === "theme") wasm.hui_web_cycle_theme();
+          wasm.hui_web_wheel_dir(Number(btn.dataset.wheel));
           present();
         });
       });
+
+      document.querySelectorAll("[data-c]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          wasm.hui_web_c_btn(Number(btn.dataset.c));
+          present();
+        });
+      });
+
+      document.querySelectorAll("[data-mode]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          wasm.hui_web_set_mode_dial(Number(btn.dataset.mode));
+          present();
+        });
+      });
+
+      document.querySelectorAll("[data-sm]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          wasm.hui_web_set_still_movie(Number(btn.dataset.sm));
+          present();
+        });
+      });
+
+      document.querySelectorAll("[data-fn]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const fn = btn.dataset.fn;
+          if (fn === "drive-cw") wasm.hui_web_step_drive_dial(1);
+          else if (fn === "drive-ccw") wasm.hui_web_step_drive_dial(-1);
+          else if (fn === "focus-cw") wasm.hui_web_step_focus_dial(1);
+          else if (fn === "focus-ccw") wasm.hui_web_step_focus_dial(-1);
+          else if (fn === "ev-cw") wasm.hui_web_step_ev_dial(1);
+          else if (fn === "ev-ccw") wasm.hui_web_step_ev_dial(-1);
+          else if (fn === "iso-cw") wasm.hui_web_step_iso_dial(1);
+          else if (fn === "iso-ccw") wasm.hui_web_step_iso_dial(-1);
+          present();
+        });
+      });
+
+      document.getElementById("btn-half").addEventListener("click", () => { wasm.hui_web_shutter_half(); present(); });
+      document.getElementById("btn-shutter").addEventListener("click", () => { wasm.hui_web_shutter_full(); present(); });
+      btnRec.addEventListener("click", () => { wasm.hui_web_movie_rec(); present(); });
+      btnPwr.addEventListener("click", () => { wasm.hui_web_power_toggle(); present(); });
+      document.getElementById("btn-afon").addEventListener("click", () => { wasm.hui_web_af_on(); present(); });
+      btnAel.addEventListener("click", () => { wasm.hui_web_ael(); present(); });
+      btnPlay.addEventListener("click", () => { wasm.hui_web_playback(); present(); });
 
       chk4444.addEventListener("change", () => {
         wasm.hui_web_set_rgba4444_preview(chk4444.checked ? 1 : 0);
@@ -829,15 +1171,17 @@
       }
       btnPng.addEventListener("click", downloadPng);
 
-      // Keyboard shortcuts (matching mac_sim/hui_sim_main.c)
+      // Keyboard shortcuts
       window.addEventListener("keydown", (e) => {
         if (e.metaKey || e.ctrlKey || e.altKey) return;
         const k = e.key;
         let handled = true;
-        if (k === "m" || k === "M") wasm.hui_web_event(EVT.MENU);
+        if (k === " ") wasm.hui_web_shutter_full();
+        else if (k === "m" || k === "M") wasm.hui_web_event(EVT.MENU);
         else if (k === "Escape" || k === "Backspace") wasm.hui_web_event(EVT.TRASH);
         else if (k === "i" || k === "I") wasm.hui_web_event(EVT.DISP);
         else if (k === "f" || k === "F") wasm.hui_web_event(EVT.FN);
+        else if (k === "v" || k === "V") wasm.hui_web_playback();
         else if (k === "ArrowUp") wasm.hui_web_event(EVT.UP);
         else if (k === "ArrowDown") wasm.hui_web_event(EVT.DOWN);
         else if (k === "ArrowLeft") wasm.hui_web_event(EVT.LEFT);

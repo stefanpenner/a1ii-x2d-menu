@@ -3,7 +3,8 @@
  *
  * Compiles x2d_menu/core sources directly to wasm32-freestanding with zero libc
  * dependencies. Exposes a 640x480 RGBA8888 framebuffer directly in WASM linear
- * memory for zero-copy HTML5 Canvas rendering.
+ * memory for zero-copy HTML5 Canvas rendering, plus simulated Sony A1 II body
+ * hardware controls (shutter, movie rec, dials, AF-ON, AEL, C1-C5, playback).
  */
 
 #include <stdint.h>
@@ -45,6 +46,20 @@ static hui_camera_backend_t g_backend;
 static uint32_t             g_tick = 0;
 static bool                 g_rgba4444_preview = false;
 
+/* Simulated A1 II physical body state */
+static bool             g_power_on = true;
+static bool             g_recording = false;
+static uint32_t         g_rec_frames = 0;
+static bool             g_ae_lock = false;
+static bool             g_playback = false;
+static int              g_af_lock_ticks = 0;
+static int              g_shutter_flash_ticks = 0;
+static int              g_c5_boost_ticks = 0;
+static uint32_t         g_shot_count = 0;
+static hui_shoot_mode_t g_last_still_mode = HUI_MODE_M;
+static int              g_still_movie_pos = 0; /* 0=STILL, 1=MOVIE, 2=S&Q */
+static char             g_last_shot_meta[96];
+
 /* Last backend log message (null-terminated ASCII) */
 static char     g_last_log[128];
 static uint32_t g_log_seq = 0;
@@ -76,7 +91,30 @@ static void web_exit_to_stock(void *ctx) {
     set_log_str("Returned to Sony stock UI (simulated)");
 }
 
-/* ---- Simulated Live View Backdrop (matches mac_sim/hui_sim_main.c) ---- */
+static void format_two_digits(int v, char out[3]) {
+    if (v < 0) v = 0;
+    if (v > 99) v = 99;
+    out[0] = (char)('0' + (v / 10));
+    out[1] = (char)('0' + (v % 10));
+    out[2] = '\0';
+}
+
+static void format_exposure_summary(const hui_state_t *st, char *out, int cap) {
+    char ss[24], ap[24], iso[24], wb[24];
+    hui_setting_format_value(st, HUI_SET_SHUTTER, ss, (int)sizeof(ss));
+    hui_setting_format_value(st, HUI_SET_APERTURE, ap, (int)sizeof(ap));
+    hui_setting_format_value(st, HUI_SET_ISO, iso, (int)sizeof(iso));
+    hui_setting_format_value(st, HUI_SET_WHITE_BALANCE, wb, (int)sizeof(wb));
+    hui_str_copy(out, cap, ss);
+    hui_str_cat(out, cap, "  ");
+    hui_str_cat(out, cap, ap);
+    hui_str_cat(out, cap, "  ISO ");
+    hui_str_cat(out, cap, iso);
+    hui_str_cat(out, cap, "  ");
+    hui_str_cat(out, cap, wb);
+}
+
+/* ---- Simulated Live View, Playback & Power-Off Renderers ---- */
 
 static inline uint32_t lerp_rgb(uint32_t c0, uint32_t c1, int num, int den) {
     if (den <= 0) return c0;
@@ -90,7 +128,7 @@ static inline uint32_t lerp_rgb(uint32_t c0, uint32_t c1, int num, int den) {
     return 0xFF000000u | (r << 16) | (g << 8) | b;
 }
 
-static void render_simulated_liveview(const hui_state_t *st, uint32_t *fb) {
+static void render_scene_backdrop(uint32_t *fb) {
     hui_surface_t s;
     hui_surface_init(&s, fb, HUI_WIDTH, HUI_HEIGHT);
 
@@ -149,6 +187,12 @@ static void render_simulated_liveview(const hui_state_t *st, uint32_t *fb) {
 
     hui_fill_circle(&s, 140.0f, 155.0f, 18.0f, 0x10FFFFFFu);
     hui_fill_circle(&s, 520.0f, 128.0f, 24.0f, 0x0EFFFFFFu);
+}
+
+static void render_simulated_liveview(const hui_state_t *st, uint32_t *fb) {
+    hui_surface_t s;
+    hui_surface_init(&s, fb, HUI_WIDTH, HUI_HEIGHT);
+    render_scene_backdrop(fb);
 
     if (st->l0_mode != HUI_L0_CLEAN) {
         int g_top = (st->l0_mode == HUI_L0_FULL) ? HUI_TOPBAR_H : 0;
@@ -168,11 +212,123 @@ static void render_simulated_liveview(const hui_state_t *st, uint32_t *fb) {
             hui_hline(&s, HUI_WIDTH / 2 + 12, HUI_HEIGHT / 2, 24, 0x7755DDAAu);
         }
 
+        /* AF tracking reticle (glows solid bright green during AF-ON / Half-Press lock) */
         hui_rect_t af_box = {398, 248, 64, 64};
-        hui_stroke_round_rect(&s, af_box, 2, 1.4f, 0xCC55DDAAu);
+        if (g_af_lock_ticks > 0) {
+            hui_stroke_round_rect(&s, af_box, 2, 2.6f, 0xFF33FF88u);
+            hui_rect_t inner = {416, 266, 28, 28};
+            hui_stroke_round_rect(&s, inner, 1, 1.5f, 0xDD33FF88u);
+        } else {
+            hui_stroke_round_rect(&s, af_box, 2, 1.4f, 0xCC55DDAAu);
+        }
+    }
+
+    /* Live body status badges (REC tally, AE-L, C5 Speed Boost) */
+    int badge_y = (st->l0_mode == HUI_L0_FULL) ? (HUI_TOPBAR_H + 10) : 14;
+    int badge_x = 14;
+    if (g_recording) {
+        uint32_t total_sec = g_rec_frames / 60u;
+        char mm[3], ss[3], rec_txt[24];
+        format_two_digits((int)((total_sec / 60u) % 100u), mm);
+        format_two_digits((int)(total_sec % 60u), ss);
+        hui_str_copy(rec_txt, (int)sizeof(rec_txt), "REC ");
+        hui_str_cat(rec_txt, (int)sizeof(rec_txt), mm);
+        hui_str_cat(rec_txt, (int)sizeof(rec_txt), ":");
+        hui_str_cat(rec_txt, (int)sizeof(rec_txt), ss);
+
+        /* Subtle red tally border while recording */
+        hui_rect_t rec_frame = {0, 0, HUI_WIDTH, HUI_HEIGHT};
+        hui_stroke_round_rect(&s, rec_frame, 0, 3.0f, 0xCCEE3333u);
+
+        hui_rect_t pill = {badge_x, badge_y, 132, 30};
+        hui_fill_rect(&s, pill, 0xCC1A0808u);
+        hui_fill_circle(&s, (float)(badge_x + 14), (float)(badge_y + 15), 5.0f,
+                        ((g_rec_frames / 25u) % 2u == 0u) ? 0xFFEE3333u : 0xFF771111u);
+        hui_rect_t txt_r = {badge_x + 26, badge_y, 102, 30};
+        hui_draw_text_aligned(&s, HUI_FONT_LABEL, txt_r, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
+                              0xFFFFFFFFu, rec_txt, 0);
+        badge_x += 140;
+    }
+
+    if (g_ae_lock) {
+        hui_rect_t pill = {badge_x, badge_y, 72, 30};
+        hui_fill_rect(&s, pill, 0xCC1A1508u);
+        hui_draw_text_aligned(&s, HUI_FONT_LABEL, pill, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
+                              0xFFFFCC44u, "AEL *", 0);
+        badge_x += 80;
+    }
+
+    if (g_c5_boost_ticks > 0) {
+        hui_rect_t pill = {badge_x, badge_y, 128, 30};
+        hui_fill_rect(&s, pill, 0xCC2A1208u);
+        hui_draw_text_aligned(&s, HUI_FONT_LABEL, pill, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
+                              0xFFFF7733u, "C5 BOOST", 0);
     }
 
     hui_render_l0_hud(st, fb);
+
+    /* Brief mechanical/electronic shutter blink on full release */
+    if (g_shutter_flash_ticks > 0) {
+        hui_rect_t full = {0, 0, HUI_WIDTH, HUI_HEIGHT};
+        uint32_t col = (g_shutter_flash_ticks >= 5) ? 0xE0000000u : 0x55FFFFFFu;
+        hui_fill_rect(&s, full, col);
+    }
+}
+
+static void render_simulated_playback(const hui_state_t *st, uint32_t *fb) {
+    hui_surface_t s;
+    hui_surface_init(&s, fb, HUI_WIDTH, HUI_HEIGHT);
+    render_scene_backdrop(fb);
+
+    /* Top bar */
+    hui_rect_t top = {0, 0, HUI_WIDTH, 52};
+    hui_fill_rect(&s, top, 0xD8090A0Du);
+    char hdr[64];
+    if (g_shot_count > 0) {
+        char num[16];
+        hui_int_to_str((int)g_shot_count, num, (int)sizeof(num));
+        hui_str_copy(hdr, (int)sizeof(hdr), "PLAYBACK  DSC00");
+        hui_str_cat(hdr, (int)sizeof(hdr), num);
+        hui_str_cat(hdr, (int)sizeof(hdr), ".ARW");
+    } else {
+        hui_str_copy(hdr, (int)sizeof(hdr), "PLAYBACK  SAMPLE FRAME");
+    }
+    hui_rect_t top_l = {16, 0, 410, 52};
+    hui_rect_t top_r = {426, 0, HUI_WIDTH - 442, 52};
+    hui_draw_text_aligned(&s, HUI_FONT_BODY, top_l, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
+                          0xFFFFFFFFu, hdr, 0);
+    hui_draw_text_aligned(&s, HUI_FONT_LABEL, top_r, HUI_ALIGN_RIGHT, HUI_VALIGN_MIDDLE,
+                          0xFFAAAAAAu, "TAP TO EXIT", 0);
+
+    /* Bottom EXIF info bar */
+    hui_rect_t bot = {0, HUI_HEIGHT - 64, HUI_WIDTH, 64};
+    hui_fill_rect(&s, bot, 0xE0090A0Du);
+    hui_rect_t exif_r = {16, HUI_HEIGHT - 60, HUI_WIDTH - 32, 30};
+    hui_rect_t lens_r = {16, HUI_HEIGHT - 30, HUI_WIDTH - 32, 24};
+    if (g_last_shot_meta[0] != '\0') {
+        hui_draw_text_aligned(&s, HUI_FONT_BODY, exif_r, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
+                              0xFFFFFFFFu, g_last_shot_meta, 0);
+    } else {
+        char meta[96];
+        format_exposure_summary(st, meta, (int)sizeof(meta));
+        hui_draw_text_aligned(&s, HUI_FONT_BODY, exif_r, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
+                              0xFFFFFFFFu, meta, 0);
+    }
+    hui_draw_text_aligned(&s, HUI_FONT_LABEL, lens_r, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
+                          0xFF999999u, st->cam.lens_name, 0);
+}
+
+static void render_power_off(uint32_t *fb) {
+    hui_surface_t s;
+    hui_surface_init(&s, fb, HUI_WIDTH, HUI_HEIGHT);
+    hui_rect_t full = {0, 0, HUI_WIDTH, HUI_HEIGHT};
+    hui_fill_rect(&s, full, 0xFF050608u);
+    hui_rect_t r1 = {0, HUI_HEIGHT / 2 - 36, HUI_WIDTH, 36};
+    hui_rect_t r2 = {0, HUI_HEIGHT / 2 + 4,  HUI_WIDTH, 28};
+    hui_draw_text_aligned(&s, HUI_FONT_VALUE_MD, r1, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
+                          0xFF444852u, "POWER OFF", 0);
+    hui_draw_text_aligned(&s, HUI_FONT_LABEL, r2, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
+                          0xFF333740u, "PRESS PWR TO WAKE A1 II", 0);
 }
 
 static void convert_argb_to_rgba(const uint32_t *src, uint8_t *dst, bool quant_4444) {
@@ -209,6 +365,18 @@ WASM_EXPORT void hui_web_init(void) {
     g_backend.on_exit_to_stock = web_exit_to_stock;
     g_tick = 0;
     g_rgba4444_preview = false;
+    g_power_on = true;
+    g_recording = false;
+    g_rec_frames = 0;
+    g_ae_lock = false;
+    g_playback = false;
+    g_af_lock_ticks = 0;
+    g_shutter_flash_ticks = 0;
+    g_c5_boost_ticks = 0;
+    g_shot_count = 0;
+    g_last_still_mode = HUI_MODE_M;
+    g_still_movie_pos = 0;
+    g_last_shot_meta[0] = '\0';
     g_last_log[0] = '\0';
     g_log_seq = 0;
     hui_state_init(&g_st, &g_backend);
@@ -220,6 +388,13 @@ WASM_EXPORT uint8_t *hui_web_fb_ptr(void) { return g_fb_rgba; }
 WASM_EXPORT const char *hui_web_last_log_ptr(void) { return g_last_log; }
 WASM_EXPORT uint32_t hui_web_log_seq(void) { return g_log_seq; }
 WASM_EXPORT int hui_web_is_open(void) { return g_st.overlay_open ? 1 : 0; }
+WASM_EXPORT int hui_web_is_power_on(void) { return g_power_on ? 1 : 0; }
+WASM_EXPORT int hui_web_is_recording(void) { return g_recording ? 1 : 0; }
+WASM_EXPORT int hui_web_is_ael(void) { return g_ae_lock ? 1 : 0; }
+WASM_EXPORT int hui_web_is_playback(void) { return g_playback ? 1 : 0; }
+WASM_EXPORT int hui_web_shoot_mode(void) { return (int)g_st.cam.shoot_mode; }
+WASM_EXPORT int hui_web_still_movie_pos(void) { return g_still_movie_pos; }
+WASM_EXPORT uint32_t hui_web_shot_count(void) { return g_shot_count; }
 
 WASM_EXPORT void hui_web_set_rgba4444_preview(int enabled) {
     bool v = (enabled != 0);
@@ -231,7 +406,11 @@ WASM_EXPORT void hui_web_set_rgba4444_preview(int enabled) {
 
 WASM_EXPORT int hui_web_render(void) {
     if (!g_st.dirty) return 0;
-    if (!g_st.overlay_open) {
+    if (!g_power_on) {
+        render_power_off(g_fb_argb);
+    } else if (g_playback) {
+        render_simulated_playback(&g_st, g_fb_argb);
+    } else if (!g_st.overlay_open) {
         render_simulated_liveview(&g_st, g_fb_argb);
     } else {
         hui_render(&g_st, g_fb_argb);
@@ -242,8 +421,25 @@ WASM_EXPORT int hui_web_render(void) {
 }
 
 WASM_EXPORT int hui_web_tick(void) {
+    if (!g_power_on) return 0;
     hui_tick_timers(&g_st);
     g_tick++;
+    if (g_af_lock_ticks > 0) {
+        g_af_lock_ticks--;
+        if (g_af_lock_ticks == 0) g_st.dirty = true;
+    }
+    if (g_shutter_flash_ticks > 0) {
+        g_shutter_flash_ticks--;
+        g_st.dirty = true;
+    }
+    if (g_c5_boost_ticks > 0) {
+        g_c5_boost_ticks--;
+        if (g_c5_boost_ticks == 0) g_st.dirty = true;
+    }
+    if (g_recording) {
+        g_rec_frames++;
+        if ((g_rec_frames % 15u) == 0u) g_st.dirty = true;
+    }
     if ((g_tick % 10u) == 0u && g_st.cam.shoot_mode == HUI_MODE_MOVIE) {
         g_st.cam.audio_level_l = 52 + (int)((g_tick / 10u * 7u) % 28u);
         g_st.cam.audio_level_r = 46 + (int)((g_tick / 10u * 11u) % 26u);
@@ -253,6 +449,15 @@ WASM_EXPORT int hui_web_tick(void) {
 }
 
 WASM_EXPORT void hui_web_touch(int kind, int x, int y) {
+    if (!g_power_on) return;
+    if (g_playback) {
+        if (kind == 0) {
+            g_playback = false;
+            g_st.dirty = true;
+            set_log_str("Exited Playback");
+        }
+        return;
+    }
     hui_event_t ev;
     ev.x = x;
     ev.y = y;
@@ -263,7 +468,22 @@ WASM_EXPORT void hui_web_touch(int kind, int x, int y) {
 }
 
 WASM_EXPORT void hui_web_event(int evt_type) {
+    if (!g_power_on) return;
     if (evt_type <= HUI_EVT_NONE || evt_type > HUI_EVT_SPEED_WB) return;
+    if (g_playback) {
+        if (evt_type == HUI_EVT_BTN_MENU) {
+            g_playback = false;
+            hui_state_set_overlay(&g_st, true);
+            return;
+        }
+        if (evt_type == HUI_EVT_BTN_TRASH) {
+            g_playback = false;
+            g_st.dirty = true;
+            set_log_str("Exited Playback");
+            return;
+        }
+        return;
+    }
     hui_event_t ev;
     ev.type = (hui_event_type_t)evt_type;
     ev.x = 0;
@@ -271,28 +491,294 @@ WASM_EXPORT void hui_web_event(int evt_type) {
     hui_handle_event(&g_st, ev);
 }
 
+/* ---- Full Sony A1 II Body Controls ---- */
+
+WASM_EXPORT void hui_web_power_toggle(void) {
+    g_power_on = !g_power_on;
+    if (!g_power_on) {
+        g_recording = false;
+        g_playback = false;
+        set_log_str("Power OFF");
+    } else {
+        set_log_str("Power ON — A1 II ready");
+    }
+    g_st.dirty = true;
+}
+
+WASM_EXPORT void hui_web_shutter_half(void) {
+    if (!g_power_on) return;
+    g_playback = false;
+    if (g_st.overlay_open) hui_state_set_overlay(&g_st, false);
+    g_af_lock_ticks = 45;
+    hui_show_toast(&g_st, "AF LOCK (HALF-PRESS)");
+    set_log_str("Shutter half-press -> AF lock");
+    g_st.dirty = true;
+}
+
+WASM_EXPORT void hui_web_shutter_full(void) {
+    if (!g_power_on) return;
+    g_playback = false;
+    if (g_st.overlay_open) hui_state_set_overlay(&g_st, false);
+    g_shot_count++;
+    if (g_st.cam.slot[0].rem_stills > 0) g_st.cam.slot[0].rem_stills--;
+    g_af_lock_ticks = 20;
+    g_shutter_flash_ticks = 7;
+
+    format_exposure_summary(&g_st, g_last_shot_meta, (int)sizeof(g_last_shot_meta));
+
+    char msg[64], num[16];
+    hui_int_to_str((int)g_shot_count, num, (int)sizeof(num));
+    hui_str_copy(msg, (int)sizeof(msg), "CAPTURED #");
+    hui_str_cat(msg, (int)sizeof(msg), num);
+    hui_show_toast(&g_st, msg);
+
+    char logb[128];
+    hui_str_copy(logb, (int)sizeof(logb), "Shutter #");
+    hui_str_cat(logb, (int)sizeof(logb), num);
+    hui_str_cat(logb, (int)sizeof(logb), ": ");
+    hui_str_cat(logb, (int)sizeof(logb), g_last_shot_meta);
+    set_log_str(logb);
+    g_st.dirty = true;
+}
+
+WASM_EXPORT void hui_web_movie_rec(void) {
+    if (!g_power_on) return;
+    g_playback = false;
+    if (g_st.overlay_open) hui_state_set_overlay(&g_st, false);
+    g_recording = !g_recording;
+    if (g_recording) {
+        g_rec_frames = 0;
+        g_st.cam.shoot_mode = HUI_MODE_MOVIE;
+        g_still_movie_pos = 1;
+        hui_show_toast(&g_st, "MOVIE REC STARTED");
+        set_log_str("Movie REC started");
+    } else {
+        hui_show_toast(&g_st, "MOVIE REC STOPPED");
+        set_log_str("Movie REC stopped");
+    }
+    g_st.dirty = true;
+}
+
+WASM_EXPORT void hui_web_af_on(void) {
+    if (!g_power_on) return;
+    g_playback = false;
+    if (g_st.overlay_open) hui_state_set_overlay(&g_st, false);
+    g_af_lock_ticks = 55;
+    hui_show_toast(&g_st, "AF-ON TRACKING");
+    set_log_str("AF-ON engaged");
+    g_st.dirty = true;
+}
+
+WASM_EXPORT void hui_web_ael(void) {
+    if (!g_power_on) return;
+    g_ae_lock = !g_ae_lock;
+    hui_show_toast(&g_st, g_ae_lock ? "AE LOCK ON" : "AE LOCK OFF");
+    set_log_str(g_ae_lock ? "AE-L locked" : "AE-L released");
+    g_st.dirty = true;
+}
+
+WASM_EXPORT void hui_web_c_btn(int c_num) {
+    if (!g_power_on) return;
+    g_playback = false;
+    if (c_num == 5) {
+        /* Front C5 Speed Boost button */
+        if (g_st.overlay_open) hui_state_set_overlay(&g_st, false);
+        g_c5_boost_ticks = 70;
+        char val[32], msg[64];
+        hui_setting_format_value(&g_st, HUI_SET_C5_SPEED_BOOST, val, (int)sizeof(val));
+        hui_str_copy(msg, (int)sizeof(msg), "C5 BOOST: ");
+        hui_str_cat(msg, (int)sizeof(msg), val);
+        hui_show_toast(&g_st, msg);
+        set_log_str(msg);
+        g_st.dirty = true;
+        return;
+    }
+    hui_state_set_overlay(&g_st, true);
+    if (c_num == 1)      hui_switch_tab(&g_st, HUI_TAB_FOCUS);
+    else if (c_num == 2) hui_switch_tab(&g_st, HUI_TAB_CAPTURE);
+    else if (c_num == 3) hui_switch_tab(&g_st, HUI_TAB_VIDEO);
+    else if (c_num == 4) hui_switch_tab(&g_st, HUI_TAB_SYSTEM);
+}
+
+WASM_EXPORT void hui_web_playback(void) {
+    if (!g_power_on) return;
+    g_playback = !g_playback;
+    if (g_playback) {
+        g_recording = false;
+        hui_state_set_overlay(&g_st, false);
+        set_log_str("Playback mode");
+    } else {
+        set_log_str("Live View (L0)");
+    }
+    g_st.dirty = true;
+}
+
+WASM_EXPORT void hui_web_set_mode_dial(int mode) {
+    if (!g_power_on) return;
+    g_playback = false;
+    if (mode >= 0 && mode <= 3) {
+        /* 0=M, 1=A, 2=S, 3=P */
+        g_last_still_mode = (hui_shoot_mode_t)mode;
+        if (g_still_movie_pos == 0) {
+            g_st.cam.shoot_mode = g_last_still_mode;
+        }
+        char msg[48];
+        hui_str_copy(msg, (int)sizeof(msg), "MODE DIAL: ");
+        hui_str_cat(msg, (int)sizeof(msg), hui_shoot_mode_str((hui_shoot_mode_t)mode));
+        hui_show_toast(&g_st, msg);
+        set_log_str(msg);
+        g_st.dirty = true;
+    } else if (mode >= 4 && mode <= 7) {
+        /* 4..7 = MR1..MR4 custom memory recall */
+        int idx = mode - 4;
+        hui_apply_profile(&g_st, idx);
+        g_still_movie_pos = (g_st.cam.shoot_mode == HUI_MODE_MOVIE) ? 1 : 0;
+        const hui_profile_info_t *pi = hui_profile_info(idx);
+        char msg[64];
+        hui_str_copy(msg, (int)sizeof(msg), "RECALL ");
+        hui_str_cat(msg, (int)sizeof(msg), pi ? pi->code : "MR");
+        hui_str_cat(msg, (int)sizeof(msg), " · ");
+        hui_str_cat(msg, (int)sizeof(msg), pi ? pi->name : "");
+        set_log_str(msg);
+        g_st.dirty = true;
+    }
+}
+
+WASM_EXPORT void hui_web_set_still_movie(int pos) {
+    if (!g_power_on) return;
+    g_playback = false;
+    if (pos < 0 || pos > 2) return;
+    g_still_movie_pos = pos;
+    if (pos == 0) {
+        g_recording = false;
+        g_st.cam.shoot_mode = g_last_still_mode;
+        hui_show_toast(&g_st, "STILL MODE");
+        set_log_str("Still / Movie switch -> STILL");
+    } else if (pos == 1) {
+        g_st.cam.shoot_mode = HUI_MODE_MOVIE;
+        hui_show_toast(&g_st, "MOVIE MODE");
+        set_log_str("Still / Movie switch -> MOVIE");
+    } else {
+        g_st.cam.shoot_mode = HUI_MODE_MOVIE;
+        hui_show_toast(&g_st, "S&Q MOTION MODE");
+        set_log_str("Still / Movie switch -> S&Q");
+    }
+    g_st.dirty = true;
+}
+
+WASM_EXPORT void hui_web_step_drive_dial(int delta) {
+    if (!g_power_on) return;
+    g_playback = false;
+    hui_setting_step(&g_st, HUI_SET_DRIVE_MODE, delta >= 0 ? +1 : -1);
+    char val[32], msg[64];
+    hui_setting_format_value(&g_st, HUI_SET_DRIVE_MODE, val, (int)sizeof(val));
+    hui_str_copy(msg, (int)sizeof(msg), "DRIVE: ");
+    hui_str_cat(msg, (int)sizeof(msg), val);
+    hui_show_toast(&g_st, msg);
+}
+
+WASM_EXPORT void hui_web_step_focus_dial(int delta) {
+    if (!g_power_on) return;
+    g_playback = false;
+    hui_setting_step(&g_st, HUI_SET_AF_MODE, delta >= 0 ? +1 : -1);
+    char val[32], msg[64];
+    hui_setting_format_value(&g_st, HUI_SET_AF_MODE, val, (int)sizeof(val));
+    hui_str_copy(msg, (int)sizeof(msg), "FOCUS: ");
+    hui_str_cat(msg, (int)sizeof(msg), val);
+    hui_show_toast(&g_st, msg);
+}
+
+WASM_EXPORT void hui_web_step_ev_dial(int delta) {
+    if (!g_power_on) return;
+    g_playback = false;
+    if (!g_st.overlay_open) {
+        hui_trigger_speed_edit(&g_st, HUI_SET_EV_COMP);
+    }
+    hui_setting_step(&g_st, HUI_SET_EV_COMP, delta >= 0 ? +1 : -1);
+    if (g_st.overlay_open) {
+        char val[32], msg[64];
+        hui_setting_format_value(&g_st, HUI_SET_EV_COMP, val, (int)sizeof(val));
+        hui_str_copy(msg, (int)sizeof(msg), "EV DIAL: ");
+        hui_str_cat(msg, (int)sizeof(msg), val);
+        hui_show_toast(&g_st, msg);
+    }
+}
+
+WASM_EXPORT void hui_web_step_iso_dial(int delta) {
+    if (!g_power_on) return;
+    g_playback = false;
+    hui_setting_step(&g_st, HUI_SET_ISO, delta >= 0 ? +1 : -1);
+    char val[32], msg[64];
+    hui_setting_format_value(&g_st, HUI_SET_ISO, val, (int)sizeof(val));
+    hui_str_copy(msg, (int)sizeof(msg), "ISO DIAL: ");
+    hui_str_cat(msg, (int)sizeof(msg), val);
+    hui_show_toast(&g_st, msg);
+}
+
+/* Control Wheel 4-way buttons: act as DISP/Drive/ISO/EV in Live View, D-pad in Menu */
+WASM_EXPORT void hui_web_wheel_dir(int dir) {
+    if (!g_power_on) return;
+    if (g_playback) {
+        g_playback = false;
+        g_st.dirty = true;
+        return;
+    }
+    if (!g_st.overlay_open) {
+        if (dir == 0) { /* Up = DISP */
+            hui_event_t ev = {HUI_EVT_BTN_DISP, 0, 0};
+            hui_handle_event(&g_st, ev);
+        } else if (dir == 1) { /* Right = ISO picker */
+            g_st.direct_from_l0 = true;
+            hui_state_set_overlay(&g_st, true);
+            hui_open_setting_modal(&g_st, HUI_SET_ISO);
+        } else if (dir == 2) { /* Down = EV speed edit */
+            hui_trigger_speed_edit(&g_st, HUI_SET_EV_COMP);
+        } else if (dir == 3) { /* Left = Drive picker */
+            g_st.direct_from_l0 = true;
+            hui_state_set_overlay(&g_st, true);
+            hui_open_setting_modal(&g_st, HUI_SET_DRIVE_MODE);
+        }
+        return;
+    }
+    hui_event_t ev = {HUI_EVT_NONE, 0, 0};
+    if (dir == 0)      ev.type = HUI_EVT_BTN_UP;
+    else if (dir == 1) ev.type = HUI_EVT_BTN_RIGHT;
+    else if (dir == 2) ev.type = HUI_EVT_BTN_DOWN;
+    else if (dir == 3) ev.type = HUI_EVT_BTN_LEFT;
+    hui_handle_event(&g_st, ev);
+}
+
 WASM_EXPORT void hui_web_jump_tab(int tab) {
+    if (!g_power_on) return;
+    g_playback = false;
     if (tab < 0 || tab >= HUI_TAB_COUNT) return;
     hui_state_set_overlay(&g_st, true);
     hui_switch_tab(&g_st, (hui_tab_t)tab);
 }
 
 WASM_EXPORT void hui_web_open_find(void) {
+    if (!g_power_on) return;
+    g_playback = false;
     hui_state_set_overlay(&g_st, true);
     hui_open_find(&g_st, g_st.find_cat);
 }
 
 WASM_EXPORT void hui_web_open_profiles(void) {
+    if (!g_power_on) return;
+    g_playback = false;
     hui_state_set_overlay(&g_st, true);
     hui_open_profiles(&g_st);
 }
 
 WASM_EXPORT void hui_web_open_hub(void) {
+    if (!g_power_on) return;
+    g_playback = false;
     hui_state_set_overlay(&g_st, true);
     hui_open_hub(&g_st);
 }
 
 WASM_EXPORT void hui_web_cycle_theme(void) {
+    if (!g_power_on) return;
     hui_setting_cycle(&g_st, HUI_SET_THEME);
     char ts[24], msg[48];
     hui_setting_format_index(HUI_SET_THEME, g_st.cam.theme_idx, ts, (int)sizeof(ts));
