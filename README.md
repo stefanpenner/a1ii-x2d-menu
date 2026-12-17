@@ -4,7 +4,7 @@ An experimental, RAM-only touch and dial menu overlay for the **Sony α1 II (`IL
 
 It is written in standalone C99 with no dynamic allocation and shares the same `640×480` renderer across the camera overlay (`libHuiOverlay.so`), a macOS SDL2 simulator, and a WebAssembly browser emulator.
 
-**[Try the interactive Web Emulator →](https://stefanpenner.github.io/a1ii-x2d-menu/)**
+**[Try the interactive Web Emulator →](https://iamstef.net/a1ii-x2d-menu/)**
 
 ![Menu walkthrough demo](media/hui_a1ii_demo.gif)
 
@@ -51,7 +51,7 @@ It is written in standalone C99 with no dynamic allocation and shares the same `
 
 ## Try It in Your Browser or on macOS
 
-The easiest way to try the menu is the **[interactive WebAssembly emulator](https://stefanpenner.github.io/a1ii-x2d-menu/)** (built with `make -C x2d_menu/platform/web` using Zig and hosted via GitHub Pages from `docs/`).
+The easiest way to try the menu is the **[interactive WebAssembly emulator](https://iamstef.net/a1ii-x2d-menu/)** (built with `make -C x2d_menu/platform/web` using Zig and hosted via GitHub Pages from `docs/`).
 
 To run the native macOS SDL2 simulator instead (`brew install sdl2`):
 
