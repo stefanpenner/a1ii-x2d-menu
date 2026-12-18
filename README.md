@@ -53,13 +53,27 @@ x2d_menu/verify.sh
 
 ## Running on a Physical α1 II (Firmware 4.00)
 
-Read [x2d_menu/docs/A1II_FIRST_TRY.md](x2d_menu/docs/A1II_FIRST_TRY.md) first for camera prep, cold-boot instructions, and safety notes. All binaries are pinned by SHA-256 and loaded into RAM only.
+Read [x2d_menu/docs/A1II_FIRST_TRY.md](x2d_menu/docs/A1II_FIRST_TRY.md) first for camera prep and safety notes. All camera binaries are pinned by SHA-256 and loaded into RAM only.
+
+### Quick Start (Rust CLI — Recommended)
+
+Install the standalone [`a1ii-menu`](cli/) CLI (bundles statically linked `libusb` and compile-time SHA-256-verified payloads — no Python or firmware unpacking required):
 
 ```bash
-# 1. Read-only recon probe (verified on α1 II 4.00)
+cargo install --git https://github.com/stefanpenner/a1ii-x2d-menu a1ii-menu
+
+a1ii-menu check     # optional read-only hardware check
+a1ii-menu install   # load into RAM (short-press MENU for HUI, long-press for Stock Sony)
+a1ii-menu revert    # restore stock in RAM (or pull the battery for 10 s)
+```
+
+### Developer / Python Launchers (macOS)
+
+```bash
+# 1. Read-only recon probe
 ./macos/hui_recon_readonly.command
 
-# 2. RAM-only install (1 USB session: recon, 3 overlay chunks, SHA-256 check, hook)
+# 2. RAM-only install (1 USB session)
 ./macos/hui_install_ramonly.command
 
 # 3. Restore stock appFw.so in RAM without rebooting (or pull the battery for 10 s)

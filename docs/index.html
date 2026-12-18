@@ -704,10 +704,22 @@
     }
 
     .install-lead {
-      margin: 0 0 14px;
+      margin: 0 0 16px;
       color: var(--muted);
-      font-size: 0.84rem;
-      line-height: 1.55;
+      font-size: 0.85rem;
+      line-height: 1.6;
+      max-width: 78ch;
+    }
+
+    .install-lead strong {
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .install-note {
+      font-size: 0.72rem;
+      color: var(--dim);
+      line-height: 1.45;
     }
 
     .install-steps {
@@ -715,7 +727,7 @@
       padding: 0;
       list-style: none;
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 12px;
     }
 
@@ -918,11 +930,11 @@
 <body>
   <header>
     <div>
-      <h1>Sony α1 II — X2D-Style Menu<span class="subtitle">Full Body WebAssembly Emulator</span></h1>
+      <h1>Sony α1 II — X2D-Style Menu<span class="subtitle">Interactive Emulator &amp; RAM-Only Camera Overlay</span></h1>
     </div>
     <nav class="header-links" aria-label="Links">
-      <a class="install-link" href="#install">Install on α1 II</a>
-      <a href="https://github.com/stefanpenner/a1ii-x2d-menu" target="_blank" rel="noopener">GitHub Repo &rarr;</a>
+      <a class="install-link" href="#install">Run on Your α1 II</a>
+      <a href="https://github.com/stefanpenner/a1ii-x2d-menu" target="_blank" rel="noopener">GitHub &rarr;</a>
     </nav>
   </header>
 
@@ -1070,62 +1082,53 @@
     </div>
   </main>
 
-  <section class="install-card" id="install" aria-label="Install on a physical Sony A1 II">
+  <section class="install-card" id="install" aria-label="Run on a physical Sony A1 II">
     <div class="install-head">
-      <h2>Try It on Your Sony α1 II (RAM-Only over USB)</h2>
+      <h2>Run It on Your Sony α1 II</h2>
       <div class="install-badges">
-        <span class="badge warn">ILCE-1M2 · Ver. 4.00 only</span>
-        <span class="badge safe">Zero flash writes</span>
-        <span class="badge safe">10 s battery pull = stock</span>
+        <span class="badge warn">ILCE-1M2 · Ver. 4.00</span>
+        <span class="badge safe">RAM-Only · Zero Flash Writes</span>
+        <span class="badge safe">Battery Pull = 100% Stock</span>
       </div>
     </div>
     <p class="install-lead">
-      The camera build runs strictly in volatile RAM over USB — nothing is written to flash, no start-up loader is installed, and pulling the battery for 10 seconds restores 100% stock Sony firmware. Before touching USB, the launcher verifies every binary by SHA-256 and emulates it against your own unpacked Ver. 4.00 <code>appFw.so</code>.
+      This isn't a mockup — the exact C99 menu you just tapped above runs natively on a physical <strong>Sony α1 II (Ver. 4.00)</strong>. It loads strictly into temporary camera RAM over USB, never modifies flash or settings, and vanishes completely after a 10-second battery pull.
     </p>
     <ol class="install-steps">
       <li class="install-step">
-        <div class="step-title"><span class="step-num">1</span>Prepare your α1 II</div>
+        <div class="step-title"><span class="step-num">1</span>Install the CLI</div>
         <p>
-          Confirm <strong>Ver. 4.00</strong> in Sony Menu &rarr; Setup &rarr; Version. Put the switch in <strong>STILL</strong> (P/A/S/M), set <strong>USB Connection Mode &rarr; Mass Storage (MSC)</strong>, use a charged battery, and connect USB-C to your Mac.
-        </p>
-      </li>
-      <li class="install-step">
-        <div class="step-title"><span class="step-num">2</span>Clone &amp; set up Python (macOS)</div>
-        <p>Requires Python 3.9+ and macOS admin password (for USB driver takeover):</p>
-        <div class="code-wrap">
-          <button type="button" class="copy-btn">Copy</button>
-          <pre><code>git clone https://github.com/stefanpenner/a1ii-x2d-menu.git
-cd a1ii-x2d-menu
-./macos/setup.command
-macos/.venv/bin/pip install unicorn pyelftools</code></pre>
-        </div>
-      </li>
-      <li class="install-step">
-        <div class="step-title"><span class="step-num">3</span>Point to your Ver. 4.00 <code>appFw.so</code></div>
-        <p>
-          No Sony firmware is distributed here. Unpack Sony's official α1 II Ver. 4.00 <code>BODYDATA.DAT</code> with <a href="https://github.com/DavidBuchanan314/fwtool.py" target="_blank" rel="noopener">fwtool.py</a> and point the safety gate at its <code>appFw.so</code>:
+          One self-contained Rust binary with SHA-256-pinned camera payloads built in. Requires <a href="https://rustup.rs" target="_blank" rel="noopener">Rust / Cargo</a>:
         </p>
         <div class="code-wrap">
           <button type="button" class="copy-btn">Copy</button>
-          <pre><code>export A1M2_FW_APPFW="/path/to/nflasha15_unpacked/lib/appFw.so"</code></pre>
+          <pre><code>cargo install --git https://github.com/stefanpenner/a1ii-x2d-menu a1ii-menu</code></pre>
         </div>
+        <div class="install-note">Want to inspect before connecting? Run <code>a1ii-menu install --dry-run</code> against the built-in simulator.</div>
       </li>
       <li class="install-step">
-        <div class="step-title"><span class="step-num">4</span>Load into RAM (and revert anytime)</div>
+        <div class="step-title"><span class="step-num">2</span>Connect your α1 II</div>
         <p>
-          Run the optional read-only check first, then load into RAM. Unplug USB, short-press <strong>MENU</strong> for HUI, or long-press <strong>MENU</strong> for Stock Sony Menu:
+          Confirm <strong>Ver. 4.00</strong> in <em>Setup &rarr; Version</em>. Switch to <strong>STILL</strong> (P/A/S/M), set <strong>USB Connection Mode &rarr; Mass Storage (MSC)</strong>, and connect USB-C.
         </p>
+        <div class="install-note">macOS asks for your password to release Apple's Mass Storage driver. On Windows, bind the camera to <code>libusb-win32</code> with Zadig.</div>
+      </li>
+      <li class="install-step">
+        <div class="step-title"><span class="step-num">3</span>Load into RAM</div>
         <div class="code-wrap">
           <button type="button" class="copy-btn">Copy</button>
-          <pre><code>./macos/hui_recon_readonly.command   # read-only check
-./macos/hui_install_ramonly.command  # load into RAM
-./macos/hui_putback_ramonly.command  # revert over USB</code></pre>
+          <pre><code>a1ii-menu install   # load into RAM
+a1ii-menu revert    # back to stock</code></pre>
         </div>
+        <p>
+          Unplug USB when done. <strong>Short-press MENU</strong> for the X2D menu; <strong>long-press MENU</strong> anytime for Sony's stock menu.
+        </p>
+        <div class="install-note">Run <code>a1ii-menu check</code> first if you'd like a strictly read-only check.</div>
       </li>
     </ol>
     <div class="install-foot">
-      <span>Unofficial experimental software — not affiliated with Sony or Hasselblad. Use at your own risk.</span>
-      <a href="https://github.com/stefanpenner/a1ii-x2d-menu/blob/main/x2d_menu/docs/A1II_FIRST_TRY.md" target="_blank" rel="noopener">Full safety &amp; cold-boot guide &rarr;</a>
+      <span>Experimental, open-source, and unaffiliated with Sony or Hasselblad. Pull the battery for 10 s anytime to return to stock.</span>
+      <a href="https://github.com/stefanpenner/a1ii-x2d-menu/blob/main/x2d_menu/docs/A1II_FIRST_TRY.md" target="_blank" rel="noopener">Safety &amp; technical notes &rarr;</a>
     </div>
   </section>
 
