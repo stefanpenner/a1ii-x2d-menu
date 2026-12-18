@@ -14,3 +14,7 @@ desktop.ini
 .vscode/
 .idea/
 x2d_menu/platform/a1m2/stage_chunks/
+
+# TLC counterexample trace dumps
+*_TTrace_*
+states/

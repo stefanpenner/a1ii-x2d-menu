@@ -39,6 +39,7 @@ tla: $(OUT_WASM)
 	cd ../../tla && tlc -c A1II_OverlayConcurrency_Fixed.cfg A1II_OverlayConcurrency.tla
 	@echo "Verifying buggy concurrency model produces a TLC counterexample..."
 	@cd ../../tla && ! tlc -c A1II_OverlayConcurrency_Buggy.cfg A1II_OverlayConcurrency.tla >/dev/null
+	@rm -f ../../tla/*_TTrace_*
 	@echo "✓ Buggy concurrency model rejected by TLC as expected"
 	node trace_refine.mjs
 
