@@ -30,6 +30,8 @@ all: $(OUT_WASM)
 $(OUT_WASM): hui_web_wasm.c $(CORE_SRCS) ../../core/*.h
 	@mkdir -p $(dir $(OUT_WASM))
 	$(ZIG) cc $(CFLAGS) hui_web_wasm.c $(CORE_SRCS) $(LDFLAGS) -o $(OUT_WASM)
+	@sha=$$(shasum -a 256 $(OUT_WASM) | cut -c1-12); \
+	sed -i '' -E "s|hui_menu\.wasm(\?v=[a-zA-Z0-9]+)?|hui_menu.wasm?v=$$sha|g" ../../../docs/index.html
 	@ls -lh $(OUT_WASM)
 
 tla: $(OUT_WASM)

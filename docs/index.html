@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
   <title>Sony α1 II — Hasselblad X2D-Style Menu Emulator</title>
   <style>
     :root {
@@ -784,7 +784,7 @@
       <section class="screen-col">
         <div class="lcd-bezel">
           <canvas id="lcd" width="640" height="480" aria-label="Sony A1 II 640x480 Touchscreen"></canvas>
-          <div id="loading" class="loading-overlay">Loading hui_menu.wasm…</div>
+          <div id="loading" class="loading-overlay">Loading hui_menu.wasm?v=0ed817142346…</div>
         </div>
 
         <div class="status-strip">
@@ -916,13 +916,13 @@
 
       let wasm;
       try {
-        const resp = await fetch("./hui_menu.wasm");
+        const resp = await fetch("./hui_menu.wasm?v=0ed817142346", { cache: "no-cache" });
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const bytes = await resp.arrayBuffer();
         const mod = await WebAssembly.instantiate(bytes, {});
         wasm = mod.instance.exports;
       } catch (err) {
-        loadingEl.textContent = `Failed to load hui_menu.wasm (${err.message}). Serve this folder over HTTP.`;
+        loadingEl.textContent = `Failed to load hui_menu.wasm?v=0ed817142346 (${err.message}). Serve this folder over HTTP.`;
         return;
       }
 
