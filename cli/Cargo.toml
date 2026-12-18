@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 description = "VoidSony — RAM-only USB installer for the minimal dark-room menu on Sony α1 II (Ver. 4.00)"
 license = "GPL-3.0-or-later"
-repository = "https://github.com/stefanpenner/a1ii-x2d-menu"
+repository = "https://github.com/stefanpenner/void-sony"
 
 [[bin]]
 name = "voidsony"

@@ -934,7 +934,7 @@
     </div>
     <nav class="header-links" aria-label="Links">
       <a class="install-link" href="#install">Run on Your α1 II</a>
-      <a href="https://github.com/stefanpenner/a1ii-x2d-menu" target="_blank" rel="noopener">GitHub &rarr;</a>
+      <a href="https://github.com/stefanpenner/void-sony" target="_blank" rel="noopener">GitHub &rarr;</a>
     </nav>
   </header>
 
@@ -1102,7 +1102,7 @@
         </p>
         <div class="code-wrap">
           <button type="button" class="copy-btn">Copy</button>
-          <pre><code>cargo install --git https://github.com/stefanpenner/a1ii-x2d-menu voidsony</code></pre>
+          <pre><code>cargo install --git https://github.com/stefanpenner/void-sony voidsony</code></pre>
         </div>
         <div class="install-note">Want to inspect before connecting? Run <code>voidsony install --dry-run</code> against the built-in simulator.</div>
       </li>
@@ -1128,7 +1128,7 @@ voidsony revert    # back to stock</code></pre>
     </ol>
     <div class="install-foot">
       <span>Experimental, open-source, and unaffiliated with Sony or Hasselblad. Pull the battery for 10 s anytime to return to stock.</span>
-      <a href="https://github.com/stefanpenner/a1ii-x2d-menu/blob/main/x2d_menu/docs/A1II_FIRST_TRY.md" target="_blank" rel="noopener">Safety &amp; technical notes &rarr;</a>
+      <a href="https://github.com/stefanpenner/void-sony/blob/main/x2d_menu/docs/A1II_FIRST_TRY.md" target="_blank" rel="noopener">Safety &amp; technical notes &rarr;</a>
     </div>
   </section>
 
@@ -1247,7 +1247,7 @@ voidsony revert    # back to stock</code></pre>
 
       async function startCamera(opts = {}) {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          logEl.textContent = "Camera requires HTTPS (https://iamstef.net/a1ii-x2d-menu/)";
+          logEl.textContent = "Camera requires HTTPS (https://iamstef.net/void-sony/)";
           return false;
         }
         if (camStream) {
