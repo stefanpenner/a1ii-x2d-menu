@@ -296,7 +296,7 @@ static void test_still_movie_profiles_wb_conflicts_find_ro(void) {
     hui_apply_profile(&st, 2); /* MR3 Open Gate 24p */
     ASSERT_EQ(st.cam.shoot_mode, HUI_MODE_MOVIE);
     ASSERT_EQ(hui_tab_tile_setting_ex(&st, HUI_TAB_CONTROL, 3), HUI_SET_AUDIO_GAIN);
-    ASSERT_TRUE(st.toast_ticks > 0);
+    ASSERT_EQ(st.toast_ticks, 0);
 
     /* Split 2-View WB: TEMP view -> tap 2D Tint Card -> Giant 384x384 Tint Pad -> Reset -> Back to TEMP */
     hui_open_setting_modal(&st, HUI_SET_WHITE_BALANCE);

@@ -476,25 +476,6 @@ static void render_l0_top_bar(hui_surface_t *s, const hui_state_t *st, const hui
                           st->cam.battery_pct <= 25 ? pal->amber : pal->text_primary, batt_s, 0);
 }
 
-/* ---- On-Screen Feedback Toast ---- */
-
-static void render_toast(hui_surface_t *s, const hui_state_t *st, const hui_theme_colors_t *pal) {
-    if (!st || st->toast_ticks <= 0 || st->toast_text[0] == '\0') return;
-    int tw = hui_text_width(HUI_FONT_LABEL, st->toast_text, 0);
-    int w = tw + 48;
-    if (w < 220) w = 220;
-    if (w > 600) w = 600;
-    int ty = (st->overlay_open && st->modal == HUI_MODAL_NONE) ? (HUI_DOCK_Y - 54) : (HUI_HEIGHT - 56);
-    hui_rect_t box = {(HUI_WIDTH - w) / 2, ty, w, 44};
-    hui_draw_panel(s, box, 2, pal->toast_bg, pal->border_bright, 1.0f);
-    hui_rect_t fil = {box.x, box.y, box.w, 3};
-    hui_fill_rect(s, fil, pal->accent);
-    hui_fill_circle(s, (float)(box.x + 16), (float)(box.y + box.h / 2 + 1), 4.0f, pal->accent);
-    hui_rect_t tr = {box.x + 28, box.y + 2, box.w - 36, box.h - 2};
-    hui_draw_text_aligned(s, HUI_FONT_LABEL, tr, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
-                          pal->text_primary, st->toast_text, 0);
-}
-
 /* ---- Zero-Chrome Speed-Edit Plate (Floating in L0) ---- */
 
 static void render_speed_edit_plate(hui_surface_t *s, const hui_state_t *st,
@@ -611,7 +592,6 @@ void hui_render_l0_hud(const hui_state_t *st, uint32_t *fb_argb8888) {
     }
 
     render_speed_edit_plate(&surf, st, pal);
-    render_toast(&surf, st, pal);
 }
 
 /* ---- Single 76px (7.1mm) L1 Bottom Thumb Bar (4 Giant 160x76px Targets!) ---- */
@@ -1785,5 +1765,4 @@ void hui_render(const hui_state_t *st, uint32_t *fb_argb8888) {
         render_l1_thumb_bar(&surf, st, pal);
     }
 
-    render_toast(&surf, st, pal);
 }

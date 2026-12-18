@@ -711,19 +711,13 @@ void hui_state_set_overlay(hui_state_t *st, bool open) {
 /* ---- Feedback Toast & Zero-Chrome Speed-Edit Timers ---- */
 
 void hui_show_toast(hui_state_t *st, const char *msg) {
-    if (!st || !msg) return;
-    hui_str_copy(st->toast_text, (int)sizeof(st->toast_text), msg);
-    st->toast_ticks = 90;
-    st->dirty = true;
+    /* On-screen toast popups disabled: settings & HUD show state directly without overlays */
+    (void)st;
+    (void)msg;
 }
 
 void hui_tick_toast(hui_state_t *st) {
-    if (!st || st->toast_ticks <= 0) return;
-    st->toast_ticks--;
-    if (st->toast_ticks == 0) {
-        st->toast_text[0] = '\0';
-        st->dirty = true;
-    }
+    (void)st;
 }
 
 void hui_trigger_speed_edit(hui_state_t *st, hui_setting_id_t id) {
