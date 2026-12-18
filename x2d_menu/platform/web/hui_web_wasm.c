@@ -36,9 +36,13 @@ void *memset(void *dst, int c, size_t n) {
     return dst;
 }
 
-/* Framebuffers: internal ARGB8888 + canvas-ready RGBA8888 */
+/* Framebuffers: internal ARGB8888, canvas RGBA8888, live browser camera, and last captured photo */
 static uint32_t g_fb_argb[HUI_WIDTH * HUI_HEIGHT];
 static uint8_t  g_fb_rgba[HUI_WIDTH * HUI_HEIGHT * 4];
+static uint8_t  g_cam_rgba[HUI_WIDTH * HUI_HEIGHT * 4];
+static uint8_t  g_captured_rgba[HUI_WIDTH * HUI_HEIGHT * 4];
+static bool     g_live_cam_active = false;
+static bool     g_has_captured_photo = false;
 
 /* Runtime state */
 static hui_state_t          g_st;
@@ -198,10 +202,49 @@ static void render_scene_backdrop(uint32_t *fb) {
     hui_fill_circle(&s, 520.0f, 128.0f, 24.0f, 0x0EFFFFFFu);
 }
 
+static void render_camera_rgba_to_argb(const uint8_t *src_rgba, uint32_t *dst_argb,
+                                       int ev_idx, int wb_kelvin_idx) {
+    const int n = HUI_WIDTH * HUI_HEIGHT;
+    int ev_delta = ev_idx - 15;          /* -15..+15 (0 = neutral) */
+    int wb_delta = wb_kelvin_idx - 31;   /* 31 = 5600K neutral */
+    if (ev_delta == 0 && wb_delta == 0) {
+        for (int i = 0; i < n; ++i) {
+            uint32_t r = src_rgba[i * 4 + 0];
+            uint32_t g = src_rgba[i * 4 + 1];
+            uint32_t b = src_rgba[i * 4 + 2];
+            dst_argb[i] = 0xFF000000u | (r << 16) | (g << 8) | b;
+        }
+        return;
+    }
+    int gain = 256 + ev_delta * 14;
+    if (gain < 64) gain = 64;
+    if (gain > 512) gain = 512;
+    int r_gain = gain + wb_delta * 2;
+    int b_gain = gain - wb_delta * 2;
+    if (r_gain < 48) r_gain = 48;
+    if (r_gain > 560) r_gain = 560;
+    if (b_gain < 48) b_gain = 48;
+    if (b_gain > 560) b_gain = 560;
+
+    for (int i = 0; i < n; ++i) {
+        int r = ((int)src_rgba[i * 4 + 0] * r_gain) >> 8;
+        int g = ((int)src_rgba[i * 4 + 1] * gain)   >> 8;
+        int b = ((int)src_rgba[i * 4 + 2] * b_gain) >> 8;
+        if (r > 255) r = 255;
+        if (g > 255) g = 255;
+        if (b > 255) b = 255;
+        dst_argb[i] = 0xFF000000u | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+    }
+}
+
 static void render_simulated_liveview(const hui_state_t *st, uint32_t *fb) {
     hui_surface_t s;
     hui_surface_init(&s, fb, HUI_WIDTH, HUI_HEIGHT);
-    render_scene_backdrop(fb);
+    if (g_live_cam_active) {
+        render_camera_rgba_to_argb(g_cam_rgba, fb, st->cam.ev_idx, st->cam.wb_kelvin_idx);
+    } else {
+        render_scene_backdrop(fb);
+    }
 
     if (st->l0_mode != HUI_L0_CLEAN) {
         int g_top = (st->l0_mode == HUI_L0_FULL) ? HUI_TOPBAR_H : 0;
@@ -285,7 +328,11 @@ static void render_simulated_liveview(const hui_state_t *st, uint32_t *fb) {
 static void render_simulated_playback(const hui_state_t *st, uint32_t *fb) {
     hui_surface_t s;
     hui_surface_init(&s, fb, HUI_WIDTH, HUI_HEIGHT);
-    render_scene_backdrop(fb);
+    if (g_has_captured_photo) {
+        render_camera_rgba_to_argb(g_captured_rgba, fb, 15, 31);
+    } else {
+        render_scene_backdrop(fb);
+    }
 
     hui_rect_t top = {0, 0, HUI_WIDTH, 52};
     hui_fill_rect(&s, top, 0xD8090A0Du);
@@ -379,6 +426,8 @@ WASM_EXPORT void hui_web_init(void) {
     g_shutter_flash_ticks = 0;
     g_c5_boost_ticks = 0;
     g_shot_count = 0;
+    g_live_cam_active = false;
+    g_has_captured_photo = false;
     g_last_still_mode = HUI_MODE_M;
     g_still_movie_pos = 0;
     g_mode_dial_tla = 0;
@@ -392,6 +441,16 @@ WASM_EXPORT void hui_web_init(void) {
 WASM_EXPORT int hui_web_width(void)  { return HUI_WIDTH; }
 WASM_EXPORT int hui_web_height(void) { return HUI_HEIGHT; }
 WASM_EXPORT uint8_t *hui_web_fb_ptr(void) { return g_fb_rgba; }
+WASM_EXPORT uint8_t *hui_web_cam_fb_ptr(void) { return g_cam_rgba; }
+WASM_EXPORT void hui_web_set_live_cam(int enabled) {
+    g_live_cam_active = (enabled != 0);
+    g_st.dirty = true;
+}
+WASM_EXPORT void hui_web_mark_cam_frame(void) {
+    if (g_live_cam_active && g_power_on && !g_playback && g_st.fsm_screen == HUI_FSM_NONE) {
+        g_st.dirty = true;
+    }
+}
 WASM_EXPORT const char *hui_web_last_log_ptr(void) { return g_last_log; }
 WASM_EXPORT uint32_t hui_web_log_seq(void) { return g_log_seq; }
 WASM_EXPORT int hui_web_is_open(void) { return g_st.overlay_open ? 1 : 0; }
@@ -642,6 +701,12 @@ WASM_EXPORT void hui_web_shutter_full(void) {
     close_overlay_and_speed_edit();
     g_shot_count++;
     if (g_st.cam.slot[0].rem_stills > 0) g_st.cam.slot[0].rem_stills--;
+    if (g_live_cam_active) {
+        /* Snapshot live camera frame (with current EV/WB preview baked in) for Playback! */
+        render_camera_rgba_to_argb(g_cam_rgba, g_fb_argb, g_st.cam.ev_idx, g_st.cam.wb_kelvin_idx);
+        convert_argb_to_rgba(g_fb_argb, g_captured_rgba, false);
+        g_has_captured_photo = true;
+    }
     g_af_lock_ticks = 0;
     g_shutter_flash_ticks = 7;
 

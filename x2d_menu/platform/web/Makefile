@@ -21,7 +21,7 @@ LDFLAGS := \
 	-Wl,--no-entry \
 	-Wl,--export-dynamic \
 	-Wl,--strip-all \
-	-Wl,--initial-memory=4194304
+	-Wl,--initial-memory=8388608
 
 .PHONY: all test tla clean
 

@@ -465,6 +465,12 @@
     }
 
     .mini-btn:hover { background: var(--btn-hover); }
+    .mini-btn.cam-on {
+      border-color: var(--green);
+      color: var(--green);
+      background: #12261c;
+    }
+    .mini-btn.hidden { display: none; }
 
     /* Rear plate controls */
     .controls-col {
@@ -788,6 +794,8 @@
             <span><strong id="log-text">Ready — tap screen or camera buttons</strong></span>
           </div>
           <div class="status-tools">
+            <button type="button" class="mini-btn" id="btn-cam" title="Use browser / iPhone camera for Live View">Cam</button>
+            <button type="button" class="mini-btn hidden" id="btn-flip" title="Switch front / rear camera">⇄</button>
             <label class="toggle-label" title="Simulate the A1 II 16-bit RGBA4444 hardware OSD quantization">
               <input type="checkbox" id="chk-4444">
               16-bit OSD
@@ -795,6 +803,7 @@
             <button type="button" class="mini-btn" id="btn-png">PNG</button>
           </div>
         </div>
+        <video id="cam-video" playsinline muted autoplay style="display:none"></video>
       </section>
 
       <aside class="controls-col" aria-label="Sony A1 II Rear Plate Controls">
@@ -901,6 +910,9 @@
       const btnPwr = document.getElementById("btn-pwr");
       const btnAel = document.getElementById("btn-ael");
       const btnPlay = document.getElementById("btn-play");
+      const btnCam = document.getElementById("btn-cam");
+      const btnFlip = document.getElementById("btn-flip");
+      const camVideo = document.getElementById("cam-video");
 
       let wasm;
       try {
@@ -921,8 +933,110 @@
       canvas.height = height;
 
       const fbPtr = wasm.hui_web_fb_ptr();
+      const camFbPtr = wasm.hui_web_cam_fb_ptr();
       const logPtr = wasm.hui_web_last_log_ptr();
       let lastLogSeq = 0;
+
+      // Offscreen 640x480 scratch canvas for 4:3 cover-crop browser camera capture
+      const scratchCanvas = document.createElement("canvas");
+      scratchCanvas.width = width;
+      scratchCanvas.height = height;
+      const scratchCtx = scratchCanvas.getContext("2d", { willReadFrequently: true });
+      let camStream = null;
+      let camFacing = "environment"; // rear camera first on iPhone
+
+      function stopCamera() {
+        if (camStream) {
+          camStream.getTracks().forEach((t) => t.stop());
+          camStream = null;
+        }
+        camVideo.srcObject = null;
+        wasm.hui_web_set_live_cam(0);
+        btnCam.classList.remove("cam-on");
+        btnCam.textContent = "Cam";
+        btnFlip.classList.add("hidden");
+        logEl.textContent = "Live camera off (simulated backdrop)";
+        present();
+      }
+
+      async function startCamera(facing) {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          logEl.textContent = "Camera requires HTTPS & getUserMedia support";
+          return;
+        }
+        if (camStream) {
+          camStream.getTracks().forEach((t) => t.stop());
+          camStream = null;
+        }
+        try {
+          try {
+            camStream = await navigator.mediaDevices.getUserMedia({
+              video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 960 } },
+              audio: false
+            });
+          } catch (_) {
+            // Fallback to default camera if facingMode constraint isn't supported
+            camStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          }
+          camFacing = facing;
+          camVideo.srcObject = camStream;
+          await camVideo.play();
+          wasm.hui_web_set_live_cam(1);
+          // Drop straight to Live View so user immediately sees their real camera!
+          if (wasm.hui_web_is_open()) {
+            wasm.hui_web_event(EVT.MENU);
+          }
+          btnCam.classList.add("cam-on");
+          btnCam.textContent = "● Cam";
+          btnFlip.classList.remove("hidden");
+          logEl.textContent = `Live camera active (${camFacing === "user" ? "front" : "rear"})`;
+          present();
+        } catch (err) {
+          stopCamera();
+          logEl.textContent = `Camera error: ${err.message || err.name}`;
+        }
+      }
+
+      function pumpCameraFrame() {
+        if (!camStream || camVideo.readyState < 2) return;
+        if (!wasm.hui_web_is_power_on() || wasm.hui_web_is_open() || wasm.hui_web_is_playback()) return;
+        const vw = camVideo.videoWidth;
+        const vh = camVideo.videoHeight;
+        if (!vw || !vh) return;
+
+        // Center-crop to 4:3 cover fit
+        const targetAspect = width / height;
+        const srcAspect = vw / vh;
+        let sx = 0, sy = 0, sw = vw, sh = vh;
+        if (srcAspect > targetAspect) {
+          sw = vh * targetAspect;
+          sx = (vw - sw) * 0.5;
+        } else {
+          sh = vw / targetAspect;
+          sy = (vh - sh) * 0.5;
+        }
+
+        scratchCtx.save();
+        if (camFacing === "user") {
+          scratchCtx.translate(width, 0);
+          scratchCtx.scale(-1, 1);
+        }
+        scratchCtx.drawImage(camVideo, sx, sy, sw, sh, 0, 0, width, height);
+        scratchCtx.restore();
+
+        const img = scratchCtx.getImageData(0, 0, width, height);
+        new Uint8Array(wasm.memory.buffer, camFbPtr, width * height * 4).set(img.data);
+        wasm.hui_web_mark_cam_frame();
+      }
+
+      btnCam.addEventListener("click", () => {
+        if (camStream) stopCamera();
+        else startCamera(camFacing);
+      });
+
+      btnFlip.addEventListener("click", () => {
+        startCamera(camFacing === "environment" ? "user" : "environment");
+      });
 
       function readCString(ptr, maxLen = 128) {
         const mem = new Uint8Array(wasm.memory.buffer, ptr, maxLen);
@@ -986,8 +1100,9 @@
       present();
       loadingEl.classList.add("hidden");
 
-      // 60Hz tick loop for timers, toasts, AF/shutter flash, REC timecode, audio VU
+      // 60Hz tick loop for timers, live camera feed, toasts, AF/shutter flash, REC timecode, audio VU
       function frame() {
+        pumpCameraFrame();
         wasm.hui_web_tick();
         present();
         requestAnimationFrame(frame);
