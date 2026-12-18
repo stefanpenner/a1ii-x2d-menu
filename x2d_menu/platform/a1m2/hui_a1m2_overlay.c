@@ -66,7 +66,9 @@ typedef uint32_t *(*pfn_sysmode_acc)(void);
 typedef uint32_t  (*pfn_u32_void)(void);
 typedef uint32_t  (*pfn_u32_u32)(uint32_t);
 #if HUI_ENABLE_LIVE_WRITES
-typedef void      (*pfn_void_u32)(uint32_t);
+typedef void      (*pfn_api_void)(void *api);
+typedef void      (*pfn_api_i32)(void *api, int32_t val);
+typedef void      (*pfn_api_i32_i32)(void *api, int32_t a, int32_t b);
 #endif
 
 typedef struct {
@@ -705,6 +707,61 @@ static void a1m2_blit_fb(a1m2_runtime_t *rt, const hui_pixel_t *src_fb, hui_rect
 }
 
 /* ------------------------------------------------------------------ appFw.so Backend Callbacks */
+static bool guard_match2(uint64_t base, uint64_t va, uint32_t w0, uint32_t w1)
+{
+    if (!base) return false;
+    const volatile uint32_t *g = (const volatile uint32_t *)(base + va);
+    return (g[0] == w0 && g[1] == w1);
+}
+
+/* Compact lookup tables matching k_aperture_vals[26] and k_shutter_vals[58] */
+static const uint16_t k_f100_tbl[26] = {
+    120, 140, 160, 180, 200, 220, 250, 280, 320, 350, 400, 450, 500,
+    560, 630, 710, 800, 900, 1000, 1100, 1300, 1400, 1600, 1800, 2000, 2200
+};
+/* bit 15 = 1: tenths of a second (e.g. 300 = 30.0s); bit 15 = 0: denominator of 1/N s */
+static const uint16_t k_shut_tbl[58] = {
+    0x812Cu, 0x80FAu, 0x80C8u, 0x8096u, 0x8082u, 0x8064u, 0x8050u, 0x803Cu, 0x8032u, 0x8028u,
+    0x8020u, 0x8019u, 0x8014u, 0x8010u, 0x800Du, 0x800Au, 0x8008u, 0x8006u, 0x8005u, 0x8004u,
+    3, 4, 5, 6, 8, 10, 13, 15, 20, 25, 30, 40, 50, 60, 80, 100, 125, 160, 200, 250,
+    320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000,
+    10000, 16000, 32000
+};
+
+static int match_f100(uint16_t f100)
+{
+    int best = 0, bd = 99999;
+    for (int i = 0; i < 26; ++i) {
+        int d = (int)f100 - (int)k_f100_tbl[i];
+        if (d < 0) d = -d;
+        if (d < bd) { bd = d; best = i; }
+    }
+    return best;
+}
+
+static int match_shutter(uint32_t num, uint32_t den)
+{
+    if (!num || !den) return -1;
+    int best = -1;
+    uint32_t bd = 0xFFFFFFFFu;
+    if (num * 10u >= den * 4u) {
+        uint32_t t10 = (num * 10u + den / 2u) / den;
+        for (int i = 0; i < 20; ++i) {
+            uint32_t v = (uint32_t)(k_shut_tbl[i] & 0x7FFFu);
+            uint32_t d = (t10 > v) ? (t10 - v) : (v - t10);
+            if (d < bd) { bd = d; best = i; }
+        }
+    } else {
+        uint32_t inv = (den + num / 2u) / num;
+        for (int i = 20; i < 58; ++i) {
+            uint32_t v = (uint32_t)k_shut_tbl[i];
+            uint32_t d = (inv > v) ? (inv - v) : (v - inv);
+            if (d < bd) { bd = d; best = i; }
+        }
+    }
+    return best;
+}
+
 static void a1m2_sync_from_camera(void *ctx, hui_camera_state_t *out)
 {
     a1m2_runtime_t *rt = (a1m2_runtime_t *)ctx;
@@ -718,15 +775,59 @@ static void a1m2_sync_from_camera(void *ctx, hui_camera_state_t *out)
         else if (out->shoot_mode == HUI_MODE_MOVIE) out->shoot_mode = HUI_MODE_M;
     }
 
-#if HUI_ENABLE_LIVE_WRITES
-    /* Gated: get_white_balance_temp enters appFw model-access scope (0x2bc06b4) */
-    pfn_u32_void fn_wbt = (pfn_u32_void)(rt->appfw_base + A1M2_APPFW_GET_WB_TEMP);
-    uint32_t wb_k = fn_wbt();
-    if (wb_k >= 2500u && wb_k <= 9900u) {
-        out->wb_kelvin_idx = (int)((wb_k - 2500u + 50u) / 100u);
+    /* Live read-only model_data fields (pure 5-instruction accessors, zero locks/writes).
+     * Active on real A1 II hardware (where libObj.so internal grm_present is resolved). */
+    if (rt->grm_present) {
+        if (guard_match2(rt->appfw_base, A1M2_APPFW_ACC_F_NUMBER,
+                         A1M2_GUARD_F_NUMBER_ACC_W0, A1M2_GUARD_F_NUMBER_ACC_W1)) {
+            const volatile uint16_t *pf = (const volatile uint16_t *)((pfn_sysmode_acc)(rt->appfw_base + A1M2_APPFW_ACC_F_NUMBER))();
+            if (pf && *pf >= 100u && *pf <= 3200u) out->aperture_idx = match_f100(*pf);
+        }
+        if (guard_match2(rt->appfw_base, A1M2_APPFW_ACC_SHUTTER_SPD,
+                         A1M2_GUARD_SHUTTER_ACC_W0, A1M2_GUARD_SHUTTER_ACC_W1)) {
+            const volatile uint32_t *ps = ((pfn_sysmode_acc)(rt->appfw_base + A1M2_APPFW_ACC_SHUTTER_SPD))();
+            if (ps) {
+                int si = match_shutter(ps[0], ps[1]);
+                if (si >= 0) out->shutter_idx = si;
+            }
+        }
+        if (guard_match2(rt->appfw_base, A1M2_APPFW_ACC_WB_TEMP_IDX,
+                         A1M2_GUARD_WB_TEMP_ACC_W0, A1M2_GUARD_WB_TEMP_ACC_W1)) {
+            uint32_t *pwb = ((pfn_sysmode_acc)(rt->appfw_base + A1M2_APPFW_ACC_WB_TEMP_IDX))();
+            if (pwb && *pwb <= 74u) out->wb_kelvin_idx = (int)(*pwb);
+        }
+        if (guard_match2(rt->appfw_base, A1M2_APPFW_ACC_LCD_BRIGHT,
+                         A1M2_GUARD_LCD_BRIGHT_ACC_W0, A1M2_GUARD_LCD_BRIGHT_ACC_W1)) {
+            uint32_t *pbr = ((pfn_sysmode_acc)(rt->appfw_base + A1M2_APPFW_ACC_LCD_BRIGHT))();
+            if (pbr && *pbr <= 4u) out->brightness_idx = (int)(*pbr);
+        }
     }
-#endif
 }
+
+#if HUI_ENABLE_LIVE_WRITES
+static void call_api1(uint64_t base, uint64_t va, void **api, int32_t arg)
+{
+    if (guard_match2(base, va, A1M2_GUARD_API1_W0, A1M2_GUARD_API1_W1)) {
+        ((pfn_api_i32)(base + va))(api, arg);
+    }
+}
+
+static void call_api0(uint64_t base, uint64_t va, void **api)
+{
+    if (guard_match2(base, va, A1M2_GUARD_API0_W0, A1M2_GUARD_API0_W1)) {
+        ((pfn_api_void)(base + va))(api);
+    }
+}
+
+typedef struct { uint8_t sid; uint32_t next_va; uint32_t prev_va; } step_api_t;
+static const step_api_t k_step_apis[] = {
+    { HUI_SET_ISO,           A1M2_APPFW_API_ISO_NEXT,           A1M2_APPFW_API_ISO_PREV },
+    { HUI_SET_EV_COMP,       A1M2_APPFW_API_EV_NEXT,            A1M2_APPFW_API_EV_PREV },
+    { HUI_SET_WHITE_BALANCE, A1M2_APPFW_API_WB_NEXT,            A1M2_APPFW_API_WB_PREV },
+    { HUI_SET_FOCUS_AREA,    A1M2_APPFW_API_AF_AREA_NEXT,       A1M2_APPFW_API_AF_AREA_PREV },
+    { HUI_SET_CREATIVE_LOOK, A1M2_APPFW_API_CREATIVE_LOOK_NEXT, A1M2_APPFW_API_CREATIVE_LOOK_PREV },
+};
+#endif
 
 static bool a1m2_apply_setting(void *ctx, hui_setting_id_t setting_id, int value)
 {
@@ -737,19 +838,69 @@ static bool a1m2_apply_setting(void *ctx, hui_setting_id_t setting_id, int value
     if (setting_id == HUI_SET_STORAGE_INFO) return false;
 
 #if HUI_ENABLE_LIVE_WRITES
-    if (rt->appfw_base && rt->appfw_guards_ok) {
+    /* Verified zero-Backup_write* public model_api RAM setters (all 6-hop BFS audited). */
+    if (rt->appfw_base && rt->appfw_guards_ok && rt->grm_present) {
+        uint64_t base = rt->appfw_base;
+        void *api_obj = (void *)(base + A1M2_APPFW_MODEL_API_SINGLETON);
+        int cur = hui_setting_get(&g_hui, setting_id);
+        int delta = value - cur;
+        if (delta > 12) delta = 12;
+        if (delta < -12) delta = -12;
+
+        /* Table-driven next(+N) / prev(-N) steppers: ISO, EV, WB Mode, Focus Area, Creative Look */
+        for (size_t i = 0; i < sizeof(k_step_apis) / sizeof(k_step_apis[0]); ++i) {
+            if (setting_id == (hui_setting_id_t)k_step_apis[i].sid) {
+                if (delta > 0) call_api1(base, k_step_apis[i].next_va, &api_obj, delta);
+                else if (delta < 0) call_api1(base, k_step_apis[i].prev_va, &api_obj, delta);
+                else if (setting_id == HUI_SET_WHITE_BALANCE) {
+                    int ab = g_hui.cam.wb_shift_ab, gm = g_hui.cam.wb_shift_gm;
+                    if (ab >= -14 && ab <= 14) call_api1(base, A1M2_APPFW_API_SET_WB_AB, &api_obj, ab * 500);
+                    if (gm >= -14 && gm <= 14) call_api1(base, A1M2_APPFW_API_SET_WB_GM, &api_obj, gm * 500);
+                }
+                return true;
+            }
+        }
+
         switch (setting_id) {
-            case HUI_SET_WB_KELVIN: {
-                uint32_t kelvin = (uint32_t)(2500 + value * 100);
-                pfn_void_u32 fn = (pfn_void_u32)(rt->appfw_base + A1M2_APPFW_SET_WB_TEMP);
-                fn(kelvin);
-                return true;
-            }
-            case HUI_SET_CREATIVE_LOOK: {
-                pfn_void_u32 fn = (pfn_void_u32)(rt->appfw_base + A1M2_APPFW_SET_CREATIVE_LOOK);
-                fn((uint32_t)value);
-                return true;
-            }
+            case HUI_SET_SHUTTER:
+                if (delta && guard_match2(base, A1M2_APPFW_API_SET_SHUT_DRIVE, A1M2_GUARD_API2_W0, A1M2_GUARD_API2_W1)) {
+                    ((pfn_api_i32_i32)(base + A1M2_APPFW_API_SET_SHUT_DRIVE))(&api_obj, delta, 0);
+                }
+                break;
+            case HUI_SET_APERTURE:
+                if (delta) call_api1(base, A1M2_APPFW_API_SET_IRIS_DRIVE, &api_obj, delta);
+                break;
+            case HUI_SET_WB_KELVIN:
+                if (value >= 0 && value <= 74) {
+                    call_api1(base, A1M2_APPFW_API_SET_WB_TEMP, &api_obj, 2500 + value * 100);
+                }
+                break;
+            case HUI_SET_SILENT_MODE:
+                if (delta) call_api0(base, A1M2_APPFW_API_TOGGLE_SILENT, &api_obj);
+                break;
+            case HUI_SET_STEADYSHOT:
+                if (delta) {
+                    call_api0(base, (g_hui.cam.shoot_mode == HUI_MODE_MOVIE)
+                                    ? A1M2_APPFW_API_TOGGLE_STEADY_MOVIE
+                                    : A1M2_APPFW_API_TOGGLE_STEADY_STILL, &api_obj);
+                }
+                break;
+            case HUI_SET_PEAKING_LEVEL:
+                if ((cur == 0) != (value == 0)) call_api0(base, A1M2_APPFW_API_TOGGLE_PEAKING, &api_obj);
+                break;
+            case HUI_SET_BRIGHTNESS:
+                if (value >= 0 && value <= 4 &&
+                    guard_match2(base, A1M2_APPFW_ACC_LCD_BRIGHT, A1M2_GUARD_LCD_BRIGHT_ACC_W0, A1M2_GUARD_LCD_BRIGHT_ACC_W1) &&
+                    guard_match2(base, A1M2_APPFW_INC_LCD_BRIGHT, A1M2_GUARD_INC_LCD_BRIGHT_W0, A1M2_GUARD_INC_LCD_BRIGHT_W1) &&
+                    guard_match2(base, A1M2_APPFW_DEC_LCD_BRIGHT, A1M2_GUARD_DEC_LCD_BRIGHT_W0, A1M2_GUARD_DEC_LCD_BRIGHT_W1)) {
+                    uint32_t *pbr = ((pfn_sysmode_acc)(base + A1M2_APPFW_ACC_LCD_BRIGHT))();
+                    if (pbr && *pbr <= 4u) {
+                        int bcur = (int)(*pbr);
+                        for (int s = 0; s < 4 && bcur < value; ++s, ++bcur) ((pfn_api_void)(base + A1M2_APPFW_INC_LCD_BRIGHT))(NULL);
+                        for (int s = 0; s < 4 && bcur > value; ++s, --bcur) ((pfn_api_void)(base + A1M2_APPFW_DEC_LCD_BRIGHT))(NULL);
+                    }
+                }
+                break;
             default:
                 break;
         }
@@ -757,7 +908,7 @@ static bool a1m2_apply_setting(void *ctx, hui_setting_id_t setting_id, int value
 #else
     (void)value;
 #endif
-    return true; /* Shadow state accepted */
+    return true;
 }
 
 static void a1m2_on_overlay_toggle(void *ctx, bool open)
@@ -903,8 +1054,12 @@ static void a1m2_render_and_blit(a1m2_runtime_t *rt, hui_state_t *st)
     g_snap.cam            = st->cam;
 }
 
+/* Stock Sony MENU escape hatch: 2 -> next MENU opens Sony's stock menu, 1 -> next MENU closes it cleanly */
+static int g_stock_menu_passthrough = 0;
+
 static void a1m2_on_exit_to_stock(void *ctx)
 {
+    g_stock_menu_passthrough = 2;
     a1m2_on_overlay_toggle(ctx, false);
 }
 
@@ -1006,6 +1161,7 @@ void hui_a1m2_init(uint64_t appfw_base)
     g_hui.overlay_open = false;
     g_hui_owned_key    = 0;
     g_hui_owned_touch  = false;
+    g_stock_menu_passthrough = 0;
     g_osd16_valid      = false;
     g_snap.valid       = false;
     g_rt.initialized   = true;
@@ -1028,6 +1184,7 @@ void hui_a1m2_shutdown(void)
     }
     g_hui_owned_key    = 0;
     g_hui_owned_touch  = false;
+    g_stock_menu_passthrough = 0;
     g_osd16_valid      = false;
     g_snap.valid       = false;
     g_rt.cached_bmp    = NULL;
@@ -1143,9 +1300,23 @@ int hui_a1m2_on_input_event(void *ds_event)
 
     /* Closed gate (HUI_UI_FSM.tla ClosedGateStrict): when NONE, ONLY MENU opens HUI */
     bool was_open = (g_hui.fsm_screen != HUI_FSM_NONE);
-    if (!was_open && ev.type != HUI_EVT_BTN_MENU) {
-        a1m2_unlock();
-        return 0;
+    if (!was_open) {
+        if (ev.type != HUI_EVT_BTN_MENU) {
+            /* If user pressed Shutter/REC/PLAY/Power while inside Stock Sony Menu, re-arm HUI */
+            if (g_stock_menu_passthrough == 1 &&
+                (code == 0x02070000U || code == 0x020F00FAU || code == 0x02060002U ||
+                 code == A1M2_EV_KEY_PLAY_ON || code == 0x020F0003U || code == 0x020F0005U)) {
+                g_stock_menu_passthrough = 0;
+            }
+            a1m2_unlock();
+            return 0;
+        }
+        /* Stock Sony MENU escape hatch: pass 1st MENU (open Sony menu) & 2nd MENU (close it) through */
+        if (g_stock_menu_passthrough > 0) {
+            g_stock_menu_passthrough--;
+            a1m2_unlock();
+            return 0;
+        }
     }
 
     bool consumed = false;
@@ -1157,6 +1328,17 @@ int hui_a1m2_on_input_event(void *ds_event)
         if (g_hui.fsm_screen == HUI_FSM_NONE) {
             g_hui_owned_touch = false;
         }
+        /* Re-sync live camera telemetry on every MENU open so live-view dial changes show immediately */
+        if (!was_open && g_hui.overlay_open) {
+            a1m2_sync_from_camera(&g_rt, &g_hui.cam);
+            g_hui.dirty = true;
+        }
+    } else if (code == A1M2_EV_KEY_MENU_LONG && was_open) {
+        /* Long-press MENU inside HUI -> close HUI and arm Stock Sony MENU pass-through */
+        g_stock_menu_passthrough = 2;
+        hui_fsm_apply(&g_hui, HUI_FSM_EV_CAMERA_PRIORITY);
+        g_hui_owned_touch = false;
+        consumed = true;
     } else {
         /* Camera-priority physical controls (HUI_UI_FSM.tla CameraPriorityPasses):
          * Shutter, REC, PLAY, C5, and Power ALWAYS close HUI cleanly and pass to Sony. */

@@ -38,7 +38,8 @@ step "6b/7 OSD snapshot probe: regression tests, emulation (10 scenarios), simul
 "$PY" x2d_menu/tests/test_hui_osd.py
 "$PY" x2d_menu/tools/hui_osd_run.py --selftest
 "$PY" x2d_menu/tools/hui_osd_run.py --dry-run | head -1
-step "6c/7 Staged RAM-only install & putback: one_session simulated runs (8 steps + 1 step)"
+step "6c/7 Staged RAM-only install, putback & live state-recon: one_session simulated runs"
+"$PY" x2d_menu/tools/hui_camera_launch.py state-recon --selftest
 "$PY" x2d_menu/tools/hui_camera_launch.py install --dry-run
 "$PY" x2d_menu/tools/hui_camera_launch.py install --selftest
 "$PY" x2d_menu/tools/hui_camera_launch.py putback --selftest

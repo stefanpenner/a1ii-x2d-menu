@@ -114,8 +114,72 @@ def main() -> int:
         got = struct.unpack_from("<2I", libobj, va)
         assert got == want, f"libObj {name}@{va:#x}: got {[hex(x) for x in got]} want {[hex(x) for x in want]}"
 
+    # Pure 5-instruction model_data accessors in appFw.so 4.00 (4 insns + ret 0xD65F03C0)
+    appfw_accessors = [
+        ("SYSTEM_MODE_ACC",    0x0268EB3C, (0xD0029460, 0xD29AA101, 0x91122000, 0x8B010000, 0xD65F03C0)),
+        ("ACC_BATTERY",        0x0268E22C, (0xD0029460, 0xD2983A01, 0x91122000, 0x8B010000, 0xD65F03C0)),
+        ("ACC_F_NUMBER",       0x02693E28, (0xB0029440, 0x91122000, 0x91406400, 0x913A4000, 0xD65F03C0)),
+        ("ACC_F_NUM_MIN",      0x02693E50, (0xB0029440, 0x91122000, 0x91406400, 0x913AA000, 0xD65F03C0)),
+        ("ACC_F_NUM_MAX",      0x02693E78, (0xB0029440, 0x91122000, 0x91406400, 0x913B0000, 0xD65F03C0)),
+        ("ACC_SHUTTER_SPD",    0x026931AC, (0xB0029440, 0x91122000, 0x91406000, 0x911B4000, 0xD65F03C0)),
+        ("ACC_EV_COMP",        0x02698ADC, (0x90029420, 0xB27927E1, 0x91122000, 0x8B010000, 0xD65F03C0)),
+        ("ACC_WB_MODE",        0x02698F14, (0x90029420, 0x91122000, 0x91408000, 0x910E2000, 0xD65F03C0)),
+        ("ACC_WB_TEMP_IDX",    0x0269DDA4, (0xF00293E0, 0x91122000, 0x91409400, 0x910E8000, 0xD65F03C0)),
+        ("ACC_WB_BASE",        0x026A8624, (0x900293A0, 0x91122000, 0x9140C000, 0x912FE000, 0xD65F03C0)),
+        ("ACC_ISO_PRIMARY",    0x0269FAB0, (0xB00293E0, 0x91122000, 0x91409C00, 0x9109A000, 0xD65F03C0)),
+        ("ACC_ISO_ALT1",       0x0269FAD8, (0xB00293E0, 0x91122000, 0x91409C00, 0x910A4000, 0xD65F03C0)),
+        ("ACC_ISO_MOVIE",      0x026A0280, (0x900293E0, 0x91122000, 0x91409C00, 0x91354000, 0xD65F03C0)),
+        ("ACC_FOCUS_MODE",     0x0269911C, (0xF0029400, 0x91122000, 0x91408000, 0x91162000, 0xD65F03C0)),
+        ("ACC_DRIVE_MODE",     0x0269D9E4, (0xF00293E0, 0x91122000, 0x91409000, 0x913C8000, 0xD65F03C0)),
+        ("ACC_SHUTTER_TYPE",   0x0269790C, (0xB0029420, 0x91122000, 0x91407800, 0x913B4000, 0xD65F03C0)),
+        ("ACC_SILENT_MODE",    0x02697A74, (0xB0029420, 0x91122000, 0x91407C00, 0x91002000, 0xD65F03C0)),
+        ("ACC_METERING_MODE",  0x02698C44, (0x90029420, 0x91122000, 0x91408000, 0x91046000, 0xD65F03C0)),
+        ("ACC_STEADYSHOT_ST",  0x02697F4C, (0xB0029420, 0x91122000, 0x91407C00, 0x9110A000, 0xD65F03C0)),
+        ("ACC_CREATIVE_LOOK",  0x02699004, (0xF0029400, 0x91122000, 0x91408000, 0x91118000, 0xD65F03C0)),
+        ("ACC_LCD_BRIGHT",     0x0269DFD4, (0xF00293E0, 0x91122000, 0x91409400, 0x91176000, 0xD65F03C0)),
+        ("ACC_GRID_LINES",     0x026982BC, (0x90029420, 0x91122000, 0x91407C00, 0x911DA000, 0xD65F03C0)),
+        ("ACC_PEAKING_LEVEL",  0x026997D4, (0xF0029400, 0x91122000, 0x91408000, 0x912C8000, 0xD65F03C0)),
+        ("ACC_AIRPLANE_MODE",  0x0269AE00, (0xD0029400, 0x91122000, 0x91408400, 0x91388000, 0xD65F03C0)),
+        ("ACC_MR_MODE",        0x026A7B84, (0xB00293A0, 0x91122000, 0x9140C000, 0x91096000, 0xD65F03C0)),
+        ("ACC_MOVIE_FMT",      0x02695ABC, (0xF0029420, 0x91122000, 0x91407000, 0x912BE000, 0xD65F03C0)),
+    ]
+    for name, va, want in appfw_accessors:
+        got = struct.unpack_from("<5I", appfw, va)
+        assert got == want, f"appFw {name}@{va:#x}: got {[hex(x) for x in got]} want {[hex(x) for x in want]}"
+
+    # Zero-Backup_write live RAM setter prologues in appFw.so 4.00 (all 6-hop BFS audited)
+    api1 = (0xA9BA7BFD, 0xD2800022, 0x910003FD, 0xF90013F5)
+    api0 = (0xA9BC7BFD, 0xD2800002, 0xD2800001, 0x910003FD)
+    appfw_setters = [
+        ("API_SET_SHUT_DRIVE",       0x025949B8, (0xA9B97BFD, 0x910003FD, 0xF90013F5, 0xAA0003F5)),
+        ("API_SET_IRIS_DRIVE",       0x024B2E44, api1),
+        ("API_ISO_NEXT",             0x0246F7F0, api1),
+        ("API_ISO_PREV",             0x0246F8B4, api1),
+        ("API_EV_NEXT",              0x0239F548, api1),
+        ("API_EV_PREV",              0x0239F60C, api1),
+        ("API_WB_NEXT",              0x0239F6D4, api1),
+        ("API_WB_PREV",              0x0239F798, api1),
+        ("API_SET_WB_TEMP",          0x0247E93C, api1),
+        ("API_SET_WB_AB",            0x0247D124, api1),
+        ("API_SET_WB_GM",            0x0247DCCC, api1),
+        ("API_AF_AREA_NEXT",         0x024C7A28, api1),
+        ("API_AF_AREA_PREV",         0x024C7CD8, api1),
+        ("API_CREATIVE_LOOK_NEXT",   0x0239F860, api1),
+        ("API_CREATIVE_LOOK_PREV",   0x0239F924, api1),
+        ("API_TOGGLE_SILENT",        0x0239EA84, api0),
+        ("API_TOGGLE_STEADY_STILL",  0x0239EC70, api0),
+        ("API_TOGGLE_STEADY_MOVIE",  0x02397908, api0),
+        ("API_TOGGLE_PEAKING",       0x02394258, api0),
+        ("INC_LCD_BRIGHT",           0x024CFD70, (0xA9B87BFD, 0x910003FD, 0xA90363F7, 0x910123B7)),
+        ("DEC_LCD_BRIGHT",           0x024CFF7C, (0xA9B87BFD, 0x910003FD, 0xA90363F7, 0x910123B7)),
+    ]
+    for name, va, want in appfw_setters:
+        got = struct.unpack_from("<4I", appfw, va)
+        assert got == want, f"appFw {name}@{va:#x}: got {[hex(x) for x in got]} want {[hex(x) for x in want]}"
+
     print(f"PASS: verified appFw.so (SHA256 d04cc70b...), libObj.so (SHA256 9e5dd247...), "
           f"{len(EVENT_CHECKS)} event records, {len(LIBOBJ_SYMS)} GRM/GraphicsEngine symbols, "
+          f"{len(appfw_accessors)} pure accessors, {len(appfw_setters)} live setters, "
           f"hook guards, and 1872-byte zero cave.")
     return 0
 

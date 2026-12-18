@@ -12,10 +12,12 @@ PY="${PY:-/Users/stef/src/ArcaneLantern/a1ii-work/venv/bin/python}"
 #    -Os on cold state/menu/layout code -> cuts .text by >50% & drops USB stage chunks from 6 to 4!
 #    -ffixed-x18 -mgeneral-regs-only: never clobber platform reg x18 or caller SIMD/FP regs in hooks
 #    -fvisibility=hidden -Wl,-Bsymbolic -Wl,-z,now: export only the 6 hui_a1m2_* entrypoints
+LIVE_WRITES="${HUI_ENABLE_LIVE_WRITES:-1}"
 COMMON_FLAGS=(
     -target aarch64-linux-gnu
     -std=c99 -Wall -Wextra -Werror
     -DHUI_SURFACE_RGBA4444=1
+    "-DHUI_ENABLE_LIVE_WRITES=${LIVE_WRITES}"
     -fPIC -fvisibility=hidden
     -ffixed-x18 -mgeneral-regs-only
     -fno-stack-protector -fno-asynchronous-unwind-tables -fno-unwind-tables

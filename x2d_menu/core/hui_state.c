@@ -1297,6 +1297,9 @@ void hui_set_wb_shift(hui_state_t *st, int ab, int gm) {
     if (st->cam.wb_shift_ab != nab || st->cam.wb_shift_gm != ngm) {
         st->cam.wb_shift_ab = nab;
         st->cam.wb_shift_gm = ngm;
+        if (st->backend.apply_setting) {
+            st->backend.apply_setting(st->backend.ctx, HUI_SET_WHITE_BALANCE, st->cam.wb_mode_idx);
+        }
         st->dirty = true;
     }
 }

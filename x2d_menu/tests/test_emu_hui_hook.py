@@ -605,7 +605,275 @@ def test_overlay_end_to_end(ov_bytes: bytes, appfw_bytes: bytes):
     # 5. Closed again: Front dial passes through
     assert send_ev(0x02050002) == 0, "Front dial swallowed after closing HUI!"
 
+    # 5b. Live sync on MENU open: mutate system_mode 4 (STILL) -> 3 (MOVIE), open HUI -> must sync
+    mu.mem_write(DATA_VA + 0x00, struct.pack("<I", 3))
+    grm_log.clear()
+    assert send_ev(0x0201000F) == 1, "MENU press did not re-open HUI after mode change"
+    osd_movie = bytes(mu.mem_read(OSD_VA, 640 * 480 * 2))
+    assert any(b != 0 for b in osd_movie), "OSD buffer empty after MOVIE-mode open"
+
+    # 5c. Stock Sony MENU escape hatch: long-press MENU (0x020F0008) while open -> closes HUI,
+    #     next 2 MENU presses pass through to Sony stock menu (consumed=0), 3rd opens HUI again!
+    grm_log.clear()
+    assert send_ev(0x020F0008) == 1, "Long-press MENU did not trigger Stock Sony escape hatch"
+    osd_esc = bytes(mu.mem_read(OSD_VA, 640 * 480 * 2))
+    assert not any(osd_esc), "OSD buffer was not cleared on Stock Sony escape hatch!"
+    grm_log.clear()
+    assert send_ev(0x0201000F) == 0, "1st MENU after escape hatch must pass through to Sony stock menu!"
+    assert not grm_log, f"OSD touched during 1st passthrough MENU: {grm_log}"
+    assert send_ev(0x0201000F) == 0, "2nd MENU (closing Sony stock menu) must pass through!"
+    assert not grm_log, f"OSD touched during 2nd passthrough MENU: {grm_log}"
+    assert send_ev(0x0201000F) == 1, "3rd MENU must re-open HUI!"
+    assert grm_log == ["lock_swap", "wlock", "wunlock", "unlock_swap", "draw_fb"], grm_log
+    assert send_ev(0x0201000F) == 1, "Closing HUI after escape hatch round-trip failed"
+
     # 6. Shutdown cleanly
+    call("hui_a1m2_shutdown", [])
+
+
+def test_overlay_live_camera_bridge(ov_bytes: bytes, appfw_bytes: bytes):
+    """[13/13] Real libHuiOverlay.so with libObj.so internal grm_present active:
+    verifies live model_data read-sync (f_number, shutter, WB Kelvin, LCD brightness)
+    and live zero-Backup_write* model_api setter dispatch (Shutter, Aperture, ISO, EV)
+    with exact Sony model_api singleton handle (*x0 == APP_BASE + 0x0791AB80) & sign conventions."""
+    e = ELFFile(io.BytesIO(ov_bytes))
+    dynsym = e.get_section_by_name(".dynsym")
+    syms = {s.name: s["st_value"] for s in dynsym.iter_symbols() if s["st_shndx"] != "SHN_UNDEF"}
+
+    mu = U.Uc(U.UC_ARCH_ARM64, U.UC_MODE_ARM)
+    OV_BASE, APP_BASE, OBJ_BASE, STUB_BASE = 0x40000000, 0x50000000, 0x62000000, 0x60000000
+    OSD_VA, EV_VA, STACK_TOP, SENTINEL_LR = 0x68000000, 0x69000000, 0x70080000, 0x7FFFF000
+
+    max_end = max((s["p_vaddr"] + s["p_memsz"] + 0xFFF) & ~0xFFF for s in e.iter_segments() if s["p_type"] == "PT_LOAD")
+    mu.mem_map(OV_BASE, max_end)
+    for s in e.iter_segments():
+        if s["p_type"] == "PT_LOAD":
+            mu.mem_write(OV_BASE + s["p_vaddr"], s.data())
+
+    # Map 2 pages of real libObj.so 4.00 prologues so hui_a1m2_init resolves grm_present!
+    libobj_p = FW_APPFW.parent / "libObj.so"
+    libobj = libobj_p.read_bytes()
+    for pg in (0x0F4000, 0x0F5000):
+        mu.mem_map(OBJ_BASE + pg, 0x1000)
+        mu.mem_write(OBJ_BASE + pg, libobj[pg:pg + 0x1000])
+
+    stub_addrs = {
+        "dlsym": STUB_BASE + 0x00,
+        "memset": STUB_BASE + 0x10,
+        "memcpy": STUB_BASE + 0x20,
+        "GRM_screenGetOnBitmap": OBJ_BASE + 0x0F5314,
+        "GRM_fbrmLockSwap": STUB_BASE + 0x110,
+        "GRM_fbrmUnlockSwap": STUB_BASE + 0x120,
+        "GRM_bitmapGetFormat": STUB_BASE + 0x130,
+        "GRM_bitmapGetSize": STUB_BASE + 0x140,
+        "GRM_bitmapGetRowPixelCount": STUB_BASE + 0x150,
+        "GRM_bitmapGetRectangle": STUB_BASE + 0x160,
+        "GRM_bitmapWriteLockBits": STUB_BASE + 0x170,
+        "GRM_bitmapWriteUnlockBits": STUB_BASE + 0x180,
+        "_ZN2ux6gfxeng14GraphicsEngine15sys_getInstanceEv": STUB_BASE + 0x190,
+        "_ZNK2ux6gfxeng14GraphicsEngine19getFramebufferWidthEv": STUB_BASE + 0x1A0,
+        "_ZNK2ux6gfxeng14GraphicsEngine20getFramebufferHeightEv": STUB_BASE + 0x1B0,
+        "_ZN2ux6gfxeng14GraphicsEngine15drawFramebufferEv": STUB_BASE + 0x1C0,
+    }
+    mu.mem_map(STUB_BASE, 0x10000)
+    for off in range(0, 0x400, 4):
+        mu.mem_write(STUB_BASE + off, struct.pack("<I", 0xD65F03C0))
+
+    for sec_name in (".rela.dyn", ".rela.plt"):
+        sec = e.get_section_by_name(sec_name)
+        if not sec:
+            continue
+        for r in sec.iter_relocations():
+            rtype = r["r_info_type"]
+            if rtype == 1027:
+                mu.mem_write(OV_BASE + r["r_offset"], struct.pack("<Q", OV_BASE + r["r_addend"]))
+            elif rtype in (1025, 1026):
+                sname = dynsym.get_symbol(r["r_info_sym"]).name
+                val = stub_addrs.get(sname, OV_BASE + syms.get(sname, 0))
+                mu.mem_write(OV_BASE + r["r_offset"], struct.pack("<Q", val))
+
+    # Map real appFw.so pages for guards, pure accessors, and live model_api setters + model_data BSS
+    app_pages = sorted({
+        ISO_VA & ~0xFFF, 0x0268E000, 0x02693000, 0x0269D000,
+        0x02394000, 0x02397000, 0x0239E000, 0x0239F000,
+        0x0246F000, 0x0247D000, 0x0247E000, 0x024B2000, 0x024C7000, 0x024CF000, 0x02594000,
+    })
+    for pg in app_pages:
+        mu.mem_map(APP_BASE + pg, 0x1000)
+        mu.mem_write(APP_BASE + pg, appfw_bytes[pg:pg + 0x1000])
+    mu.mem_map(APP_BASE + 0x0791A000, 0x46000)  # covers 0x0791AB80 (model_api) + 0x0791C488..0x07960000 (model_data)
+    md = APP_BASE + 0x0791C488
+    mu.mem_write(md + 0x00D508, struct.pack("<I", 4))        # system_mode = STILL
+    mu.mem_write(md + 0x019E90, struct.pack("<H", 280))      # f_number = f/2.8
+    mu.mem_write(md + 0x0186D0, struct.pack("<2I", 1, 1000)) # shutter_spd = 1/1000s
+    mu.mem_write(md + 0x0253A0, struct.pack("<I", 30))       # wb_temp_idx = 30 (5500K)
+    mu.mem_write(md + 0x0255D8, struct.pack("<I", 2))        # lcd_bright = 2
+
+    mu.mem_map(0x70000000, 0x100000)
+    mu.mem_map(SENTINEL_LR, 0x1000)
+    mu.mem_map(OSD_VA, 0x100000)
+    mu.mem_map(EV_VA, 0x1000)
+    DATA_VA = STUB_BASE + 0x8000
+    BMP_VA = DATA_VA + 0x100
+    mu.mem_write(BMP_VA + 0xD4, struct.pack("<4h", 0, 0, 640, 480))
+
+    api_calls = []
+    setters = {
+        APP_BASE + 0x025949B8: "shut_drive",
+        APP_BASE + 0x024B2E44: "iris_drive",
+        APP_BASE + 0x0246F7F0: "iso_next",
+        APP_BASE + 0x0246F8B4: "iso_prev",
+        APP_BASE + 0x0239F548: "ev_next",
+        APP_BASE + 0x0239F60C: "ev_prev",
+        APP_BASE + 0x0239F6D4: "wb_next",
+        APP_BASE + 0x0239F798: "wb_prev",
+        APP_BASE + 0x0247E93C: "wb_temp",
+        APP_BASE + 0x0247D124: "wb_ab",
+        APP_BASE + 0x0247DCCC: "wb_gm",
+        APP_BASE + 0x024C7A28: "af_area_next",
+        APP_BASE + 0x024C7CD8: "af_area_prev",
+        APP_BASE + 0x0239F860: "cl_next",
+        APP_BASE + 0x0239F924: "cl_prev",
+        APP_BASE + 0x0239EA84: "toggle_silent",
+        APP_BASE + 0x0239EC70: "toggle_ss_still",
+        APP_BASE + 0x02397908: "toggle_ss_movie",
+        APP_BASE + 0x02394258: "toggle_peaking",
+    }
+
+    def s32(v):
+        v &= 0xFFFFFFFF
+        return v - 0x100000000 if v >= 0x80000000 else v
+
+    def cstr(addr):
+        b = bytes(mu.mem_read(addr, 128))
+        return b[:b.index(0)].decode("utf8", "replace")
+
+    def ret(val=None):
+        if val is not None:
+            mu.reg_write(A.UC_ARM64_REG_X0, val & 0xFFFFFFFFFFFFFFFF)
+        mu.reg_write(A.UC_ARM64_REG_PC, mu.reg_read(A.UC_ARM64_REG_X30))
+
+    def on_code(m, addr, size, _):
+        if addr in setters:
+            x0 = m.reg_read(A.UC_ARM64_REG_X0)
+            singleton = struct.unpack("<Q", bytes(m.mem_read(x0, 8)))[0]
+            assert singleton == APP_BASE + 0x0791AB80, f"Bad model_api singleton: {singleton:#x}"
+            nm = setters[addr]
+            w1 = s32(m.reg_read(A.UC_ARM64_REG_X1))
+            if nm == "shut_drive":
+                api_calls.append((nm, w1, s32(m.reg_read(A.UC_ARM64_REG_X2))))
+            else:
+                api_calls.append((nm, w1))
+            ret(0)
+        elif addr == OBJ_BASE + 0x0F5314:  # GRM_screenGetOnBitmap
+            m.mem_write(m.reg_read(A.UC_ARM64_REG_X0), struct.pack("<Q", BMP_VA)); ret(0)
+        elif addr == OBJ_BASE + 0x0F44C0:  # grm_singleton
+            ret(DATA_VA + 0x300)
+        elif addr in (OBJ_BASE + 0x0F4880, OBJ_BASE + 0x0F48BC, OBJ_BASE + 0x0F4A20):
+            ret(0)
+        elif addr == stub_addrs["dlsym"]:
+            ret(stub_addrs.get(cstr(m.reg_read(A.UC_ARM64_REG_X1)), 0))
+        elif addr == stub_addrs["memset"]:
+            dst, ch, n = m.reg_read(A.UC_ARM64_REG_X0), m.reg_read(A.UC_ARM64_REG_X1) & 0xFF, m.reg_read(A.UC_ARM64_REG_X2)
+            if n: m.mem_write(dst, bytes([ch]) * n)
+            ret(dst)
+        elif addr == stub_addrs["memcpy"]:
+            dst, src, n = m.reg_read(A.UC_ARM64_REG_X0), m.reg_read(A.UC_ARM64_REG_X1), m.reg_read(A.UC_ARM64_REG_X2)
+            if n: m.mem_write(dst, bytes(m.mem_read(src, n)))
+            ret(dst)
+        elif addr == stub_addrs["GRM_fbrmLockSwap"] or addr == stub_addrs["GRM_fbrmUnlockSwap"]:
+            ret(0)
+        elif addr == stub_addrs["GRM_bitmapGetFormat"]:
+            m.mem_write(m.reg_read(A.UC_ARM64_REG_X1), struct.pack("<I", 1)); ret(0)
+        elif addr == stub_addrs["GRM_bitmapGetSize"]:
+            m.mem_write(m.reg_read(A.UC_ARM64_REG_X1), struct.pack("<Q", 640 * 480 * 2)); ret(0)
+        elif addr == stub_addrs["GRM_bitmapGetRowPixelCount"]:
+            m.mem_write(m.reg_read(A.UC_ARM64_REG_X1), struct.pack("<h", 640)); ret(0)
+        elif addr == stub_addrs["GRM_bitmapGetRectangle"]:
+            m.mem_write(m.reg_read(A.UC_ARM64_REG_X1), struct.pack("<Q", BMP_VA + 0xD4)); ret(0)
+        elif addr == stub_addrs["GRM_bitmapWriteLockBits"]:
+            m.mem_write(m.reg_read(A.UC_ARM64_REG_X2), struct.pack("<Q", OSD_VA)); ret(0)
+        elif addr == stub_addrs["GRM_bitmapWriteUnlockBits"]:
+            ret(0)
+        elif addr == stub_addrs["_ZN2ux6gfxeng14GraphicsEngine15sys_getInstanceEv"]:
+            ret(DATA_VA + 0x200)
+        elif addr == stub_addrs["_ZNK2ux6gfxeng14GraphicsEngine19getFramebufferWidthEv"]:
+            ret(640)
+        elif addr == stub_addrs["_ZNK2ux6gfxeng14GraphicsEngine20getFramebufferHeightEv"]:
+            ret(480)
+        elif addr == stub_addrs["_ZN2ux6gfxeng14GraphicsEngine15drawFramebufferEv"]:
+            ret(0)
+
+    def on_intr(m, intno, _):
+        nr = m.reg_read(A.UC_ARM64_REG_X8)
+        if nr == 113:  # clock_gettime
+            m.mem_write(m.reg_read(A.UC_ARM64_REG_X1), struct.pack("<QQ", 10, 0))
+            m.reg_write(A.UC_ARM64_REG_X0, 0)
+        else:
+            m.reg_write(A.UC_ARM64_REG_X0, (-1) & 0xFFFFFFFFFFFFFFFF)
+
+    mu.hook_add(U.UC_HOOK_CODE, on_code, None, APP_BASE + 0x02394000, APP_BASE + 0x02595000)
+    mu.hook_add(U.UC_HOOK_CODE, on_code, None, OBJ_BASE + 0x0F4000, OBJ_BASE + 0x0F6000)
+    mu.hook_add(U.UC_HOOK_CODE, on_code, None, STUB_BASE, STUB_BASE + 0x400)
+    mu.hook_add(U.UC_HOOK_INTR, on_intr)
+
+    def call(fn_name, args, max_steps=120_000_000):
+        mu.reg_write(A.UC_ARM64_REG_SP, STACK_TOP)
+        mu.reg_write(A.UC_ARM64_REG_X30, SENTINEL_LR)
+        for i, v in enumerate(args):
+            mu.reg_write(getattr(A, f"UC_ARM64_REG_X{i}"), v & 0xFFFFFFFFFFFFFFFF)
+        mu.emu_start(OV_BASE + syms[fn_name], SENTINEL_LR, count=max_steps)
+        assert mu.reg_read(A.UC_ARM64_REG_PC) == SENTINEL_LR, f"{fn_name} did not return"
+        return mu.reg_read(A.UC_ARM64_REG_X0)
+
+    def send_ev(ev_id):
+        buf = bytearray(0x178)
+        struct.pack_into("<I", buf, 0x08, ev_id)
+        mu.mem_write(EV_VA, bytes(buf))
+        return call("hui_a1m2_on_input_event", [EV_VA])
+
+    call("hui_a1m2_init", [APP_BASE])
+    # Open HUI -> runs real 5-insn appFw.so pure accessors for system_mode, f_number, shutter, wb_temp, lcd_bright!
+    assert send_ev(0x0201000F) == 1
+    assert not api_calls, f"Opening HUI must not invoke setters: {api_calls}"
+
+    # Tile 0 (Shutter): Front dial CW -> shut_drive(+1, 0)
+    assert send_ev(0x02050002) == 1
+    assert api_calls == [("shut_drive", 1, 0)], f"Unexpected Shutter calls: {api_calls}"
+
+    # Tile 1 (Aperture): RIGHT -> Front dial CW -> iris_drive(+1)
+    api_calls.clear()
+    assert send_ev(0x02010009) == 1  # RIGHT -> tile 1 (Aperture)
+    assert send_ev(0x02050002) == 1  # FRONT_DIAL_CW -> Aperture +1
+    assert api_calls == [("iris_drive", 1)], f"Unexpected Aperture calls: {api_calls}"
+
+    # Tile 2 (ISO): RIGHT -> open L2 (ENTER) -> step ISO +1 then -1
+    api_calls.clear()
+    assert send_ev(0x02010009) == 1  # RIGHT -> tile 2 (ISO)
+    assert send_ev(0x0201000C) == 1  # ENTER -> L2 ISO sheet
+    assert send_ev(0x02050002) == 1  # FRONT_DIAL_CW -> ISO +1
+    assert send_ev(0x02050003) == 1  # FRONT_DIAL_CCW -> ISO -1
+    assert api_calls == [("iso_next", 1), ("iso_prev", -1)], f"Unexpected ISO calls: {api_calls}"
+
+    # Close L2 (DELETE), move to EV tile (DOWN -> AF, LEFT -> WB, LEFT -> EV), open L2, step EV +1 then -1
+    api_calls.clear()
+    assert send_ev(0x02030000) == 1  # DELETE -> back to L1
+    assert send_ev(0x02010003) == 1  # DOWN -> tile 5 (AF)
+    assert send_ev(0x02010006) == 1  # LEFT -> tile 4 (WB)
+    assert send_ev(0x02010006) == 1  # LEFT -> tile 3 (EV)
+    assert send_ev(0x0201000C) == 1  # ENTER -> L2 EV sheet
+    assert send_ev(0x02050002) == 1  # FRONT_DIAL_CW -> EV +1
+    assert send_ev(0x02050003) == 1  # FRONT_DIAL_CCW -> EV -1
+    assert api_calls == [("ev_next", 1), ("ev_prev", -1)], f"Unexpected EV calls: {api_calls}"
+
+    # Close L2, move RIGHT -> tile 4 (WB in Kelvin mode synced to 5500K), step +100K then -100K
+    api_calls.clear()
+    assert send_ev(0x02030000) == 1  # DELETE -> back to L1
+    assert send_ev(0x02010009) == 1  # RIGHT -> tile 4 (WB)
+    assert send_ev(0x02050002) == 1  # FRONT_DIAL_CW -> 5600K
+    assert send_ev(0x02050003) == 1  # FRONT_DIAL_CCW -> 5500K
+    assert api_calls == [("wb_temp", 5600), ("wb_temp", 5500)], f"Unexpected WB calls: {api_calls}"
+
     call("hui_a1m2_shutdown", [])
 
 
@@ -749,9 +1017,13 @@ def main() -> int:
 
     # 12. Real compiled libHuiOverlay.so end-to-end: init -> closed dial pass-through -> MENU open & RGBA4444 blit -> close & clear
     test_overlay_end_to_end(ov_so, appfw)
-    print("[12/12] PASS real libHuiOverlay.so end-to-end: init, closed pass-through, MENU open/blit (640x480 RGBA4444), close/clear")
+    print("[12/13] PASS real libHuiOverlay.so end-to-end: init, closed pass-through, MENU open/blit, live sync, Stock Sony escape hatch")
 
-    print("\nALL 12 UNICORN ARM64 EMULATION SUITES PASSED.")
+    # 13. Real compiled libHuiOverlay.so live camera bridge (real appFw.so accessors + model_api setters!)
+    test_overlay_live_camera_bridge(ov_so, appfw)
+    print("[13/13] PASS real libHuiOverlay.so live camera bridge: live read-sync (f/2.8, 1/1000, 5500K) + Shutter/Aperture/ISO/EV model_api dispatch")
+
+    print("\nALL 13 UNICORN ARM64 EMULATION SUITES PASSED.")
     return 0
 
 

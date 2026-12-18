@@ -204,21 +204,106 @@
 #define A1M2_APPFW_GET_SHOOT_MODE_SWITCH      0x02C3B59CUL  /* shoot_mode_switch_position_t get_shoot_mode_switch_position(mr_mode_t) */
 #define A1M2_APPFW_GET_WB_TEMP                0x02398378UL  /* white_balance_color_temperature_type get_white_balance_adjust_each_value_temp() */
 
-/* Verified model_data field accessors called by get_iso_sensitivity() [VERIFIED_IN_ELF] */
-#define A1M2_APPFW_MD_OFF_SYSTEM_MODE         0x0000D508UL  /* VA 0x7929990 */
-#define A1M2_APPFW_MD_OFF_ISO_PRIMARY         0x00027268UL  /* VA 0x79436F0 (acc 0x269fab0) [NEEDS_LIVE_RECON] */
-#define A1M2_APPFW_MD_OFF_ISO_ALT1            0x00027290UL  /* VA 0x7943718 (acc 0x269fad8) [NEEDS_LIVE_RECON] */
-#define A1M2_APPFW_MD_OFF_ISO_MOVIE           0x00027D50UL  /* VA 0x79441D8 (acc 0x26a0280) [NEEDS_LIVE_RECON] */
+/* Verified pure 5-instruction model_data field accessors [VERIFIED_IN_ELF] */
+#define A1M2_APPFW_MD_OFF_SYSTEM_MODE         0x0000D508UL  /* VA 0x7929990 (acc 0x0268EB3C) */
+#define A1M2_APPFW_MD_OFF_ISO_PRIMARY         0x00027268UL  /* VA 0x79436F0 (acc 0x0269FAB0) */
+#define A1M2_APPFW_MD_OFF_ISO_ALT1            0x00027290UL  /* VA 0x7943718 (acc 0x0269FAD8) */
+#define A1M2_APPFW_MD_OFF_ISO_MOVIE           0x00027D50UL  /* VA 0x79441D8 (acc 0x026A0280) */
 
-/* model::model_api::detail::* live setters [VERIFIED_IN_ELF, calling conv NEEDS_LIVE_RECON] */
-#define A1M2_APPFW_SET_WB_TEMP                0x0247DDE4UL  /* set_white_balance_adjust_each_value_temp(u16/u32) */
-#define A1M2_APPFW_SET_MOVIE_REC_FPS          0x02448714UL  /* set_movie_rec_frame_rate(enum) */
-#define A1M2_APPFW_SET_MOVIE_REC_SETTING      0x02448B9CUL  /* set_movie_record_setting(enum) */
-#define A1M2_APPFW_SET_CREATIVE_LOOK          0x0247A6B8UL  /* set_creative_style_plus_box_creative_style(enum) */
-#define A1M2_APPFW_SET_PP_GAMMA               0x02489310UL  /* set_picture_profile_gamma(enum) */
+#define A1M2_APPFW_ACC_BATTERY                0x0268E22CUL  /* -> &model_data[+0x00C1D0] */
+#define A1M2_APPFW_ACC_WB_MODE                0x02698F14UL  /* -> &model_data[+0x020388] */
+#define A1M2_APPFW_ACC_WB_TEMP_IDX            0x0269DDA4UL  /* -> &model_data[+0x0253A0] (0..74 = 2500..9900K) */
+#define A1M2_APPFW_ACC_WB_BASE                0x026A8624UL  /* -> &model_data[+0x030BF8] */
+#define A1M2_APPFW_ACC_ISO_PRIMARY            0x0269FAB0UL  /* -> &model_data[+0x027268] */
+#define A1M2_APPFW_ACC_ISO_ALT1               0x0269FAD8UL  /* -> &model_data[+0x027290] */
+#define A1M2_APPFW_ACC_ISO_MOVIE              0x026A0280UL  /* -> &model_data[+0x027D50] */
+#define A1M2_APPFW_ACC_CREATIVE_LOOK          0x02699004UL  /* -> &model_data[+0x020460] */
+#define A1M2_APPFW_ACC_LCD_BRIGHT             0x0269DFD4UL  /* -> &model_data[+0x0255D8] (0..4 = -2..+2) */
+#define A1M2_APPFW_ACC_MR_MODE                0x026A7B84UL  /* -> &model_data[+0x030258] */
+#define A1M2_APPFW_ACC_MOVIE_FMT              0x02695ABCUL  /* -> &model_data[+0x01CAF8] */
+#define A1M2_APPFW_ACC_F_NUMBER               0x02693E28UL  /* -> &model_data[+0x019E90] (uint16_t f*100) */
+#define A1M2_APPFW_ACC_F_NUM_MIN              0x02693E50UL  /* -> &model_data[+0x019EA8] (uint16_t min f*100) */
+#define A1M2_APPFW_ACC_F_NUM_MAX              0x02693E78UL  /* -> &model_data[+0x019EC0] (uint16_t max f*100) */
+#define A1M2_APPFW_ACC_SHUTTER_SPD            0x026931ACUL  /* -> &model_data[+0x0186D0] ({u32 num, u32 den}) */
+#define A1M2_APPFW_ACC_EV_COMP                0x02698ADCUL  /* -> &model_data[+0x01FF80] */
+#define A1M2_APPFW_ACC_FOCUS_MODE             0x0269911CUL  /* -> &model_data[+0x020588] */
+#define A1M2_APPFW_ACC_DRIVE_MODE             0x0269D9E4UL  /* -> &model_data[+0x024F20] */
+#define A1M2_APPFW_ACC_SHUTTER_TYPE           0x0269790CUL  /* -> &model_data[+0x01EED0] */
+#define A1M2_APPFW_ACC_SILENT_MODE            0x02697A74UL  /* -> &model_data[+0x01F008] */
+#define A1M2_APPFW_ACC_METERING_MODE          0x02698C44UL  /* -> &model_data[+0x020118] */
+#define A1M2_APPFW_ACC_STEADYSHOT_STILL       0x02697F4CUL  /* -> &model_data[+0x01F428] */
+#define A1M2_APPFW_ACC_GRID_LINES             0x026982BCUL  /* -> &model_data[+0x01F768] */
+#define A1M2_APPFW_ACC_PEAKING_LEVEL          0x026997D4UL  /* -> &model_data[+0x020B20] */
+#define A1M2_APPFW_ACC_AIRPLANE_MODE          0x0269AE00UL  /* -> &model_data[+0x021E20] */
+
+/* Public model_api singleton handle (initialized by model_api::model_api() @ 0x0238A380):
+ * Pass &api_obj in x0 where void *api_obj = (void *)(appfw_base + A1M2_APPFW_MODEL_API_SINGLETON).
+ * All public wrappers acquire RAII lock (0x2BC06B4), invoke detail::, notify observers (0x2BBB224),
+ * and release lock (0x2BC02C0). Verified 0 Backup_write* / format / reboot reachability across 6 hops. */
+#define A1M2_APPFW_MODEL_API_SINGLETON        0x0791AB80UL
+#define A1M2_APPFW_API_SET_SHUT_DRIVE         0x025949B8UL  /* (&api, int32_t delta_steps, 0) */
+#define A1M2_APPFW_API_SET_IRIS_DRIVE         0x024B2E44UL  /* (&api, int32_t delta_steps) */
+#define A1M2_APPFW_API_ISO_NEXT               0x0246F7F0UL  /* (&api, int32_t pos_steps > 0) */
+#define A1M2_APPFW_API_ISO_PREV               0x0246F8B4UL  /* (&api, int32_t neg_steps < 0) */
+#define A1M2_APPFW_API_EV_NEXT                0x0239F548UL  /* (&api, int32_t pos_steps > 0) */
+#define A1M2_APPFW_API_EV_PREV                0x0239F60CUL  /* (&api, int32_t neg_steps < 0) */
+#define A1M2_APPFW_API_WB_NEXT                0x0239F6D4UL  /* (&api, int32_t pos_steps > 0) */
+#define A1M2_APPFW_API_WB_PREV                0x0239F798UL  /* (&api, int32_t neg_steps < 0) */
+#define A1M2_APPFW_API_SET_WB_TEMP            0x0247E93CUL  /* (&api, int32_t kelvin 2500..9900 step 100) */
+#define A1M2_APPFW_API_SET_WB_AB              0x0247D124UL  /* (&api, int32_t ab_units -7000..+7000) */
+#define A1M2_APPFW_API_SET_WB_GM              0x0247DCCCUL  /* (&api, int32_t gm_units -7000..+7000) */
+#define A1M2_APPFW_API_AF_AREA_NEXT           0x024C7A28UL  /* (&api, int32_t pos_steps > 0) */
+#define A1M2_APPFW_API_AF_AREA_PREV           0x024C7CD8UL  /* (&api, int32_t neg_steps < 0) */
+#define A1M2_APPFW_API_CREATIVE_LOOK_NEXT     0x0239F860UL  /* (&api, int32_t pos_steps > 0) */
+#define A1M2_APPFW_API_CREATIVE_LOOK_PREV     0x0239F924UL  /* (&api, int32_t neg_steps < 0) */
+#define A1M2_APPFW_API_TOGGLE_SILENT          0x0239EA84UL  /* (&api) */
+#define A1M2_APPFW_API_TOGGLE_STEADY_STILL    0x0239EC70UL  /* (&api) */
+#define A1M2_APPFW_API_TOGGLE_STEADY_MOVIE    0x02397908UL  /* (&api) */
+#define A1M2_APPFW_API_TOGGLE_PEAKING         0x02394258UL  /* (&api) */
+
+/* Shared prologue guards for public model_api wrappers [VERIFIED_IN_ELF] */
+#define A1M2_GUARD_API2_W0                    0xA9B97BFDU   /* 2-arg wrapper: stp x29,x30,[sp,#-0x70]! */
+#define A1M2_GUARD_API2_W1                    0x910003FDU   /* mov x29, sp */
+#define A1M2_GUARD_API1_W0                    0xA9BA7BFDU   /* 1-arg wrapper: stp x29,x30,[sp,#-0x60]! */
+#define A1M2_GUARD_API1_W1                    0xD2800022U   /* mov x2, #1 */
+#define A1M2_GUARD_API0_W0                    0xA9BC7BFDU   /* 0-arg wrapper: stp x29,x30,[sp,#-0x40]! */
+#define A1M2_GUARD_API0_W1                    0xD2800002U   /* mov x2, #0 */
+
+/* model::model_api::detail::* live RAM setters [VERIFIED_IN_ELF, 0 Backup_write* reachability]
+ * ABI verified in Capstone: x0 is UNUSED (pass NULL), argument is in w1! */
+#define A1M2_APPFW_SET_WB_TEMP                0x0247DDE4UL  /* (NULL, uint32_t kelvin 2500..9900 step 100) */
+#define A1M2_APPFW_SET_WB_AB                  0x0247C938UL  /* (NULL, int32_t ab_units -7000..+7000 step 500) */
+#define A1M2_APPFW_SET_WB_GM                  0x0247D314UL  /* (NULL, int32_t gm_units -7000..+7000 step 500) */
+#define A1M2_APPFW_SET_MOVIE_REC_FPS          0x02448714UL  /* set_movie_rec_frame_rate(x0, enum) */
+#define A1M2_APPFW_SET_MOVIE_REC_SETTING      0x02448B9CUL  /* set_movie_record_setting(x0, enum) */
+#define A1M2_APPFW_SET_CREATIVE_LOOK          0x0247A6B8UL  /* (NULL, creative_look_option_look_t) */
+#define A1M2_APPFW_SET_PP_GAMMA               0x02489310UL  /* (NULL, setting_pictureprofile_gamma_t) */
+#define A1M2_APPFW_INC_LCD_BRIGHT             0x024CFD70UL  /* (NULL) steps LCD brightness +1 (0..4) */
+#define A1M2_APPFW_DEC_LCD_BRIGHT             0x024CFF7CUL  /* (NULL) steps LCD brightness -1 (0..4) */
+#define A1M2_APPFW_EXPAND_MR_REGIST           0x024ACC3CUL  /* (NULL, mr_number_selecting_t) */
 #define A1M2_APPFW_SET_MONITOR_BRIGHT_SEQ     0x02461EFCUL  /* set_monitor_brightness_seq() */
 #define A1M2_APPFW_VDF_SET_PEAKING            0x0319B238UL  /* infra_wrapper_bb::detail::vdf_set_peaking(in&, out&) */
 #define A1M2_APPFW_VDF_SET_LCD_BRIGHTNESS     0x0319B61CUL  /* infra_wrapper_bb::detail::vdf_set_disp_brightness_lcd(in&, out&) */
+
+/* Verified prologue guards for pure accessors & live setters */
+#define A1M2_GUARD_F_NUMBER_ACC_W0            0xB0029440U
+#define A1M2_GUARD_F_NUMBER_ACC_W1            0x91122000U
+#define A1M2_GUARD_SHUTTER_ACC_W0             0xB0029440U
+#define A1M2_GUARD_SHUTTER_ACC_W1             0x91122000U
+#define A1M2_GUARD_WB_TEMP_ACC_W0             0xF00293E0U
+#define A1M2_GUARD_WB_TEMP_ACC_W1             0x91122000U
+#define A1M2_GUARD_LCD_BRIGHT_ACC_W0          0xF00293E0U
+#define A1M2_GUARD_LCD_BRIGHT_ACC_W1          0x91122000U
+#define A1M2_GUARD_SET_WB_TEMP_W0             0xA9B67BFDU
+#define A1M2_GUARD_SET_WB_TEMP_W1             0x910003FDU
+#define A1M2_GUARD_SET_WB_AB_W0               0xA9B87BFDU
+#define A1M2_GUARD_SET_WB_AB_W1               0x910003FDU
+#define A1M2_GUARD_SET_WB_GM_W0               0xA9B87BFDU
+#define A1M2_GUARD_SET_WB_GM_W1               0x910003FDU
+#define A1M2_GUARD_INC_LCD_BRIGHT_W0          0xA9B87BFDU
+#define A1M2_GUARD_INC_LCD_BRIGHT_W1          0x910003FDU
+#define A1M2_GUARD_DEC_LCD_BRIGHT_W0          0xA9B87BFDU
+#define A1M2_GUARD_DEC_LCD_BRIGHT_W1          0x910003FDU
 
 /* remote_presenter::* setting entry points [VERIFIED_IN_ELF, require model_accessor&] */
 #define A1M2_APPFW_RP_SET_F_NUMBER            0x02286BACUL  /* remote_presenter::set_f_number */
