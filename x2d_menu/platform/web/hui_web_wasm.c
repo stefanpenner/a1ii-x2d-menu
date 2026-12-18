@@ -992,3 +992,252 @@ WASM_EXPORT void hui_web_cycle_theme(void) {
     hui_str_cat(msg, (int)sizeof(msg), ts);
     hui_show_toast(&g_st, msg);
 }
+
+/* ---- Read-Only Web Emulator Hover Hit-Testing (zero state mutation) ---- */
+
+static int32_t g_hover_rect[5]; /* [x, y, w, h, kind]: kind 1=pointer, 2=grab/slider, 3=crosshair */
+
+static int set_hover(hui_rect_t r, int kind) {
+    g_hover_rect[0] = r.x;
+    g_hover_rect[1] = r.y;
+    g_hover_rect[2] = r.w;
+    g_hover_rect[3] = r.h;
+    g_hover_rect[4] = kind;
+    return kind;
+}
+
+static int hover_inline_ctrls(hui_setting_id_t parent_id, int x, int y) {
+    hui_inline_ctrl_t ctrls[HUI_MAX_INLINE];
+    int cnt = hui_setting_get_inline_ctrls(parent_id, ctrls, HUI_MAX_INLINE);
+    for (int i = 0; i < cnt; ++i) {
+        hui_rect_t r = hui_layout_picker_inline_btn(i, cnt);
+        if (hui_rect_contains(r, x, y)) return set_hover(r, 1);
+    }
+    return 0;
+}
+
+WASM_EXPORT const int32_t *hui_web_hover_rect_ptr(void) {
+    return g_hover_rect;
+}
+
+WASM_EXPORT int hui_web_hover_test(int x, int y) {
+    g_hover_rect[0] = g_hover_rect[1] = g_hover_rect[2] = g_hover_rect[3] = g_hover_rect[4] = 0;
+    if (!g_power_on || g_recording) return 0;
+    if (x < 0 || y < 0 || x >= HUI_WIDTH || y >= HUI_HEIGHT) return 0;
+
+    if (g_playback) {
+        hui_rect_t top_r = {460, 8, 170, 36};
+        return set_hover(top_r, 1);
+    }
+
+    if (!g_st.overlay_open) {
+        if (g_st.l0_mode == HUI_L0_CLEAN) return 0;
+        int bot_y = (g_st.l0_mode == HUI_L0_FULL) ? (HUI_HEIGHT - 72) : (HUI_HEIGHT - 60);
+        hui_rect_t menu_r = hui_layout_l0_ribbon_pill(6);
+        if (y >= bot_y && x >= menu_r.x) {
+            return set_hover(menu_r, 1);
+        }
+        return 0;
+    }
+
+    /* L1 Root Grid */
+    if (g_st.modal == HUI_MODAL_NONE) {
+        if (y >= HUI_DOCK_Y) {
+            hui_rect_t close_r = hui_layout_close_btn();
+            if (hui_rect_contains(close_r, x, y)) return set_hover(close_r, 1);
+            for (int i = 0; i < HUI_TAB_COUNT; ++i) {
+                hui_rect_t tr = hui_layout_dock_tab(i);
+                if (hui_rect_contains(tr, x, y)) return set_hover(tr, 1);
+            }
+            return 0;
+        }
+        if (g_st.active_tab == HUI_TAB_SYSTEM) {
+            hui_rect_t ex = hui_layout_system_exit_btn();
+            if (hui_rect_contains(ex, x, y)) return set_hover(ex, 1);
+        }
+        for (int i = 0; i < 6; ++i) {
+            hui_rect_t tile = hui_layout_tile(g_st.active_tab, i);
+            if (hui_rect_contains(tile, x, y)) return set_hover(tile, 1);
+        }
+        return 0;
+    }
+
+    /* L2 Scale Picker (Shutter / Aperture / ISO / EV / WB) */
+    if (g_st.modal == HUI_MODAL_PICKER_SCALE) {
+        hui_setting_id_t setting = g_st.picker_setting;
+        bool is_wb = (setting == HUI_SET_WHITE_BALANCE);
+        hui_rect_t back = hui_layout_picker_back_btn();
+        hui_rect_t done = hui_layout_picker_done_btn();
+        if (hui_rect_contains(back, x, y)) return set_hover(back, 1);
+        if (hui_rect_contains(done, x, y)) return set_hover(done, 1);
+
+        if (is_wb) {
+            hui_rect_t more = hui_layout_picker_more_btn();
+            if (hui_rect_contains(more, x, y)) return set_hover(more, 1);
+            if (g_st.wb_tint_view) {
+                hui_rect_t pad = hui_layout_wb_tint_pad();
+                if (hui_rect_contains(pad, x, y)) return set_hover(pad, 3);
+                hui_rect_t rb = hui_layout_wb_tint_reset_btn();
+                if (hui_rect_contains(rb, x, y)) return set_hover(rb, 1);
+                hui_rect_t ab = hui_layout_wb_tint_awb_btn();
+                if (hui_rect_contains(ab, x, y)) return set_hover(ab, 1);
+                hui_rect_t bb = hui_layout_wb_tint_back_btn();
+                if (hui_rect_contains(bb, x, y)) return set_hover(bb, 1);
+                return 0;
+            }
+            hui_rect_t trk = hui_layout_wb_scale_track();
+            if (hui_rect_contains(trk, x, y)) return set_hover(trk, 2);
+            hui_preset_item_t presets[HUI_MAX_PRESETS];
+            int pcnt = hui_setting_get_presets(HUI_SET_WB_KELVIN, presets, HUI_MAX_PRESETS);
+            for (int i = 0; i < pcnt; ++i) {
+                hui_rect_t pr = hui_layout_wb_preset_btn(i, pcnt);
+                if (hui_rect_contains(pr, x, y)) return set_hover(pr, 1);
+            }
+            hui_rect_t mc = hui_layout_wb_mode_card();
+            if (hui_rect_contains(mc, x, y)) return set_hover(mc, 1);
+            hui_rect_t tc = hui_layout_wb_tint_card();
+            if (hui_rect_contains(tc, x, y)) return set_hover(tc, 1);
+            return 0;
+        }
+
+        if (hui_setting_l3_sheet(setting) != HUI_L3_NONE) {
+            hui_rect_t more = hui_layout_picker_more_btn();
+            if (hui_rect_contains(more, x, y)) return set_hover(more, 1);
+        }
+        hui_rect_t trk = hui_layout_picker_scale_track();
+        if (hui_rect_contains(trk, x, y)) return set_hover(trk, 2);
+
+        hui_preset_item_t presets[HUI_MAX_PRESETS];
+        int pcount = hui_setting_get_presets(setting, presets, HUI_MAX_PRESETS);
+        for (int i = 0; i < pcount; ++i) {
+            hui_rect_t pr = hui_layout_picker_preset_btn(i, pcount);
+            if (hui_rect_contains(pr, x, y)) return set_hover(pr, 1);
+        }
+        return hover_inline_ctrls(setting, x, y);
+    }
+
+    /* L2 Option Grid */
+    if (g_st.modal == HUI_MODAL_PICKER_OPTIONS) {
+        hui_rect_t back = hui_layout_picker_back_btn();
+        hui_rect_t done = hui_layout_picker_done_btn();
+        if (hui_rect_contains(back, x, y)) return set_hover(back, 1);
+        if (hui_rect_contains(done, x, y)) return set_hover(done, 1);
+        if (hui_setting_l3_sheet(g_st.picker_setting) != HUI_L3_NONE) {
+            hui_rect_t more = hui_layout_picker_more_btn();
+            if (hui_rect_contains(more, x, y)) return set_hover(more, 1);
+        }
+        hui_inline_ctrl_t ctrls[HUI_MAX_INLINE];
+        bool has_inline = (hui_setting_get_inline_ctrls(g_st.picker_setting, ctrls, HUI_MAX_INLINE) > 0);
+        if (has_inline) {
+            int h = hover_inline_ctrls(g_st.picker_setting, x, y);
+            if (h) return h;
+        }
+        int count = hui_setting_count(g_st.picker_setting);
+        for (int i = 0; i < count; ++i) {
+            hui_rect_t card = hui_layout_picker_option_card(i, count, has_inline);
+            if (hui_rect_contains(card, x, y)) return set_hover(card, 1);
+        }
+        return 0;
+    }
+
+    /* L2 Storage Read-Only Modal */
+    if (g_st.modal == HUI_MODAL_STORAGE_RO) {
+        hui_rect_t back = hui_layout_picker_back_btn();
+        hui_rect_t done = hui_layout_picker_done_btn();
+        hui_rect_t rt   = hui_layout_storage_routing_btn();
+        if (hui_rect_contains(back, x, y)) return set_hover(back, 1);
+        if (hui_rect_contains(done, x, y)) return set_hover(done, 1);
+        if (hui_rect_contains(rt, x, y))   return set_hover(rt, 1);
+        return 0;
+    }
+
+    /* L3 Pro Sheet */
+    if (g_st.modal == HUI_MODAL_L3_SHEET) {
+        hui_l3_item_t items[HUI_MAX_L3_ROWS];
+        int total = hui_l3_sheet_get_items(&g_st, g_st.l3_sheet, items, HUI_MAX_L3_ROWS);
+        int pages = (total + HUI_L3_PAGE_SIZE - 1) / HUI_L3_PAGE_SIZE;
+        if (pages < 1) pages = 1;
+        int page = hui_clampi(g_st.l3_page, 0, pages - 1);
+        int start_idx = page * HUI_L3_PAGE_SIZE;
+        int vis_count = total - start_idx;
+        if (vis_count > HUI_L3_PAGE_SIZE) vis_count = HUI_L3_PAGE_SIZE;
+
+        hui_rect_t bc = hui_layout_l3_breadcrumb_btn();
+        if (hui_rect_contains(bc, x, y)) return set_hover(bc, 1);
+        if (pages > 1) {
+            hui_rect_t more = hui_layout_picker_more_btn();
+            if (hui_rect_contains(more, x, y)) return set_hover(more, 1);
+        }
+        hui_rect_t done = hui_layout_picker_done_btn();
+        if (hui_rect_contains(done, x, y)) return set_hover(done, 1);
+
+        for (int k = 0; k < vis_count; ++k) {
+            int i = start_idx + k;
+            hui_rect_t row = hui_layout_l3_card(k, vis_count);
+            if (!hui_rect_contains(row, x, y)) continue;
+            if (items[i].kind == HUI_L3_ITEM_READONLY) return 0;
+            if (items[i].kind == HUI_L3_ITEM_SETTING) {
+                hui_setting_id_t sid = items[i].setting_id;
+                int opt_cnt = hui_setting_count(sid);
+                hui_rect_t ctrl = hui_layout_l3_ctrl_col(k, vis_count);
+                if ((hui_setting_is_l3_fader(sid) || opt_cnt > 4) &&
+                    x >= ctrl.x - 10 && x <= ctrl.x + ctrl.w + 10) {
+                    return set_hover(row, 2);
+                }
+            }
+            return set_hover(row, 1);
+        }
+        return 0;
+    }
+
+    /* 2x2 Hub */
+    if (g_st.modal == HUI_MODAL_HUB) {
+        hui_rect_t back = hui_layout_picker_back_btn();
+        hui_rect_t done = hui_layout_picker_done_btn();
+        if (hui_rect_contains(back, x, y)) return set_hover(back, 1);
+        if (hui_rect_contains(done, x, y)) return set_hover(done, 1);
+        for (int i = 0; i < 4; ++i) {
+            hui_rect_t card = hui_layout_hub_card(i);
+            if (hui_rect_contains(card, x, y)) return set_hover(card, 1);
+        }
+        return 0;
+    }
+
+    /* Profiles (MR1-MR4) */
+    if (g_st.modal == HUI_MODAL_PROFILES) {
+        hui_rect_t back = hui_layout_picker_back_btn();
+        hui_rect_t done = hui_layout_picker_done_btn();
+        if (hui_rect_contains(back, x, y)) return set_hover(back, 1);
+        if (hui_rect_contains(done, x, y)) return set_hover(done, 1);
+        for (int i = 0; i < 5; ++i) {
+            hui_rect_t mb = hui_layout_profile_mode_btn(i);
+            if (hui_rect_contains(mb, x, y)) return set_hover(mb, 1);
+        }
+        for (int i = 0; i < HUI_PROFILE_COUNT; ++i) {
+            hui_rect_t card = hui_layout_profile_card(i);
+            if (hui_rect_contains(card, x, y)) return set_hover(card, 1);
+        }
+        return 0;
+    }
+
+    /* FIND */
+    if (g_st.modal == HUI_MODAL_FIND) {
+        hui_rect_t back = hui_layout_picker_back_btn();
+        hui_rect_t done = hui_layout_picker_done_btn();
+        if (hui_rect_contains(back, x, y)) return set_hover(back, 1);
+        if (hui_rect_contains(done, x, y)) return set_hover(done, 1);
+        for (int i = 0; i < HUI_FIND_CAT_COUNT; ++i) {
+            hui_rect_t tab = hui_layout_find_cat_tab(i);
+            if (hui_rect_contains(tab, x, y)) return set_hover(tab, 1);
+        }
+        hui_find_item_t items[HUI_MAX_FIND_ITEMS];
+        int cnt = hui_find_get_items(g_st.find_cat, items, HUI_MAX_FIND_ITEMS);
+        for (int i = 0; i < cnt; ++i) {
+            hui_rect_t card = hui_layout_find_card(i);
+            if (hui_rect_contains(card, x, y)) return set_hover(card, 1);
+        }
+        return 0;
+    }
+
+    return 0;
+}
