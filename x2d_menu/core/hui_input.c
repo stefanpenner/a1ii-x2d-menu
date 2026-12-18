@@ -206,14 +206,17 @@ static void handle_touch_scale_picker(hui_state_t *st, hui_event_t ev) {
     hui_setting_id_t scale_id = is_wb ? HUI_SET_WB_KELVIN : setting;
 
     if (ev.type == HUI_EVT_TOUCH_DOWN) {
-        if (hui_rect_contains(hui_layout_picker_back_btn(), ev.x, ev.y) ||
-            hui_rect_contains(hui_layout_picker_done_btn(), ev.x, ev.y)) {
-            if (is_wb && st->wb_tint_view && hui_rect_contains(hui_layout_picker_back_btn(), ev.x, ev.y)) {
+        if (hui_rect_contains(hui_layout_picker_back_btn(), ev.x, ev.y)) {
+            if (is_wb && st->wb_tint_view) {
                 st->wb_tint_view = false;
                 st->dirty = true;
             } else {
                 hui_close_modal(st);
             }
+            return;
+        }
+        if (hui_rect_contains(hui_layout_picker_done_btn(), ev.x, ev.y)) {
+            hui_state_set_overlay(st, false);
             return;
         }
 
@@ -358,9 +361,12 @@ static void handle_touch_scale_picker(hui_state_t *st, hui_event_t ev) {
 static void handle_touch_option_picker(hui_state_t *st, hui_event_t ev) {
     if (ev.type != HUI_EVT_TOUCH_DOWN) return;
 
-    if (hui_rect_contains(hui_layout_picker_back_btn(), ev.x, ev.y) ||
-        hui_rect_contains(hui_layout_picker_done_btn(), ev.x, ev.y)) {
+    if (hui_rect_contains(hui_layout_picker_back_btn(), ev.x, ev.y)) {
         hui_close_modal(st);
+        return;
+    }
+    if (hui_rect_contains(hui_layout_picker_done_btn(), ev.x, ev.y)) {
+        hui_state_set_overlay(st, false);
         return;
     }
 
@@ -392,9 +398,12 @@ static void handle_touch_option_picker(hui_state_t *st, hui_event_t ev) {
 static void handle_touch_storage_modal(hui_state_t *st, hui_event_t ev) {
     if (ev.type != HUI_EVT_TOUCH_DOWN) return;
 
-    if (hui_rect_contains(hui_layout_picker_back_btn(), ev.x, ev.y) ||
-        hui_rect_contains(hui_layout_picker_done_btn(), ev.x, ev.y)) {
+    if (hui_rect_contains(hui_layout_picker_back_btn(), ev.x, ev.y)) {
         hui_close_modal(st);
+        return;
+    }
+    if (hui_rect_contains(hui_layout_picker_done_btn(), ev.x, ev.y)) {
+        hui_state_set_overlay(st, false);
         return;
     }
     if (hui_rect_contains(hui_layout_storage_routing_btn(), ev.x, ev.y)) {
@@ -467,7 +476,7 @@ static void handle_touch_l3_sheet(hui_state_t *st, hui_event_t ev) {
     }
     if (hui_rect_contains(hui_layout_picker_done_btn(), ev.x, ev.y)) {
         st->l3_return_modal = HUI_MODAL_NONE;
-        hui_close_modal(st);
+        hui_state_set_overlay(st, false);
         return;
     }
 
@@ -548,9 +557,12 @@ static void handle_touch_l3_sheet(hui_state_t *st, hui_event_t ev) {
 static void handle_touch_hub(hui_state_t *st, hui_event_t ev) {
     if (ev.type != HUI_EVT_TOUCH_DOWN) return;
 
-    if (hui_rect_contains(hui_layout_picker_back_btn(), ev.x, ev.y) ||
-        hui_rect_contains(hui_layout_picker_done_btn(), ev.x, ev.y)) {
+    if (hui_rect_contains(hui_layout_picker_back_btn(), ev.x, ev.y)) {
         hui_close_modal(st);
+        return;
+    }
+    if (hui_rect_contains(hui_layout_picker_done_btn(), ev.x, ev.y)) {
+        hui_state_set_overlay(st, false);
         return;
     }
 
@@ -571,9 +583,12 @@ static void handle_touch_hub(hui_state_t *st, hui_event_t ev) {
 static void handle_touch_profiles(hui_state_t *st, hui_event_t ev) {
     if (ev.type != HUI_EVT_TOUCH_DOWN) return;
 
-    if (hui_rect_contains(hui_layout_picker_back_btn(), ev.x, ev.y) ||
-        hui_rect_contains(hui_layout_picker_done_btn(), ev.x, ev.y)) {
+    if (hui_rect_contains(hui_layout_picker_back_btn(), ev.x, ev.y)) {
         hui_close_modal(st);
+        return;
+    }
+    if (hui_rect_contains(hui_layout_picker_done_btn(), ev.x, ev.y)) {
+        hui_state_set_overlay(st, false);
         return;
     }
 
@@ -621,9 +636,12 @@ static void activate_find_item(hui_state_t *st, const hui_find_item_t *it) {
 static void handle_touch_find(hui_state_t *st, hui_event_t ev) {
     if (ev.type != HUI_EVT_TOUCH_DOWN) return;
 
-    if (hui_rect_contains(hui_layout_picker_back_btn(), ev.x, ev.y) ||
-        hui_rect_contains(hui_layout_picker_done_btn(), ev.x, ev.y)) {
+    if (hui_rect_contains(hui_layout_picker_back_btn(), ev.x, ev.y)) {
         hui_close_modal(st);
+        return;
+    }
+    if (hui_rect_contains(hui_layout_picker_done_btn(), ev.x, ev.y)) {
+        hui_state_set_overlay(st, false);
         return;
     }
 
@@ -651,24 +669,17 @@ static void handle_touch_find(hui_state_t *st, hui_event_t ev) {
 
 static void handle_touch_root(hui_state_t *st, hui_event_t ev) {
     if (ev.type == HUI_EVT_TOUCH_DOWN) {
-        /* 4-button 76px bottom thumb bar */
+        /* Slim 56px bottom spatial rail: 5 direct tabs + right-corner Battery/Close X */
         if (ev.y >= HUI_DOCK_Y) {
-            if (hui_rect_contains(hui_layout_dock_tab(0), ev.x, ev.y)) {
-                if (st->active_tab == HUI_TAB_CONTROL) hui_open_profiles(st);
-                else hui_switch_tab(st, HUI_TAB_CONTROL);
-                return;
-            }
-            if (hui_rect_contains(hui_layout_dock_tab(1), ev.x, ev.y)) {
-                hui_open_hub(st);
-                return;
-            }
-            if (hui_rect_contains(hui_layout_dock_tab(2), ev.x, ev.y)) {
-                hui_open_find(st, st->find_cat);
-                return;
-            }
-            if (hui_rect_contains(hui_layout_dock_tab(3), ev.x, ev.y)) {
+            if (hui_rect_contains(hui_layout_close_btn(), ev.x, ev.y)) {
                 hui_state_set_overlay(st, false);
                 return;
+            }
+            for (int i = 0; i < HUI_TAB_COUNT; ++i) {
+                if (hui_rect_contains(hui_layout_dock_tab(i), ev.x, ev.y)) {
+                    hui_switch_tab(st, (hui_tab_t)i);
+                    return;
+                }
             }
             return;
         }

@@ -405,9 +405,15 @@ static void a1m2_resolve_grm(a1m2_runtime_t *rt)
         uintptr_t on_bmp_va = (uintptr_t)rt->grm_get_on_bmp;
         if ((on_bmp_va & 0xFFFUL) == 0x314UL && on_bmp_va > 0x0F5314UL) {
             uintptr_t obj_base = on_bmp_va - 0x0F5314UL;
-            const volatile uint32_t *p = (const volatile uint32_t *)(obj_base + 0x0F4880UL);
-            /* Guard: 0xf4880 is `ldr x0, [x0, #8]` (0xf9400400) ; `b #0xf4e58` (0x14000175) */
-            if (p[0] == 0xF9400400U && p[1] == 0x14000175U) {
+            const volatile uint32_t *p_sing = (const volatile uint32_t *)(obj_base + 0x0F44C0UL);
+            const volatile uint32_t *p_frz  = (const volatile uint32_t *)(obj_base + 0x0F4880UL);
+            const volatile uint32_t *p_vis  = (const volatile uint32_t *)(obj_base + 0x0F48BCUL);
+            const volatile uint32_t *p_prs  = (const volatile uint32_t *)(obj_base + 0x0F4A20UL);
+            /* Verify exact A1 II 4.00 libObj.so prologues on ALL 4 internal entrypoints */
+            if (p_sing[0] == 0xA9BE7BFDU && p_sing[1] == 0x910003FDU &&
+                p_frz[0]  == 0xF9400400U && p_frz[1]  == 0x14000175U &&
+                p_vis[0]  == 0xA9BE7BFDU && p_vis[1]  == 0x910003FDU &&
+                p_prs[0]  == 0xA9BA7BFDU && p_prs[1]  == 0x53001C21U) {
                 rt->grm_singleton   = (pfn_grm_singleton)(obj_base + 0x0F44C0UL);
                 rt->grm_set_freeze  = (pfn_grm_set_freeze)(obj_base + 0x0F4880UL);
                 rt->grm_set_visible = (pfn_grm_set_freeze)(obj_base + 0x0F48BCUL);
@@ -679,6 +685,31 @@ static uint32_t key_on_for_off(uint32_t code) {
     }
 }
 
+static bool key_has_off_event(uint32_t code) {
+    switch (code) {
+        case A1M2_EV_KEY_UP_ON:
+        case A1M2_EV_KEY_DOWN_ON:
+        case A1M2_EV_KEY_LEFT_ON:
+        case A1M2_EV_KEY_RIGHT_ON:
+        case A1M2_EV_KEY_ENTER_ON:
+        case A1M2_EV_KEY_MENU_ON:
+        case A1M2_EV_JOY_UP_ON:
+        case A1M2_EV_JOY_DOWN_ON:
+        case A1M2_EV_JOY_LEFT_ON:
+        case A1M2_EV_JOY_RIGHT_ON:
+        case A1M2_EV_JOY_ENTER_ON:
+        case A1M2_EV_KEY_FN_ON:
+        case A1M2_EV_KEY_DELETE_ON:
+        case A1M2_EV_KEY_C1_ON:
+        case A1M2_EV_KEY_C2_ON:
+        case A1M2_EV_KEY_C3_ON:
+        case A1M2_EV_KEY_C4_ON:
+            return true;
+        default:
+            return false;
+    }
+}
+
 /* ------------------------------------------------------------------ Runtime Initialization */
 __attribute__((visibility("default")))
 void hui_a1m2_init(uint64_t appfw_base)
@@ -850,8 +881,11 @@ int hui_a1m2_on_input_event(void *ds_event)
     bool consumed = false;
     if (ev.type != HUI_EVT_NONE) {
         consumed = hui_handle_event(&g_hui, ev);
-        if (consumed) {
+        if (consumed && key_has_off_event(code)) {
             g_hui_owned_key = code;
+        }
+        if (g_hui.fsm_screen == HUI_FSM_NONE) {
+            g_hui_owned_touch = false;
         }
     } else {
         /* Camera-priority physical controls (HUI_UI_FSM.tla CameraPriorityPasses):
@@ -867,6 +901,7 @@ int hui_a1m2_on_input_event(void *ds_event)
             case 0x020F0005U:          /* POWER_OFF */
             case 0x020F0006U:          /* POWER */
                 hui_fsm_apply(&g_hui, HUI_FSM_EV_CAMERA_PRIORITY);
+                g_hui_owned_touch = false;
                 consumed = false;
                 break;
             default:
@@ -909,6 +944,10 @@ void hui_a1m2_on_touch(int finger, int raw_x, int raw_y, int action)
     if (finger != 0) return;
     a1m2_lock();
     if (g_rt.shutting_down || !g_rt.initialized || g_hui.fsm_screen == HUI_FSM_NONE) {
+        if (action == 0) {
+            g_hui_owned_touch = false;
+            g_have_last_touch = false;
+        }
         a1m2_unlock();
         return;
     }

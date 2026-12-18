@@ -19,7 +19,7 @@
 
 hui_rect_t hui_layout_mode_mr_btn(const hui_state_t *st) {
     if (st && st->overlay_open && st->modal == HUI_MODAL_NONE) {
-        return hui_layout_dock_tab(0); /* L1 Mode/MR lives in giant bottom-left thumb slot */
+        return hui_layout_dock_tab(0);
     }
     bool is_movie = (st && st->cam.shoot_mode == HUI_MODE_MOVIE);
     bool has_mr   = (st && st->cam.active_profile >= 0 && st->cam.active_profile < HUI_PROFILE_COUNT);
@@ -75,7 +75,8 @@ hui_rect_t hui_layout_cards_btn(void) {
 }
 
 hui_rect_t hui_layout_close_btn(void) {
-    return hui_layout_dock_tab(3); /* Giant 160x76 bottom-right Fitts corner slot */
+    hui_rect_t r = {540, HUI_DOCK_Y, 100, HUI_DOCK_H}; /* Compact bottom-right Battery + Close X */
+    return r;
 }
 
 /* ---- L0 Live View Ribbon & Zero-Chrome Speed-Edit Plate ---- */
@@ -103,11 +104,11 @@ hui_rect_t hui_layout_l0_speed_fader(void) {
     return f;
 }
 
-/* ---- L1 Single 76px Bottom Thumb Bar (4 Giant 160x76px = 16.9x7.1mm Targets!) ---- */
+/* ---- L1 Slim Single-Row 56px Bottom Spatial Rail (5 x 108px tabs + 100px Batt/X) ---- */
 
 hui_rect_t hui_layout_dock_tab(int idx) {
-    int slot = hui_clampi(idx, 0, 3);
-    hui_rect_t r = {slot * 160, HUI_DOCK_Y, 160, HUI_DOCK_H};
+    int slot = hui_clampi(idx, 0, HUI_TAB_COUNT - 1);
+    hui_rect_t r = {slot * 108, HUI_DOCK_Y, 108, HUI_DOCK_H};
     return r;
 }
 
@@ -119,61 +120,48 @@ hui_rect_t hui_layout_hub_card(int idx) {
     int card_w = 304;
     int card_h = 192;
     int gap = 8;
-    hui_rect_t r = {12 + col * (card_w + gap), 84 + row * (card_h + gap), card_w, card_h};
+    hui_rect_t r = {12 + col * (card_w + gap), 72 + row * (card_h + gap), card_w, card_h};
     return r;
 }
 
-/* ---- L1 Giant 2x3 Exposure Tile Matrix (y = 8..396, ZERO top chrome bar!) ---- */
+/* ---- L1 Full-Bleed 2x3 Hairline Void Matrix (y = 0..436, 91% of screen is pure tiles!) ---- */
 
 hui_rect_t hui_layout_tile(hui_tab_t tab, int tile_idx) {
     int col = tile_idx % 3;
     int row = tile_idx / 3;
-    int gap_x = 8;
-    int tile_w = 202; /* 9 + 3*202 + 2*8 = 631 */
-    int start_x = 9;
-    int top_y = 8;
-    int gap_y = 8;
+    int x0 = (col == 0) ? 0 : (col == 1 ? 213 : 427);
+    int w  = (col == 1) ? 214 : 213; /* 213 + 214 + 213 = 640 exact full-bleed */
 
     if (tab == HUI_TAB_SYSTEM) {
-        int tile_h = 150; /* 8..158, 166..316; exit strip 324..396 (72px tall!) */
-        hui_rect_t r = {
-            start_x + col * (tile_w + gap_x),
-            top_y + row * (tile_h + gap_y),
-            tile_w,
-            tile_h
-        };
+        int tile_h = 186; /* 0..186, 186..372; exit strip 372..436 (64px tall) */
+        hui_rect_t r = {x0, row * tile_h, w, tile_h};
         return r;
     } else {
-        int tile_h = 190; /* 8..198, 206..396 (21.3 x 17.9 mm!) */
-        hui_rect_t r = {
-            start_x + col * (tile_w + gap_x),
-            top_y + row * (tile_h + gap_y),
-            tile_w,
-            tile_h
-        };
+        int tile_h = 218; /* 0..218, 218..436 = HUI_DOCK_Y (213x218px giant hairline cells!) */
+        hui_rect_t r = {x0, row * tile_h, w, tile_h};
         return r;
     }
 }
 
 hui_rect_t hui_layout_system_exit_btn(void) {
-    hui_rect_t r = {9, 324, 622, 72}; /* 65.7 x 6.8 mm */
+    hui_rect_t r = {0, 372, HUI_WIDTH, 64};
     return r;
 }
 
-/* ---- Unified 72px Single Modal Header (Fitts Corner Anchoring!) ---- */
+/* ---- Unified 56px Slim Swiss Sheet Header (Left = < TAB, Right = quiet Close X) ---- */
 
 hui_rect_t hui_layout_picker_back_btn(void) {
-    hui_rect_t r = {0, 0, 148, HUI_MODAL_HDR_H};
+    hui_rect_t r = {0, 0, 156, HUI_MODAL_HDR_H};
     return r;
 }
 
 hui_rect_t hui_layout_picker_more_btn(void) {
-    hui_rect_t r = {382, 0, 120, HUI_MODAL_HDR_H};
+    hui_rect_t r = {456, 0, 112, HUI_MODAL_HDR_H};
     return r;
 }
 
 hui_rect_t hui_layout_picker_done_btn(void) {
-    hui_rect_t r = {506, 0, 134, HUI_MODAL_HDR_H};
+    hui_rect_t r = {572, 0, 68, HUI_MODAL_HDR_H}; /* Quiet top-right Close X -> Live View */
     return r;
 }
 
@@ -594,87 +582,41 @@ void hui_render_l0_hud(const hui_state_t *st, uint32_t *fb_argb8888) {
     render_speed_edit_plate(&surf, st, pal);
 }
 
-/* ---- Single 76px (7.1mm) L1 Bottom Thumb Bar (4 Giant 160x76px Targets!) ---- */
+/* ---- Razor-Slim 44px Unboxed Bottom Spatial Rail (Pure Void + Hairline + 2px Accent) ---- */
 
 static void render_l1_thumb_bar(hui_surface_t *s, const hui_state_t *st, const hui_theme_colors_t *pal) {
     hui_rect_t dock = {0, HUI_DOCK_Y, HUI_WIDTH, HUI_DOCK_H};
     hui_fill_rect(s, dock, pal->bg_chrome);
     hui_hline(s, 0, HUI_DOCK_Y, HUI_WIDTH, pal->border);
 
-    /* Slot 0: Mode / MR1 (on Control) OR "< CONTROL" (on sub-sections) */
-    hui_rect_t b0 = hui_layout_dock_tab(0);
-    if (st->active_tab == HUI_TAB_CONTROL) {
-        char mode_lbl[24];
-        hui_str_copy(mode_lbl, (int)sizeof(mode_lbl), hui_shoot_mode_str(st->cam.shoot_mode));
-        if (st->cam.active_profile >= 0 && st->cam.active_profile < HUI_PROFILE_COUNT) {
-            hui_str_cat(mode_lbl, (int)sizeof(mode_lbl), " · ");
-            hui_str_cat(mode_lbl, (int)sizeof(mode_lbl), hui_profile_info(st->cam.active_profile)->code);
-        }
-        bool mr_lit = (st->cam.shoot_mode == HUI_MODE_MOVIE) || (st->cam.active_profile >= 0);
-        if (mr_lit) {
-            hui_fill_rect(s, b0, pal->surface_focus);
-            hui_rect_t fil = {b0.x, b0.y, b0.w, 3};
+    static const char *const k_tab_labels[HUI_TAB_COUNT] = {
+        "CONTROL", "CAPTURE", "FOCUS", "VIDEO", "SYSTEM"
+    };
+
+    for (int i = 0; i < HUI_TAB_COUNT; ++i) {
+        hui_rect_t b = hui_layout_dock_tab(i);
+        bool active = ((int)st->active_tab == i);
+        if (active) {
+            hui_rect_t fil = {b.x + 18, b.y, b.w - 36, 2};
             hui_fill_rect(s, fil, pal->accent);
         }
-        /* Subtle risk dot top-right if Pre-Cap or Open Gate active */
-        hui_risk_pill_t pills[2];
-        int pcnt = hui_get_active_risk_pills(st, pills, 2);
-        if (pcnt > 0) {
-            uint32_t dc = (pills[0].kind == HUI_RISK_PRECAP) ? pal->amber :
-                          (pills[0].kind == HUI_RISK_S35) ? pal->red : pal->teal;
-            hui_fill_circle(s, (float)(b0.x + b0.w - 11), (float)(b0.y + 13), 3.5f, dc);
-        }
-        hui_rect_t t0 = {b0.x + 8, b0.y + 11, b0.w - (pcnt > 0 ? 24 : 16), 31};
-        hui_draw_text_fit(s, HUI_FONT_BODY, HUI_FONT_LABEL, t0, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
-                          pal->text_primary, mode_lbl, 0);
-        hui_rect_t s0 = {b0.x + 8, b0.y + 44, b0.w - 16, 22};
-        hui_draw_text_aligned(s, HUI_FONT_LABEL, s0, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
-                              pal->text_tertiary, pcnt > 0 ? pills[0].label : "PROFILES", 0);
-    } else {
-        hui_draw_icon(s, HUI_ICON_BACK, b0.x + 26, b0.y + b0.h / 2, 16, pal->text_primary);
-        hui_rect_t t0 = {b0.x + 38, b0.y, b0.w - 46, b0.h};
-        hui_draw_text_aligned(s, HUI_FONT_BODY, t0, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
-                              pal->text_primary, "CONTROL", 0);
+        hui_rect_t lbl = {b.x + 4, b.y + 2, b.w - 8, b.h - 2};
+        hui_draw_text_aligned(s, HUI_FONT_LABEL, lbl, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
+                              active ? pal->text_primary : pal->text_tertiary,
+                              k_tab_labels[i], 0);
     }
 
-    /* Slot 1: SECTIONS Hub (highlights active section name!) */
-    hui_rect_t b1 = hui_layout_dock_tab(1);
-    hui_vline(s, b1.x, b1.y + 14, b1.h - 28, pal->border);
-    bool in_sec = (st->active_tab != HUI_TAB_CONTROL);
-    if (in_sec) {
-        hui_fill_rect(s, b1, pal->surface_focus);
-        hui_rect_t fil = {b1.x, b1.y, b1.w, 3};
-        hui_fill_rect(s, fil, pal->accent);
-    }
-    hui_draw_icon(s, HUI_ICON_CONTROL, b1.x + b1.w / 2, b1.y + 24, 18,
-                  in_sec ? pal->accent : pal->text_second);
-    hui_rect_t t1 = {b1.x + 4, b1.y + 42, b1.w - 8, 24};
-    hui_draw_text_aligned(s, HUI_FONT_LABEL, t1, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
-                          in_sec ? pal->text_primary : pal->text_second,
-                          in_sec ? hui_tab_name(st->active_tab) : "SECTIONS", 0);
-
-    /* Slot 2: FIND */
-    hui_rect_t b2 = hui_layout_dock_tab(2);
-    hui_vline(s, b2.x, b2.y + 14, b2.h - 28, pal->border);
-    hui_draw_icon(s, HUI_ICON_SEARCH, b2.x + b2.w / 2, b2.y + 24, 18, pal->text_second);
-    hui_rect_t t2 = {b2.x + 4, b2.y + 42, b2.w - 8, 24};
-    hui_draw_text_aligned(s, HUI_FONT_LABEL, t2, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
-                          pal->text_second, "FIND", 0);
-
-    /* Slot 3: Battery % + Close X (Fitts bottom-right corner!) */
-    hui_rect_t b3 = hui_layout_dock_tab(3);
-    hui_vline(s, b3.x, b3.y + 14, b3.h - 28, pal->border);
-    hui_draw_battery_icon_pal(s, b3.x + 18, b3.y + 16, st->cam.battery_pct, pal);
+    /* Right corner: quiet unboxed battery % + quiet unboxed Close X */
+    hui_rect_t c = hui_layout_close_btn();
+    hui_vline(s, c.x, c.y + 12, c.h - 24, pal->border);
     char batt_s[12];
     hui_int_to_str(st->cam.battery_pct, batt_s, (int)sizeof(batt_s));
     hui_str_cat(batt_s, (int)sizeof(batt_s), "%");
-    hui_rect_t bt = {b3.x + 14, b3.y + 42, 56, 24};
-    hui_draw_text_aligned(s, HUI_FONT_LABEL, bt, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
-                          st->cam.battery_pct <= 25 ? pal->amber : pal->text_second, batt_s, 0);
+    hui_rect_t br = {c.x + 8, c.y + 2, 42, c.h - 2};
+    hui_draw_text_aligned(s, HUI_FONT_LABEL, br, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
+                          st->cam.battery_pct <= 25 ? pal->amber : pal->text_tertiary, batt_s, 0);
 
-    hui_rect_t x_box = {b3.x + 88, b3.y + 12, 58, 52};
-    hui_fill_rect(s, x_box, pal->surface_lift);
-    hui_draw_icon(s, HUI_ICON_CLOSE, x_box.x + x_box.w / 2, x_box.y + x_box.h / 2, 18, pal->text_primary);
+    hui_draw_icon(s, HUI_ICON_CLOSE, c.x + 74, c.y + c.h / 2 + 1, 13, pal->text_second);
 }
 
 /* ---- Inline Audio VU Meter ---- */
@@ -755,19 +697,19 @@ static void render_tile(hui_surface_t *s, const hui_state_t *st, hui_tab_t tab,
 
     bool focused = (st->focused_tile == tile_idx);
     bool pressed = (st->pressed_tile == tile_idx);
-    bool is_sun  = (st->cam.theme_idx == HUI_THEME_SUNLIGHT);
+    int col = tile_idx % 3;
+    int row = tile_idx / 3;
 
     uint32_t bg = pressed ? pal->surface_press :
                   focused ? pal->surface_focus : pal->surface;
 
+    hui_fill_rect(s, r, bg);
+    /* Architectural 1px Leica/Hasselblad hairline grid lines between cells */
+    if (col < 2) hui_vline(s, r.x + r.w - 1, r.y, r.h, pal->border);
+    if (row == 0) hui_hline(s, r.x, r.y + r.h - 1, r.w, pal->border);
     if (focused || pressed) {
-        hui_draw_panel(s, r, 2, bg, pal->border_bright, 1.0f);
-        hui_rect_t fil = {r.x, r.y, r.w, 3};
+        hui_rect_t fil = {r.x, r.y, r.w - (col < 2 ? 1 : 0), 2};
         hui_fill_rect(s, fil, pal->accent);
-    } else if (is_sun) {
-        hui_draw_panel(s, r, 2, bg, pal->border, 1.0f);
-    } else {
-        hui_fill_rect(s, r, bg);
     }
 
     const char *title = hui_setting_title(id);
@@ -775,7 +717,7 @@ static void render_tile(hui_surface_t *s, const hui_state_t *st, hui_tab_t tab,
     if (tab == HUI_TAB_CONTROL && id == HUI_SET_EV_COMP) title = "EXPOSURE";
     if (tab == HUI_TAB_CONTROL && id == HUI_SET_WHITE_BALANCE) title = "WHITE BAL";
 
-    hui_rect_t title_r = {r.x + 14, r.y + 14, r.w - 28, 22};
+    hui_rect_t title_r = {r.x + 18, r.y + 18, r.w - 32, 22};
     hui_draw_text_aligned(s, HUI_FONT_LABEL, title_r, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
                           focused ? pal->text_primary : pal->text_second, title, 0);
 
@@ -791,9 +733,10 @@ static void render_tile(hui_surface_t *s, const hui_state_t *st, hui_tab_t tab,
                       id == HUI_SET_BRIGHTNESS ||
                       id == HUI_SET_AUDIO_GAIN);
 
-    int val_y = has_micro ? (r.y + 48) : (r.y + (r.h - 60) / 2 + 2);
-    hui_rect_t val_r = {r.x + 12, val_y, r.w - 22, 60};
-    uint32_t val_col = (id == HUI_SET_EV_COMP && st->cam.ev_idx != 15) ? pal->accent : pal->text_primary;
+    int val_y = has_micro ? (r.y + 52) : (r.y + (r.h - 56) / 2 + 2);
+    hui_rect_t val_r = {r.x + 16, val_y, r.w - 28, 56};
+    /* Reserve Hasselblad orange strictly for active focus/selection — numerals stay calm white! */
+    uint32_t val_col = pal->text_primary;
     int val_trk = (hui_text_width(HUI_FONT_VALUE_LG, val_s, 0) > val_r.w &&
                    hui_text_width(HUI_FONT_VALUE_LG, val_s, -2) <= val_r.w) ? -2 : 0;
     hui_draw_text_fit(s, HUI_FONT_VALUE_LG, HUI_FONT_VALUE_MD,
@@ -801,29 +744,29 @@ static void render_tile(hui_surface_t *s, const hui_state_t *st, hui_tab_t tab,
                       val_col, val_s, val_trk);
 
     if (id == HUI_SET_EV_COMP) {
-        hui_rect_t fr = {r.x + 14, r.y + r.h - 54, r.w - 28, 22};
+        hui_rect_t fr = {r.x + 18, r.y + r.h - 52, r.w - 36, 20};
         hui_draw_vernier_fader(s, fr, setting_norm01(st, HUI_SET_EV_COMP), true, 11,
                                focused || (st->cam.ev_idx != 15), pal);
-        hui_rect_t l0 = {fr.x, fr.y + 24, 30, 18};
-        hui_rect_t l1 = {fr.x + fr.w / 2 - 15, fr.y + 24, 30, 18};
-        hui_rect_t l2 = {fr.x + fr.w - 30, fr.y + 24, 30, 18};
+        hui_rect_t l0 = {fr.x, fr.y + 22, 30, 16};
+        hui_rect_t l1 = {fr.x + fr.w / 2 - 15, fr.y + 22, 30, 16};
+        hui_rect_t l2 = {fr.x + fr.w - 30, fr.y + 22, 30, 16};
         hui_draw_text_aligned(s, HUI_FONT_LABEL, l0, HUI_ALIGN_LEFT,   HUI_VALIGN_MIDDLE, pal->text_tertiary, "-5", 0);
         hui_draw_text_aligned(s, HUI_FONT_LABEL, l1, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE, pal->text_second,   "0",  0);
         hui_draw_text_aligned(s, HUI_FONT_LABEL, l2, HUI_ALIGN_RIGHT,  HUI_VALIGN_MIDDLE, pal->text_tertiary, "+5", 0);
     } else if (id == HUI_SET_AUDIO_GAIN) {
-        render_audio_meter_bars(s, r.x + 14, r.y + r.h - 48, r.w - 28,
+        render_audio_meter_bars(s, r.x + 18, r.y + r.h - 48, r.w - 36,
                                 st->cam.audio_level_l, st->cam.audio_level_r, pal);
     } else if (id == HUI_SET_TRACKING_SENS) {
-        hui_rect_t fr = {r.x + 14, r.y + r.h - 44, r.w - 28, 22};
+        hui_rect_t fr = {r.x + 18, r.y + r.h - 44, r.w - 36, 20};
         hui_draw_vernier_fader(s, fr, setting_norm01(st, HUI_SET_TRACKING_SENS), false, 5, true, pal);
     } else if (id == HUI_SET_BRIGHTNESS) {
-        hui_rect_t fr = {r.x + 14, r.y + r.h - 38, r.w - 28, 22};
+        hui_rect_t fr = {r.x + 18, r.y + r.h - 40, r.w - 36, 20};
         hui_draw_vernier_fader(s, fr, setting_norm01(st, HUI_SET_BRIGHTNESS), true, 5, true, pal);
     } else {
         char hint[32];
         format_tile_context_hint(st, id, hint, (int)sizeof(hint));
         if (hint[0] != '\0') {
-            hui_rect_t hr = {r.x + 14, r.y + r.h - 34, r.w - 28, 22};
+            hui_rect_t hr = {r.x + 18, r.y + r.h - 34, r.w - 32, 20};
             hui_draw_text_aligned(s, HUI_FONT_LABEL, hr, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
                                   pal->text_tertiary, hint, 0);
         }
@@ -836,18 +779,17 @@ static void render_system_action_strip(hui_surface_t *s, const hui_state_t *st,
                                        const hui_theme_colors_t *pal) {
     hui_rect_t strip = hui_layout_system_exit_btn();
     bool focused = (st->focused_tile == 6);
-    hui_draw_panel(s, strip, 2,
-                   focused ? pal->surface_focus : pal->surface,
-                   focused ? pal->accent : pal->border_bright, focused ? 2.0f : 1.0f);
+    hui_fill_rect(s, strip, focused ? pal->surface_focus : pal->surface);
+    hui_hline(s, strip.x, strip.y, strip.w, focused ? pal->accent : pal->border);
     if (focused) {
-        hui_rect_t fil = {strip.x, strip.y, strip.w, 3};
+        hui_rect_t fil = {strip.x, strip.y, strip.w, 2};
         hui_fill_rect(s, fil, pal->accent);
     }
     hui_draw_text_aligned(s, HUI_FONT_BODY, strip, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
-                          pal->text_primary, "RETURN TO STOCK SONY UI", 0);
+                          focused ? pal->text_primary : pal->text_second, "RETURN TO STOCK SONY UI", 0);
 }
 
-/* ---- Single Unified 72px Modal Header (Fitts Corner Anchoring!) ---- */
+/* ---- Minimal Unboxed 48px Swiss Sheet Header (Pure Void + Hairline + Unboxed Controls) ---- */
 
 static void render_modal_header(hui_surface_t *s, const hui_theme_colors_t *pal,
                                 const char *back_label,
@@ -858,40 +800,34 @@ static void render_modal_header(hui_surface_t *s, const hui_theme_colors_t *pal,
     hui_hline(s, 0, HUI_MODAL_HDR_H - 1, HUI_WIDTH, pal->border);
 
     hui_rect_t back_hit = hui_layout_picker_back_btn();
-    hui_rect_t back_vis = {back_hit.x + 8, 8, back_hit.w - 14, 56};
-    hui_fill_rect(s, back_vis, pal->surface_lift);
-    hui_draw_icon(s, HUI_ICON_BACK, back_vis.x + 20, back_vis.y + back_vis.h / 2, 15, pal->text_primary);
-    hui_rect_t back_lbl = {back_vis.x + 32, back_vis.y, back_vis.w - 38, back_vis.h};
-    hui_draw_text_fit(s, HUI_FONT_BODY, HUI_FONT_LABEL, back_lbl,
-                      HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
-                      pal->text_primary, back_label, 0);
+    hui_draw_icon(s, HUI_ICON_BACK, back_hit.x + 20, HUI_MODAL_HDR_H / 2, 12, pal->text_second);
+    hui_rect_t back_lbl = {back_hit.x + 32, 0, back_hit.w - 36, HUI_MODAL_HDR_H};
+    hui_draw_text_fit(s, HUI_FONT_LABEL, HUI_FONT_LABEL, back_lbl,
+                      HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
+                      pal->text_second, back_label, 0);
 
     bool has_aux = (aux_label && aux_label[0] != '\0');
     int tx0 = back_hit.w + 4;
-    int tx1 = has_aux ? 378 : 502;
-    hui_rect_t tr = {tx0, 8, tx1 - tx0, 56};
-    hui_draw_text_fit(s, HUI_FONT_VALUE_MD, HUI_FONT_BODY, tr, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
+    int tx1 = has_aux ? 452 : 568;
+    hui_rect_t tr = {tx0, 0, tx1 - tx0, HUI_MODAL_HDR_H};
+    hui_draw_text_fit(s, HUI_FONT_BODY, HUI_FONT_LABEL, tr, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
                       pal->text_primary, title, 0);
 
     if (has_aux) {
         hui_rect_t aux_hit = hui_layout_picker_more_btn();
-        hui_rect_t aux_vis = {aux_hit.x + 4, 8, aux_hit.w - 8, 56};
-        hui_fill_rect(s, aux_vis, pal->surface_lift);
-        hui_draw_text_fit(s, HUI_FONT_BODY, HUI_FONT_LABEL, aux_vis, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
-                          pal->text_primary, aux_label, 0);
+        hui_draw_text_fit(s, HUI_FONT_LABEL, HUI_FONT_LABEL, aux_hit, HUI_ALIGN_RIGHT, HUI_VALIGN_MIDDLE,
+                          pal->text_second, aux_label, 0);
     }
 
-    hui_rect_t done_hit = hui_layout_picker_done_btn();
-    hui_rect_t done_vis = {done_hit.x + 2, 8, done_hit.w - 10, 56};
-    hui_fill_rect(s, done_vis, pal->accent);
-    hui_draw_text_aligned(s, HUI_FONT_BODY, done_vis, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
-                          pal->bg_canvas, "DONE", 0);
+    /* Unboxed quiet top-right Close X -> Live View */
+    hui_rect_t close_hit = hui_layout_picker_done_btn();
+    hui_draw_icon(s, HUI_ICON_CLOSE, close_hit.x + close_hit.w / 2 + 4, HUI_MODAL_HDR_H / 2, 14, pal->text_second);
 }
 
 /* ---- Hasselblad 2x2 Giant Category Hub Modal ---- */
 
 static void render_hub_modal(hui_surface_t *s, const hui_state_t *st, const hui_theme_colors_t *pal) {
-    render_modal_header(s, pal, "BACK", "SECTIONS", NULL);
+    render_modal_header(s, pal, hui_tab_name(st->active_tab), "SECTIONS", NULL);
 
     static const hui_tab_t k_hub_tabs[4] = {
         HUI_TAB_CAPTURE, HUI_TAB_FOCUS, HUI_TAB_VIDEO, HUI_TAB_SYSTEM
@@ -906,11 +842,11 @@ static void render_hub_modal(hui_surface_t *s, const hui_state_t *st, const hui_
         bool active  = (st->active_tab == k_hub_tabs[i]);
 
         if (focused || active) {
-            hui_draw_panel(s, r, 2, pal->surface_focus, pal->border_bright, 1.0f);
-            hui_rect_t fil = {r.x, r.y, r.w, 3};
+            hui_draw_panel(s, r, 0, pal->surface_focus, pal->border_bright, 1.0f);
+            hui_rect_t fil = {r.x, r.y, r.w, 2};
             hui_fill_rect(s, fil, pal->accent);
         } else {
-            hui_fill_rect(s, r, pal->surface);
+            hui_draw_panel(s, r, 0, pal->surface, pal->border, 1.0f);
         }
 
         hui_draw_icon(s, k_hub_icons[i], r.x + 34, r.y + 38, 26,
@@ -980,9 +916,10 @@ static void render_inline_ctrls(hui_surface_t *s, const hui_state_t *st,
                    (sid == HUI_SET_PRECAPTURE_BUF && st->cam.precapture_on) ||
                    (sid == HUI_SET_C5_SPEED_BOOST && val != 0);
 
-        hui_fill_rect(s, cr, lit ? pal->surface_focus : pal->surface);
+        hui_draw_panel(s, cr, 0, lit ? pal->surface_focus : pal->surface,
+                       lit ? pal->border_bright : pal->border, 1.0f);
         if (lit) {
-            hui_rect_t fil = {cr.x, cr.y, cr.w, 3};
+            hui_rect_t fil = {cr.x, cr.y, cr.w, 2};
             hui_fill_rect(s, fil, pal->accent);
         }
 
@@ -1098,7 +1035,7 @@ static void render_picker_wb(hui_surface_t *s, const hui_state_t *st, const hui_
     bool shifted = (st->cam.wb_shift_ab != 0 || st->cam.wb_shift_gm != 0);
 
     if (st->wb_tint_view) {
-        render_modal_header(s, pal, "BACK", "WB TINT PAD", "TEMP ‹");
+        render_modal_header(s, pal, "TEMP", "WB TINT PAD", NULL);
 
         /* Left: GIANT 384x384px (40.6 x 36.1 mm) interactive 2D A-B / G-M pad */
         hui_rect_t pad = hui_layout_wb_tint_pad();
@@ -1177,7 +1114,7 @@ static void render_picker_wb(hui_surface_t *s, const hui_state_t *st, const hui_
     }
 
     /* TEMP View (Default): Huge 56px Kelvin + 616x138 Ruler + 4 Giant Presets + Mode/Tint Cards */
-    render_modal_header(s, pal, "BACK", "WHITE BALANCE", "TINT ›");
+    render_modal_header(s, pal, hui_tab_name(st->active_tab), "WHITE BALANCE", "TINT ›");
 
     char val_s[32];
     hui_setting_format_value(st, HUI_SET_WHITE_BALANCE, val_s, (int)sizeof(val_s));
@@ -1244,7 +1181,7 @@ static void render_picker_scale(hui_surface_t *s, const hui_state_t *st, const h
     hui_setting_id_t setting = st->picker_setting;
     bool has_l3 = (hui_setting_l3_sheet(setting) != HUI_L3_NONE);
 
-    render_modal_header(s, pal, "BACK", hui_setting_title(setting), has_l3 ? "MORE ›" : NULL);
+    render_modal_header(s, pal, hui_tab_name(st->active_tab), hui_setting_title(setting), has_l3 ? "MORE ›" : NULL);
 
     char val_s[40];
     hui_setting_format_value(st, setting, val_s, (int)sizeof(val_s));
@@ -1285,9 +1222,10 @@ static void render_picker_scale(hui_surface_t *s, const hui_state_t *st, const h
     for (int i = 0; i < pcount; ++i) {
         hui_rect_t pr = hui_layout_picker_preset_btn(i, pcount);
         bool active = (cur_val == presets[i].value_idx);
-        hui_fill_rect(s, pr, active ? pal->surface_focus : pal->surface);
+        hui_draw_panel(s, pr, 0, active ? pal->surface_focus : pal->surface,
+                       active ? pal->border_bright : pal->border, 1.0f);
         if (active) {
-            hui_rect_t fil = {pr.x, pr.y, pr.w, 3};
+            hui_rect_t fil = {pr.x, pr.y, pr.w, 2};
             hui_fill_rect(s, fil, pal->accent);
         }
         hui_draw_text_fit(s, HUI_FONT_VALUE_MD, HUI_FONT_BODY, pr, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
@@ -1306,7 +1244,7 @@ static void render_picker_options(hui_surface_t *s, const hui_state_t *st, const
     hui_inline_ctrl_t inline_ctrls[HUI_MAX_INLINE];
     bool has_inline = (hui_setting_get_inline_ctrls(setting, inline_ctrls, HUI_MAX_INLINE) > 0);
 
-    render_modal_header(s, pal, "BACK", hui_setting_title(setting), has_l3 ? "MORE ›" : NULL);
+    render_modal_header(s, pal, hui_tab_name(st->active_tab), hui_setting_title(setting), has_l3 ? "MORE ›" : NULL);
 
     hui_option_item_t items[10];
     int count = hui_setting_get_options(setting, items, 10);
@@ -1326,17 +1264,16 @@ static void render_picker_options(hui_surface_t *s, const hui_state_t *st, const
                         focused  ? pal->surface_lift : pal->surface;
 
         if (selected || focused) {
-            hui_draw_panel(s, r, 2, fill, pal->border_bright, 1.0f);
-        } else if (is_sun || conflict) {
-            hui_draw_panel(s, r, 2, fill, pal->border, 1.0f);
+            hui_draw_panel(s, r, 0, fill, pal->border_bright, 1.0f);
         } else {
-            hui_fill_rect(s, r, fill);
+            hui_draw_panel(s, r, 0, fill, pal->border, 1.0f);
         }
+        (void)is_sun;
 
         if (selected) {
-            hui_rect_t fil = {r.x, r.y, r.w, 3};
+            hui_rect_t fil = {r.x, r.y, r.w, 2};
             hui_fill_rect(s, fil, pal->accent);
-            hui_fill_circle(s, (float)(r.x + r.w - 18), (float)(r.y + 20), 5.0f, pal->accent);
+            hui_fill_circle(s, (float)(r.x + r.w - 18), (float)(r.y + 20), 4.5f, pal->accent);
         } else if (conflict) {
             hui_fill_circle(s, (float)(r.x + 16), (float)(r.y + 18), 4.0f, pal->amber);
             hui_rect_t cb = {r.x + 26, r.y + 8, r.w - 34, 20};
@@ -1377,7 +1314,7 @@ static void render_picker_options(hui_surface_t *s, const hui_state_t *st, const
 
 static void render_slot_card(hui_surface_t *s, hui_rect_t r, int slot_num,
                              const hui_card_slot_t *slot, const hui_theme_colors_t *pal) {
-    hui_fill_rect(s, r, pal->surface);
+    hui_draw_panel(s, r, 0, pal->surface, pal->border, 1.0f);
 
     hui_rect_t hr = {r.x + 16, r.y + 12, 100, 22};
     hui_draw_text_aligned(s, HUI_FONT_LABEL, hr, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
@@ -1435,7 +1372,7 @@ static void render_slot_card(hui_surface_t *s, hui_rect_t r, int slot_num,
 }
 
 static void render_storage_readonly_modal(hui_surface_t *s, const hui_state_t *st, const hui_theme_colors_t *pal) {
-    render_modal_header(s, pal, "BACK", "STORAGE & SLOTS", NULL);
+    render_modal_header(s, pal, hui_tab_name(st->active_tab), "STORAGE & SLOTS", NULL);
 
     hui_rect_t c1 = {12,  82, 304, 216};
     hui_rect_t c2 = {324, 82, 304, 216};
@@ -1529,7 +1466,7 @@ static void render_l3_sheet(hui_surface_t *s, const hui_state_t *st, const hui_t
         hui_str_cat(page_lbl, (int)sizeof(page_lbl), " ›");
     }
 
-    render_modal_header(s, pal, "BACK", hui_l3_sheet_title(st->l3_sheet), pages > 1 ? page_lbl : NULL);
+    render_modal_header(s, pal, hui_tab_name(st->active_tab), hui_l3_sheet_title(st->l3_sheet), pages > 1 ? page_lbl : NULL);
 
     if (total <= 0) return;
 
@@ -1544,11 +1481,11 @@ static void render_l3_sheet(hui_surface_t *s, const hui_state_t *st, const hui_t
         bool focused = (i == st->l3_focus);
 
         if (focused) {
-            hui_draw_panel(s, r, 2, pal->surface_focus, pal->border_bright, 1.0f);
-            hui_rect_t lbar = {r.x, r.y, 3, r.h};
+            hui_draw_panel(s, r, 0, pal->surface_focus, pal->border_bright, 1.0f);
+            hui_rect_t lbar = {r.x, r.y, 2, r.h};
             hui_fill_rect(s, lbar, pal->accent);
         } else {
-            hui_fill_rect(s, r, pal->surface);
+            hui_draw_panel(s, r, 0, pal->surface, pal->border, 1.0f);
         }
 
         int left_w = (ctrl.x - 14) - (r.x + 16);
@@ -1604,15 +1541,16 @@ static void render_l3_sheet(hui_surface_t *s, const hui_state_t *st, const hui_t
 /* ---- Quick Profiles Sheet (MR1-MR4 + Still/Movie Mode Strip) ---- */
 
 static void render_profiles_modal(hui_surface_t *s, const hui_state_t *st, const hui_theme_colors_t *pal) {
-    render_modal_header(s, pal, "BACK", "MODE & PROFILES", NULL);
+    render_modal_header(s, pal, hui_tab_name(st->active_tab), "MODE & PROFILES", NULL);
 
     const char *m_names[5] = {"M", "A", "S", "P", "MOVIE"};
     for (int i = 0; i < 5; ++i) {
         hui_rect_t mr = hui_layout_profile_mode_btn(i);
         bool active = ((int)st->cam.shoot_mode == i);
-        hui_fill_rect(s, mr, active ? pal->surface_focus : pal->surface);
+        hui_draw_panel(s, mr, 0, active ? pal->surface_focus : pal->surface,
+                       active ? pal->border_bright : pal->border, 1.0f);
         if (active) {
-            hui_rect_t fil = {mr.x, mr.y, mr.w, 3};
+            hui_rect_t fil = {mr.x, mr.y, mr.w, 2};
             hui_fill_rect(s, fil, pal->accent);
         }
         hui_draw_text_aligned(s, HUI_FONT_BODY, mr, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
@@ -1626,18 +1564,18 @@ static void render_profiles_modal(hui_surface_t *s, const hui_state_t *st, const
         bool focused = (st->profile_focus == i);
 
         uint32_t bg_c = active ? pal->surface_focus : (focused ? pal->surface_lift : pal->surface);
-        if (active || focused) {
-            hui_draw_panel(s, r, 2, bg_c, pal->border_bright, 1.0f);
-        } else {
-            hui_fill_rect(s, r, bg_c);
-        }
+        hui_draw_panel(s, r, 0, bg_c, (active || focused) ? pal->border_bright : pal->border, 1.0f);
         if (active) {
-            hui_rect_t fil = {r.x, r.y, r.w, 3};
+            hui_rect_t fil = {r.x, r.y, r.w, 2};
             hui_fill_rect(s, fil, pal->accent);
         }
 
         hui_rect_t code_b = {r.x + 16, r.y + 16, 60, 28};
-        hui_fill_rect(s, code_b, active ? pal->accent : pal->surface_well);
+        if (active) {
+            hui_fill_rect(s, code_b, pal->accent);
+        } else {
+            hui_draw_panel(s, code_b, 0, pal->surface_well, pal->border, 1.0f);
+        }
         hui_draw_text_aligned(s, HUI_FONT_LABEL, code_b, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
                               active ? pal->bg_canvas : pal->text_primary, pi->code, 0);
 
@@ -1664,14 +1602,15 @@ static void render_profiles_modal(hui_surface_t *s, const hui_state_t *st, const
 /* ---- FIND Plain-English Quick-Jump Index ---- */
 
 static void render_find_modal(hui_surface_t *s, const hui_state_t *st, const hui_theme_colors_t *pal) {
-    render_modal_header(s, pal, "BACK", "FIND SETTING", NULL);
+    render_modal_header(s, pal, hui_tab_name(st->active_tab), "FIND SETTING", NULL);
 
     for (int i = 0; i < HUI_FIND_CAT_COUNT; ++i) {
         hui_rect_t tr = hui_layout_find_cat_tab(i);
         bool active = ((int)st->find_cat == i);
-        hui_fill_rect(s, tr, active ? pal->surface_focus : pal->surface);
+        hui_draw_panel(s, tr, 0, active ? pal->surface_focus : pal->surface,
+                       active ? pal->border_bright : pal->border, 1.0f);
         if (active) {
-            hui_rect_t fil = {tr.x, tr.y + tr.h - 3, tr.w, 3};
+            hui_rect_t fil = {tr.x, tr.y + tr.h - 2, tr.w, 2};
             hui_fill_rect(s, fil, pal->accent);
         }
         hui_draw_text_aligned(s, HUI_FONT_LABEL, tr, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
@@ -1689,11 +1628,11 @@ static void render_find_modal(hui_surface_t *s, const hui_state_t *st, const hui
 
         uint32_t bg_c = is_exit ? pal->accent_dim : (focused ? pal->surface_focus : pal->surface);
         if (focused || is_exit) {
-            hui_draw_panel(s, r, 2, bg_c, pal->border_bright, 1.0f);
-            hui_rect_t fil = {r.x, r.y, r.w, 3};
+            hui_draw_panel(s, r, 0, bg_c, pal->border_bright, 1.0f);
+            hui_rect_t fil = {r.x, r.y, r.w, 2};
             hui_fill_rect(s, fil, pal->accent);
         } else {
-            hui_fill_rect(s, r, bg_c);
+            hui_draw_panel(s, r, 0, bg_c, pal->border, 1.0f);
         }
 
         hui_rect_t tb = {r.x + 14, r.y + 10, 92, 20};

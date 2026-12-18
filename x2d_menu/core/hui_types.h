@@ -12,11 +12,11 @@
 /* 3.2-inch Zero-Sub-7mm Camera HCI Metrics (native 640x480 hardware OSD, ~9.5x10.6 px/mm)
  * Every primary touch target is >= 72px tall (>= 6.8-7.1mm) and >= 118px wide (>= 12.5mm). */
 #define HUI_TOPBAR_H    56 /* Used ONLY on L0 Live View HUD */
-#define HUI_MODAL_HDR_H 72 /* 6.8 mm Fitts corner-anchored unified modal header */
-#define HUI_DOCK_H      76 /* 7.1 mm single bottom thumb bar on L1 (zero top chrome bar!) */
-#define HUI_DOCK_Y      (HUI_HEIGHT - HUI_DOCK_H) /* 404 */
+#define HUI_MODAL_HDR_H 48 /* Minimal unboxed Swiss modal header (breadcrumb + title + X) */
+#define HUI_DOCK_H      44 /* Razor-slim unboxed bottom tab rail on L1 (zero top chrome bar!) */
+#define HUI_DOCK_Y      (HUI_HEIGHT - HUI_DOCK_H) /* 436 */
 #define HUI_CANVAS_Y    0
-#define HUI_CANVAS_H    HUI_DOCK_Y                /* 404 */
+#define HUI_CANVAS_H    HUI_DOCK_Y                /* 436 */
 
 /* RGBA4444-Native Neutral Matte Carbon Palette (zero 4-bit color cast or banding!) */
 #define HUI_COL_BG_CANVAS     0xFF000000u /* True black optical well (#000) */

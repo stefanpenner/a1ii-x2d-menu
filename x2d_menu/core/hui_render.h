@@ -23,9 +23,9 @@ hui_rect_t hui_layout_l0_ribbon_pill(int idx);
 hui_rect_t hui_layout_l0_speed_plate(void);
 hui_rect_t hui_layout_l0_speed_fader(void);
 
-/* L1 Single 76px Bottom Thumb Bar & Hasselblad 2x2 Category Hub Geometry */
-hui_rect_t hui_layout_dock_tab(int tab_idx); /* 0=Mode/Ctrl, 1=Sections, 2=Find, 3=Close */
-hui_rect_t hui_layout_hub_card(int idx);     /* 0=Capture, 1=Focus, 2=Video, 3=System */
+/* L1 Top Calm Context Bar & Permanent 5-Tab Bottom Spatial Rail */
+hui_rect_t hui_layout_dock_tab(int tab_idx); /* 0=Control, 1=Capture, 2=Focus, 3=Video, 4=System */
+hui_rect_t hui_layout_hub_card(int idx);     /* Legacy 2x2 hub helper */
 hui_rect_t hui_layout_tile(hui_tab_t tab, int tile_idx);
 hui_rect_t hui_layout_system_exit_btn(void);
 

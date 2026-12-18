@@ -103,6 +103,17 @@ def main() -> int:
     for sym, want_va in LIBOBJ_SYMS.items():
         assert dynsym.get(sym) == want_va, f"{sym}: got {dynsym.get(sym)} want {want_va:#x}"
 
+    # All 4 internal libObj.so 4.00 prologues guarded by hui_a1m2_overlay.c
+    libobj_internal = [
+        ("grm_singleton",   0x0F44C0, (0xA9BE7BFD, 0x910003FD)),
+        ("grm_set_freeze",  0x0F4880, (0xF9400400, 0x14000175)),
+        ("grm_set_visible", 0x0F48BC, (0xA9BE7BFD, 0x910003FD)),
+        ("grm_present",     0x0F4A20, (0xA9BA7BFD, 0x53001C21)),
+    ]
+    for name, va, want in libobj_internal:
+        got = struct.unpack_from("<2I", libobj, va)
+        assert got == want, f"libObj {name}@{va:#x}: got {[hex(x) for x in got]} want {[hex(x) for x in want]}"
+
     print(f"PASS: verified appFw.so (SHA256 d04cc70b...), libObj.so (SHA256 9e5dd247...), "
           f"{len(EVENT_CHECKS)} event records, {len(LIBOBJ_SYMS)} GRM/GraphicsEngine symbols, "
           f"hook guards, and 1872-byte zero cave.")
