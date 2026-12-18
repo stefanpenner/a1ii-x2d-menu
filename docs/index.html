@@ -803,7 +803,7 @@
             <button type="button" class="mini-btn" id="btn-png">PNG</button>
           </div>
         </div>
-        <video id="cam-video" playsinline muted autoplay style="display:none"></video>
+        <video id="cam-video" playsinline muted autoplay style="position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:-9999px;top:0"></video>
       </section>
 
       <aside class="controls-col" aria-label="Sony A1 II Rear Plate Controls">
@@ -943,7 +943,10 @@
       scratchCanvas.height = height;
       const scratchCtx = scratchCanvas.getContext("2d", { willReadFrequently: true });
       let camStream = null;
-      let camFacing = "environment"; // rear camera first on iPhone
+      let camFacing = "environment"; // rear camera first on phones
+      let camDevices = [];
+      let camDeviceIdx = -1;
+      const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
 
       function stopCamera() {
         if (camStream) {
@@ -959,9 +962,9 @@
         present();
       }
 
-      async function startCamera(facing) {
+      async function startCamera(opts = {}) {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          logEl.textContent = "Camera requires HTTPS & getUserMedia support";
+          logEl.textContent = "Camera requires HTTPS (https://iamstef.net/a1ii-x2d-menu/)";
           return;
         }
         if (camStream) {
@@ -969,27 +972,46 @@
           camStream = null;
         }
         try {
+          let videoConstraints;
+          if (opts.deviceId) {
+            videoConstraints = { deviceId: { exact: opts.deviceId }, width: { ideal: 1280 }, height: { ideal: 960 } };
+          } else if (isMobile) {
+            const facing = opts.facing || camFacing;
+            camFacing = facing;
+            videoConstraints = { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 960 } };
+          } else {
+            // On desktop/Mac, use the default webcam (avoids forcing Continuity Camera)
+            videoConstraints = { width: { ideal: 1280 }, height: { ideal: 960 } };
+          }
           try {
-            camStream = await navigator.mediaDevices.getUserMedia({
-              video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 960 } },
-              audio: false
-            });
+            camStream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
           } catch (_) {
-            // Fallback to default camera if facingMode constraint isn't supported
             camStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
           }
-          camFacing = facing;
+
           camVideo.srcObject = camStream;
           await camVideo.play();
+
+          // Enumerate all cameras now that permission is granted so ⇄ can switch between them
+          try {
+            const all = await navigator.mediaDevices.enumerateDevices();
+            camDevices = all.filter((d) => d.kind === "videoinput");
+            const activeId = camStream.getVideoTracks()[0]?.getSettings?.().deviceId;
+            camDeviceIdx = camDevices.findIndex((d) => d.deviceId === activeId);
+          } catch (_) {}
+
           wasm.hui_web_set_live_cam(1);
-          // Drop straight to Live View so user immediately sees their real camera!
           if (wasm.hui_web_is_open()) {
             wasm.hui_web_event(EVT.MENU);
           }
+          const track = camStream.getVideoTracks()[0];
+          const label = (track && track.label) ? track.label : (camFacing === "user" ? "front" : "camera");
           btnCam.classList.add("cam-on");
           btnCam.textContent = "● Cam";
-          btnFlip.classList.remove("hidden");
-          logEl.textContent = `Live camera active (${camFacing === "user" ? "front" : "rear"})`;
+          if (isMobile || camDevices.length > 1) {
+            btnFlip.classList.remove("hidden");
+          }
+          logEl.textContent = `Cam: ${label}`;
           present();
         } catch (err) {
           stopCamera();
@@ -1031,11 +1053,16 @@
 
       btnCam.addEventListener("click", () => {
         if (camStream) stopCamera();
-        else startCamera(camFacing);
+        else startCamera();
       });
 
       btnFlip.addEventListener("click", () => {
-        startCamera(camFacing === "environment" ? "user" : "environment");
+        if (!isMobile && camDevices.length > 1) {
+          const next = (camDeviceIdx + 1) % camDevices.length;
+          startCamera({ deviceId: camDevices[next].deviceId });
+        } else {
+          startCamera({ facing: camFacing === "environment" ? "user" : "environment" });
+        }
       });
 
       function readCString(ptr, maxLen = 128) {
