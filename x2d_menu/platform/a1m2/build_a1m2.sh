@@ -19,10 +19,10 @@ else
     ZIG_CC=("$PY" -m ziglang cc)
 fi
 
-# Build the Rust verifier/codegen CLI once.
-cargo build -q --manifest-path "$ROOT/Cargo.toml" -p a1ii-verifier
+# Build the VoidSony Rust verifier/codegen CLI once.
+cargo build -q --manifest-path "$ROOT/Cargo.toml" -p voidsony-verifier
 TARGET_DIR="$(cargo metadata --manifest-path "$ROOT/Cargo.toml" --format-version 1 --no-deps | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')"
-VERIFIER="$TARGET_DIR/debug/a1ii-verifier"
+VERIFIER="$TARGET_DIR/debug/voidsony-verifier"
 
 # 1. Generate verified AArch64 cave trampoline header (hui_cave_bytes.h)
 "$VERIFIER" gen-cave

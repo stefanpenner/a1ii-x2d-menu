@@ -14,10 +14,10 @@ use std::process::ExitCode;
 fn usage() {
     println!(
         "\
-a1ii-menu — RAM-only USB installer for the X2D-style menu on Sony α1 II (Ver. 4.00)
+voidsony — RAM-only USB installer for VoidSony on Sony α1 II (Ver. 4.00)
 
 USAGE:
-  a1ii-menu <command> [options]
+  voidsony <command> [options]
 
 COMMANDS:
   install       Load the menu into camera RAM (zero flash writes; battery pull = stock)
@@ -48,12 +48,12 @@ fn cache_path() -> Option<PathBuf> {
                 PathBuf::from("/home").join(&sudo_user)
             };
             if p.is_dir() {
-                return Some(p.join(".cache/a1ii-menu/last_result.sha256"));
+                return Some(p.join(".cache/voidsony/last_result.sha256"));
             }
         }
     }
     let home = env::var_os("HOME").or_else(|| env::var_os("USERPROFILE"))?;
-    Some(PathBuf::from(home).join(".cache/a1ii-menu/last_result.sha256"))
+    Some(PathBuf::from(home).join(".cache/voidsony/last_result.sha256"))
 }
 
 #[cfg(target_os = "macos")]
@@ -238,9 +238,9 @@ fn run() -> Result<(), String> {
 
     match cmd.as_str() {
         "install" => {
-            println!("\nDone! Menu loaded into RAM (zero flash writes).");
-            println!("Unplug USB: short-press MENU for X2D menu, long-press MENU for Stock Sony Menu.");
-            println!("Revert anytime with `a1ii-menu revert` or a 10-second battery pull.");
+            println!("\nDone! VoidSony loaded into RAM (zero flash writes).");
+            println!("Unplug USB: short-press MENU for VoidSony, long-press MENU for Stock Sony Menu.");
+            println!("Revert anytime with `voidsony revert` or a 10-second battery pull.");
         }
         "revert" | "putback" => {
             println!("\nDone! Stock Sony firmware restored in RAM.");

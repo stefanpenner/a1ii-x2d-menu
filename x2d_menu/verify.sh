@@ -1,6 +1,6 @@
 #!/bin/bash
-# Every offline check for the HUI kit, in order. Exits non-zero at the first failure. Sends nothing to any device.
-# Runs natively in Rust (`a1ii-verifier`) with zero Python/venv dependency.
+# Every offline check for VoidSony, in order. Exits non-zero at the first failure. Sends nothing to any device.
+# Runs natively in Rust (`voidsony-verifier`) with zero Python/venv dependency.
 #   x2d_menu/verify.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -11,4 +11,4 @@ if [[ "$(uname -s)" == "Darwin" && -x /usr/bin/clang ]]; then
     export SDKROOT="${SDKROOT:-$(xcrun --show-sdk-path 2>/dev/null || true)}"
 fi
 
-exec cargo run -q -p a1ii-verifier -- verify
+exec cargo run -q -p voidsony-verifier -- verify

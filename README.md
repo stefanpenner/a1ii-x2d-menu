@@ -1,6 +1,6 @@
-# Hasselblad X2D-Style Menu for Sony α1 II
+# VoidSony
 
-An experimental, RAM-only touch and dial menu overlay for the **Sony α1 II (`ILCE-1M2`, firmware 4.00)**, inspired by the Hasselblad X2D interface.
+A minimal, RAM-only touch and dial menu overlay for the **Sony α1 II (`ILCE-1M2`, firmware 4.00)**, inspired by the Hasselblad X2D interface in a pure-black Obsidian Void palette.
 
 It is written in standalone C99 with no dynamic allocation and shares the same `640×480` renderer across the camera overlay (`libHuiOverlay.so`), a macOS SDL2 simulator, and a WebAssembly browser emulator.
 
@@ -45,7 +45,7 @@ make -C x2d_menu/platform/mac_sim all
 
 ## Offline Verification
 
-Run the full offline test suite (static firmware address checks, C unit tests, ARM64 hook/probe emulation, simulated USB session, and mutation checks):
+Run the full pure-Rust offline test suite (static firmware address checks, TLA+ proofs, 639 C unit tests, 13 Unicorn ARM64 hook/overlay emulation suites, read-only probe emulation, safety mutation checks, simulated USB CLI sessions, and 50,000-transition WASM invariants — zero Python required):
 
 ```bash
 x2d_menu/verify.sh
@@ -57,14 +57,14 @@ Read [x2d_menu/docs/A1II_FIRST_TRY.md](x2d_menu/docs/A1II_FIRST_TRY.md) first fo
 
 ### Quick Start (Rust CLI — Recommended)
 
-Install the standalone [`a1ii-menu`](cli/) CLI (bundles statically linked `libusb` and compile-time SHA-256-verified payloads — no Python or firmware unpacking required):
+Install the standalone [`voidsony`](cli/) CLI (bundles statically linked `libusb` and compile-time SHA-256-verified payloads — no Python or firmware unpacking required):
 
 ```bash
-cargo install --git https://github.com/stefanpenner/a1ii-x2d-menu a1ii-menu
+cargo install --git https://github.com/stefanpenner/a1ii-x2d-menu voidsony
 
-a1ii-menu check     # optional read-only hardware check
-a1ii-menu install   # load into RAM (short-press MENU for HUI, long-press for Stock Sony)
-a1ii-menu revert    # restore stock in RAM (or pull the battery for 10 s)
+voidsony check     # optional read-only hardware check
+voidsony install   # load into RAM (short-press MENU for VoidSony, long-press for Stock Sony)
+voidsony revert    # restore stock in RAM (or pull the battery for 10 s)
 ```
 
 ### Developer / Python Launchers (macOS)

@@ -1,12 +1,12 @@
 [package]
-name = "a1ii-verifier"
+name = "voidsony-verifier"
 version = "0.1.0"
 edition = "2021"
-description = "Offline ARM64 Unicorn emulator, static firmware verifier, and build codegen for Sony α1 II HUI"
+description = "VoidSony offline ARM64 Unicorn emulator, static firmware verifier, and build codegen"
 license = "GPL-3.0-or-later"
 
 [[bin]]
-name = "a1ii-verifier"
+name = "voidsony-verifier"
 path = "src/main.rs"
 
 [dependencies]

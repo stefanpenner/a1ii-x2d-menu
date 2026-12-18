@@ -1,13 +1,13 @@
 [package]
-name = "a1ii-menu"
+name = "voidsony"
 version = "0.1.0"
 edition = "2021"
-description = "RAM-only USB installer for the Hasselblad X2D-style menu on Sony α1 II (Ver. 4.00)"
+description = "VoidSony — RAM-only USB installer for the minimal dark-room menu on Sony α1 II (Ver. 4.00)"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/stefanpenner/a1ii-x2d-menu"
 
 [[bin]]
-name = "a1ii-menu"
+name = "voidsony"
 path = "src/main.rs"
 
 [dependencies]

@@ -67,32 +67,33 @@ fn run_verify_all() -> Result<(), String> {
     println!("\n==== 6/7 Safety mutation checks (verifying every safety gate catches its regression)");
     emu_probes::run_safety_mutations()?;
 
-    println!("\n==== 7/7 Rust USB CLI tests (simulated camera handshake, guard & dry-run)");
-    run_cmd("cargo test -p a1ii-menu", "cargo", &["test", "-p", "a1ii-menu"], &root)?;
+    println!("\n==== 7/7 VoidSony Rust USB CLI tests (simulated camera handshake, guard & dry-run)");
+    run_cmd("cargo test -p voidsony", "cargo", &["test", "-p", "voidsony"], &root)?;
     let cli_bin = Command::new("cargo")
-        .args(["run", "-q", "-p", "a1ii-menu", "--", "install", "--dry-run"])
+        .args(["run", "-q", "-p", "voidsony", "--", "install", "--dry-run"])
         .current_dir(&root)
         .status()
-        .map_err(|e| format!("a1ii-menu dry-run: {e}"))?;
+        .map_err(|e| format!("voidsony dry-run: {e}"))?;
     if !cli_bin.success() {
-        return Err(format!("a1ii-menu --dry-run failed: {cli_bin}"));
+        return Err(format!("voidsony --dry-run failed: {cli_bin}"));
     }
 
-    let web_test = root.join("x2d_menu/platform/web/test_wasm_invariants.mjs");
+    let web_dir = root.join("x2d_menu/platform/web");
+    let web_test = web_dir.join("test_invariants.mjs");
     if web_test.exists() && Command::new("node").arg("--version").output().is_ok() {
         println!("\n==== Bonus: WebAssembly emulator 50,000-transition invariant check");
-        run_cmd("node wasm invariants", "node", &[web_test.to_str().unwrap()], &root)?;
+        run_cmd("node wasm invariants", "node", &["test_invariants.mjs"], &web_dir)?;
     }
 
-    println!("\nALL RUST OFFLINE VERIFICATION SUITES PASSED (zero Python required; nothing sent to any device).");
+    println!("\nALL VOIDSONY OFFLINE VERIFICATION SUITES PASSED (zero Python required; nothing sent to any device).");
     Ok(())
 }
 
 fn print_usage() {
     eprintln!(
-        "a1ii-verifier — Pure-Rust offline verifier, Unicorn ARM64 emulator & build codegen\n\n\
+        "voidsony-verifier — Pure-Rust offline verifier, Unicorn ARM64 emulator & build codegen\n\n\
          Usage:\n  \
-           a1ii-verifier [command]\n\n\
+           voidsony-verifier [command]\n\n\
          Commands:\n  \
            verify       Run all offline verification suites (default)\n  \
            static       Verify Sony α1 II 4.00 appFw.so & libObj.so addresses, guards & symbols\n  \

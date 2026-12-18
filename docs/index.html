@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="mobile-web-app-capable" content="yes">
-  <title>Sony α1 II — Hasselblad X2D-Style Menu Emulator</title>
+  <title>VoidSony — Minimal Dark-Room Menu for Sony α1 II</title>
   <style>
     :root {
       color-scheme: dark;
@@ -930,7 +930,7 @@
 <body>
   <header>
     <div>
-      <h1>Sony α1 II — X2D-Style Menu<span class="subtitle">Interactive Emulator &amp; RAM-Only Camera Overlay</span></h1>
+      <h1>VoidSony<span class="subtitle">Minimal Dark-Room Menu &amp; RAM-Only Overlay for Sony α1 II</span></h1>
     </div>
     <nav class="header-links" aria-label="Links">
       <a class="install-link" href="#install">Run on Your α1 II</a>
@@ -997,7 +997,7 @@
       <section class="screen-col">
         <div class="lcd-bezel">
           <canvas id="lcd" width="640" height="480" aria-label="Sony A1 II 640x480 Touchscreen"></canvas>
-          <div id="loading" class="loading-overlay">Loading hui_menu.wasm?v=95d7f334ac8d…</div>
+          <div id="loading" class="loading-overlay">Loading hui_menu.wasm?v=0b17f4c98c82…</div>
         </div>
 
         <div class="status-strip">
@@ -1084,7 +1084,7 @@
 
   <section class="install-card" id="install" aria-label="Run on a physical Sony A1 II">
     <div class="install-head">
-      <h2>Run It on Your Sony α1 II</h2>
+      <h2>Run VoidSony on Your Sony α1 II</h2>
       <div class="install-badges">
         <span class="badge warn">ILCE-1M2 · Ver. 4.00</span>
         <span class="badge safe">RAM-Only · Zero Flash Writes</span>
@@ -1092,7 +1092,7 @@
       </div>
     </div>
     <p class="install-lead">
-      This isn't a mockup — the exact C99 menu you just tapped above runs natively on a physical <strong>Sony α1 II (Ver. 4.00)</strong>. It loads strictly into temporary camera RAM over USB, never modifies flash or settings, and vanishes completely after a 10-second battery pull.
+      This isn't a mockup — the exact C99 menu you just tapped above runs natively on a physical <strong>Sony α1 II (Ver. 4.00)</strong>. VoidSony loads strictly into temporary camera RAM over USB, never modifies flash or settings, and vanishes completely after a 10-second battery pull.
     </p>
     <ol class="install-steps">
       <li class="install-step">
@@ -1102,9 +1102,9 @@
         </p>
         <div class="code-wrap">
           <button type="button" class="copy-btn">Copy</button>
-          <pre><code>cargo install --git https://github.com/stefanpenner/a1ii-x2d-menu a1ii-menu</code></pre>
+          <pre><code>cargo install --git https://github.com/stefanpenner/a1ii-x2d-menu voidsony</code></pre>
         </div>
-        <div class="install-note">Want to inspect before connecting? Run <code>a1ii-menu install --dry-run</code> against the built-in simulator.</div>
+        <div class="install-note">Want to inspect before connecting? Run <code>voidsony install --dry-run</code> against the built-in simulator.</div>
       </li>
       <li class="install-step">
         <div class="step-title"><span class="step-num">2</span>Connect your α1 II</div>
@@ -1117,13 +1117,13 @@
         <div class="step-title"><span class="step-num">3</span>Load into RAM</div>
         <div class="code-wrap">
           <button type="button" class="copy-btn">Copy</button>
-          <pre><code>a1ii-menu install   # load into RAM
-a1ii-menu revert    # back to stock</code></pre>
+          <pre><code>voidsony install   # load into RAM
+voidsony revert    # back to stock</code></pre>
         </div>
         <p>
-          Unplug USB when done. <strong>Short-press MENU</strong> for the X2D menu; <strong>long-press MENU</strong> anytime for Sony's stock menu.
+          Unplug USB when done. <strong>Short-press MENU</strong> for VoidSony; <strong>long-press MENU</strong> anytime for Sony's stock menu.
         </p>
-        <div class="install-note">Run <code>a1ii-menu check</code> first if you'd like a strictly read-only check.</div>
+        <div class="install-note">Run <code>voidsony check</code> first if you'd like a strictly read-only check.</div>
       </li>
     </ol>
     <div class="install-foot">
@@ -1179,13 +1179,13 @@ a1ii-menu revert    # back to stock</code></pre>
 
       let wasm;
       try {
-        const resp = await fetch("./hui_menu.wasm?v=95d7f334ac8d", { cache: "no-cache" });
+        const resp = await fetch("./hui_menu.wasm?v=0b17f4c98c82", { cache: "no-cache" });
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const bytes = await resp.arrayBuffer();
         const mod = await WebAssembly.instantiate(bytes, {});
         wasm = mod.instance.exports;
       } catch (err) {
-        loadingEl.textContent = `Failed to load hui_menu.wasm?v=95d7f334ac8d (${err.message}). Serve this folder over HTTP.`;
+        loadingEl.textContent = `Failed to load hui_menu.wasm?v=0b17f4c98c82 (${err.message}). Serve this folder over HTTP.`;
         return;
       }
 

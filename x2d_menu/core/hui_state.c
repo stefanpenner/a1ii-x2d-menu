@@ -909,7 +909,7 @@ const char *hui_setting_title(hui_setting_id_t id) {
     case HUI_SET_THEME:           return "UI THEME";
     case HUI_SET_EVF_FPS:         return "EVF REFRESH";
     case HUI_SET_ASPECT_MARKER:   return "ASPECT MARKER";
-    case HUI_SET_HUI_TRIGGER:     return "HUI TRIGGER KEY";
+    case HUI_SET_HUI_TRIGGER:     return "VOIDSONY TRIGGER KEY";
     case HUI_SET_DIAL_LOCK:       return "DIAL LOCK";
     case HUI_SET_WIFI_ON:         return "WI-FI RADIO";
     case HUI_SET_USB_MODE:        return "USB CONNECTION";
@@ -2123,7 +2123,7 @@ int hui_l3_sheet_get_items(const hui_state_t *st, hui_l3_sheet_t sheet,
 
     case HUI_L3_CONTROLS_HW:
         ADD_SET("C5 Speed Boost",    "Front C5 button burst jump rate",         HUI_SET_C5_SPEED_BOOST);
-        ADD_SET("HUI Trigger Key",   "Hardware button to open HUI overlay",     HUI_SET_HUI_TRIGGER);
+        ADD_SET("VoidSony Trigger Key", "Hardware button to open VoidSony",      HUI_SET_HUI_TRIGGER);
         ADD_SET("Dial Lock",         "Lock dials against accidental bumps",     HUI_SET_DIAL_LOCK);
         ADD_SET("Silent Mode",       "Mute mechanical & audio cues",            HUI_SET_SILENT_MODE);
         break;
@@ -2140,7 +2140,7 @@ int hui_l3_sheet_get_items(const hui_state_t *st, hui_l3_sheet_t sheet,
         ADD_RO("Runtime Mode",       "Staged in RAM disk — cold boot = stock",  "RAM-ONLY");
         ADD_RO("Live-Write Lock",    "Flash / NVRAM writes unreachable",        "LOCKED SAFE");
         ADD_RO("Storage Policy",     "Card format tools compiled out of HUI",   "READ-ONLY");
-        ADD_EXIT("Return to Stock Sony UI", "Close HUI overlay & restore native Sony menu");
+        ADD_EXIT("Return to Stock Sony UI", "Close VoidSony & restore native Sony menu");
         break;
 
     default:
@@ -2271,7 +2271,7 @@ int hui_find_get_items(hui_find_cat_t cat, hui_find_item_t *out, int max_items) 
         {"Dual-Slot Routing (RO)", "Simultaneous / Sort RAW+JPEG (Safe)", HUI_TAB_SYSTEM,  HUI_SET_STORAGE_INFO,  HUI_L3_NONE, false},
         {"Quick Profiles (MR1–4)", "1-tap Birds, Portrait, OG 24p, Event",HUI_TAB_SYSTEM,  HUI_SET_PROFILES_MR,   HUI_L3_NONE, false},
         {"Thermal & Wireless",     "High Auto Power Off Temp & Airplane", HUI_TAB_SYSTEM,  HUI_SET_CONNECTIVITY,  HUI_L3_CONNECTIVITY_PWR, false},
-        {"Return to Stock Sony UI","Close HUI & restore native Sony menu",HUI_TAB_SYSTEM,  HUI_SET_CAMERA_SAFETY, HUI_L3_NONE, true}
+        {"Return to Stock Sony UI","Close VoidSony & restore native Sony menu",HUI_TAB_SYSTEM,  HUI_SET_CAMERA_SAFETY, HUI_L3_NONE, true}
     };
 
     const hui_find_item_t *src = k_action;
