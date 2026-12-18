@@ -4,7 +4,7 @@
  * Compiles x2d_menu/core sources directly to wasm32-freestanding with zero libc
  * dependencies. Exposes a 640x480 RGBA8888 framebuffer directly in WASM linear
  * memory for zero-copy HTML5 Canvas rendering, plus simulated Sony A1 II body
- * hardware controls (shutter, movie rec, dials, AF-ON, AEL, C1-C5, playback).
+ * hardware controls formally modeled in x2d_menu/tla/A1II_HUI.tla.
  */
 
 #include <stdint.h>
@@ -46,12 +46,13 @@ static hui_camera_backend_t g_backend;
 static uint32_t             g_tick = 0;
 static bool                 g_rgba4444_preview = false;
 
-/* Simulated A1 II physical body state */
+/* Simulated A1 II physical body state (aligned with x2d_menu/tla/A1II_HUI.tla) */
 static bool             g_power_on = true;
 static bool             g_recording = false;
 static uint32_t         g_rec_frames = 0;
 static bool             g_ae_lock = false;
 static bool             g_playback = false;
+static bool             g_swap_frozen = true;
 static int              g_af_lock_ticks = 0;
 static int              g_shutter_flash_ticks = 0;
 static int              g_c5_boost_ticks = 0;
@@ -83,11 +84,13 @@ static bool web_apply_setting(void *ctx, hui_setting_id_t id, int value) {
 
 static void web_overlay_toggle(void *ctx, bool open) {
     (void)ctx;
+    g_swap_frozen = open;
     set_log_str(open ? "Menu opened" : "Live View (L0)");
 }
 
 static void web_exit_to_stock(void *ctx) {
     (void)ctx;
+    g_swap_frozen = false;
     set_log_str("Returned to Sony stock UI (simulated)");
 }
 
@@ -112,6 +115,16 @@ static void format_exposure_summary(const hui_state_t *st, char *out, int cap) {
     hui_str_cat(out, cap, iso);
     hui_str_cat(out, cap, "  ");
     hui_str_cat(out, cap, wb);
+}
+
+static void close_overlay_and_speed_edit(void) {
+    if (g_st.overlay_open) {
+        hui_state_set_overlay(&g_st, false);
+    }
+    hui_dismiss_speed_edit(&g_st);
+    g_st.dragging_scale = false;
+    g_st.dragging_wb_pad = false;
+    g_st.dragging_l3_fader = false;
 }
 
 /* ---- Simulated Live View, Playback & Power-Off Renderers ---- */
@@ -212,7 +225,7 @@ static void render_simulated_liveview(const hui_state_t *st, uint32_t *fb) {
             hui_hline(&s, HUI_WIDTH / 2 + 12, HUI_HEIGHT / 2, 24, 0x7755DDAAu);
         }
 
-        /* AF tracking reticle (glows solid bright green during AF-ON / Half-Press lock) */
+        /* AF tracking reticle (glows bright green during AF-ON / Half-Press lock) */
         hui_rect_t af_box = {398, 248, 64, 64};
         if (g_af_lock_ticks > 0) {
             hui_stroke_round_rect(&s, af_box, 2, 2.6f, 0xFF33FF88u);
@@ -236,7 +249,6 @@ static void render_simulated_liveview(const hui_state_t *st, uint32_t *fb) {
         hui_str_cat(rec_txt, (int)sizeof(rec_txt), ":");
         hui_str_cat(rec_txt, (int)sizeof(rec_txt), ss);
 
-        /* Subtle red tally border while recording */
         hui_rect_t rec_frame = {0, 0, HUI_WIDTH, HUI_HEIGHT};
         hui_stroke_round_rect(&s, rec_frame, 0, 3.0f, 0xCCEE3333u);
 
@@ -267,7 +279,6 @@ static void render_simulated_liveview(const hui_state_t *st, uint32_t *fb) {
 
     hui_render_l0_hud(st, fb);
 
-    /* Brief mechanical/electronic shutter blink on full release */
     if (g_shutter_flash_ticks > 0) {
         hui_rect_t full = {0, 0, HUI_WIDTH, HUI_HEIGHT};
         uint32_t col = (g_shutter_flash_ticks >= 5) ? 0xE0000000u : 0x55FFFFFFu;
@@ -280,7 +291,6 @@ static void render_simulated_playback(const hui_state_t *st, uint32_t *fb) {
     hui_surface_init(&s, fb, HUI_WIDTH, HUI_HEIGHT);
     render_scene_backdrop(fb);
 
-    /* Top bar */
     hui_rect_t top = {0, 0, HUI_WIDTH, 52};
     hui_fill_rect(&s, top, 0xD8090A0Du);
     char hdr[64];
@@ -300,7 +310,6 @@ static void render_simulated_playback(const hui_state_t *st, uint32_t *fb) {
     hui_draw_text_aligned(&s, HUI_FONT_LABEL, top_r, HUI_ALIGN_RIGHT, HUI_VALIGN_MIDDLE,
                           0xFFAAAAAAu, "TAP TO EXIT", 0);
 
-    /* Bottom EXIF info bar */
     hui_rect_t bot = {0, HUI_HEIGHT - 64, HUI_WIDTH, 64};
     hui_fill_rect(&s, bot, 0xE0090A0Du);
     hui_rect_t exif_r = {16, HUI_HEIGHT - 60, HUI_WIDTH - 32, 30};
@@ -380,6 +389,7 @@ WASM_EXPORT void hui_web_init(void) {
     g_last_log[0] = '\0';
     g_log_seq = 0;
     hui_state_init(&g_st, &g_backend);
+    g_swap_frozen = g_st.overlay_open;
 }
 
 WASM_EXPORT int hui_web_width(void)  { return HUI_WIDTH; }
@@ -395,6 +405,69 @@ WASM_EXPORT int hui_web_is_playback(void) { return g_playback ? 1 : 0; }
 WASM_EXPORT int hui_web_shoot_mode(void) { return (int)g_st.cam.shoot_mode; }
 WASM_EXPORT int hui_web_still_movie_pos(void) { return g_still_movie_pos; }
 WASM_EXPORT uint32_t hui_web_shot_count(void) { return g_shot_count; }
+
+/*
+ * Runtime check of every safety invariant from x2d_menu/tla/A1II_HUI.tla.
+ * Returns 0 if all invariants hold, or a non-zero invariant bitmask on violation.
+ */
+WASM_EXPORT uint32_t hui_web_check_invariants(void) {
+    uint32_t fail = 0;
+    bool any_drag = g_st.dragging_scale || g_st.dragging_wb_pad || g_st.dragging_l3_fader;
+
+    /* 1. PowerOffNoResidue */
+    if (!g_power_on) {
+        if (g_recording || g_playback || g_st.overlay_open || g_swap_frozen ||
+            g_ae_lock || g_af_lock_ticks > 0 || any_drag || g_st.speed_edit_active) {
+            fail |= (1u << 0);
+        }
+    }
+    /* 2. SwapFreezeMatchesOverlay */
+    if (g_swap_frozen != g_st.overlay_open) {
+        fail |= (1u << 1);
+    }
+    /* 3. RecordingConsistent */
+    if (g_recording) {
+        if (!g_power_on || g_still_movie_pos == 0 || g_playback ||
+            g_st.overlay_open || g_swap_frozen || g_st.speed_edit_active) {
+            fail |= (1u << 2);
+        }
+    }
+    /* 4. PlaybackExclusive */
+    if (g_playback) {
+        if (!g_power_on || g_recording || g_st.overlay_open || g_swap_frozen ||
+            g_ae_lock || g_af_lock_ticks > 0 || g_st.speed_edit_active) {
+            fail |= (1u << 3);
+        }
+    }
+    /* 5. OverlayCoherent */
+    if (g_st.overlay_open) {
+        if (!g_power_on || g_recording || g_playback || g_st.speed_edit_active) {
+            fail |= (1u << 4);
+        }
+    } else {
+        if (g_st.modal != HUI_MODAL_NONE || g_st.direct_from_l0 ||
+            (!g_st.speed_edit_active && any_drag)) {
+            fail |= (1u << 5);
+        }
+    }
+    /* 6. DragCoherent */
+    if (any_drag) {
+        bool draggable_open = g_st.overlay_open &&
+            (g_st.modal == HUI_MODAL_PICKER_SCALE || g_st.modal == HUI_MODAL_L3_SHEET);
+        bool draggable_l0 = !g_st.overlay_open && g_st.speed_edit_active &&
+            g_st.dragging_scale && !g_st.dragging_wb_pad && !g_st.dragging_l3_fader;
+        if (!draggable_open && !draggable_l0) {
+            fail |= (1u << 6);
+        }
+    }
+    /* 7. SpeedEditCoherent */
+    if (g_st.speed_edit_active) {
+        if (!g_power_on || g_recording || g_playback || g_st.overlay_open) {
+            fail |= (1u << 7);
+        }
+    }
+    return fail;
+}
 
 WASM_EXPORT void hui_web_set_rgba4444_preview(int enabled) {
     bool v = (enabled != 0);
@@ -422,7 +495,11 @@ WASM_EXPORT int hui_web_render(void) {
 
 WASM_EXPORT int hui_web_tick(void) {
     if (!g_power_on) return 0;
+    bool was_se = g_st.speed_edit_active;
     hui_tick_timers(&g_st);
+    if (was_se && !g_st.speed_edit_active) {
+        g_st.dragging_scale = false;
+    }
     g_tick++;
     if (g_af_lock_ticks > 0) {
         g_af_lock_ticks--;
@@ -450,6 +527,7 @@ WASM_EXPORT int hui_web_tick(void) {
 
 WASM_EXPORT void hui_web_touch(int kind, int x, int y) {
     if (!g_power_on) return;
+    if (g_recording) return; /* Touch menu/L0 overlay locked during REC (RecordingConsistent) */
     if (g_playback) {
         if (kind == 0) {
             g_playback = false;
@@ -465,11 +543,27 @@ WASM_EXPORT void hui_web_touch(int kind, int x, int y) {
     else if (kind == 1) ev.type = HUI_EVT_TOUCH_MOVE;
     else                ev.type = HUI_EVT_TOUCH_UP;
     hui_handle_event(&g_st, ev);
+    if (!g_st.overlay_open && !g_st.speed_edit_active) {
+        g_st.dragging_scale = false;
+    }
 }
 
 WASM_EXPORT void hui_web_event(int evt_type) {
     if (!g_power_on) return;
     if (evt_type <= HUI_EVT_NONE || evt_type > HUI_EVT_SPEED_WB) return;
+
+    /* Block menu & speed-edit inputs during active video recording (RecordingConsistent) */
+    if (g_recording) {
+        if (evt_type == HUI_EVT_BTN_DISP) {
+            hui_event_t ev = {HUI_EVT_BTN_DISP, 0, 0};
+            hui_handle_event(&g_st, ev);
+        } else if (evt_type == HUI_EVT_BTN_MENU) {
+            hui_show_toast(&g_st, "MENU LOCKED DURING REC");
+            set_log_str("MENU locked while recording");
+        }
+        return;
+    }
+
     if (g_playback) {
         if (evt_type == HUI_EVT_BTN_MENU) {
             g_playback = false;
@@ -484,23 +578,34 @@ WASM_EXPORT void hui_web_event(int evt_type) {
         }
         return;
     }
+
     hui_event_t ev;
     ev.type = (hui_event_type_t)evt_type;
     ev.x = 0;
     ev.y = 0;
+    bool was_se = g_st.speed_edit_active;
     hui_handle_event(&g_st, ev);
+    if (was_se && !g_st.speed_edit_active) {
+        g_st.dragging_scale = false;
+    }
 }
 
-/* ---- Full Sony A1 II Body Controls ---- */
+/* ---- Full Sony A1 II Body Controls (TLA+ verified transitions) ---- */
 
 WASM_EXPORT void hui_web_power_toggle(void) {
     g_power_on = !g_power_on;
     if (!g_power_on) {
         g_recording = false;
+        g_rec_frames = 0;
         g_playback = false;
+        g_ae_lock = false;
+        g_af_lock_ticks = 0;
+        g_shutter_flash_ticks = 0;
+        g_c5_boost_ticks = 0;
+        close_overlay_and_speed_edit();
         set_log_str("Power OFF");
     } else {
-        set_log_str("Power ON — A1 II ready");
+        set_log_str("Power ON — A1 II Live View");
     }
     g_st.dirty = true;
 }
@@ -508,7 +613,7 @@ WASM_EXPORT void hui_web_power_toggle(void) {
 WASM_EXPORT void hui_web_shutter_half(void) {
     if (!g_power_on) return;
     g_playback = false;
-    if (g_st.overlay_open) hui_state_set_overlay(&g_st, false);
+    close_overlay_and_speed_edit();
     g_af_lock_ticks = 45;
     hui_show_toast(&g_st, "AF LOCK (HALF-PRESS)");
     set_log_str("Shutter half-press -> AF lock");
@@ -517,11 +622,17 @@ WASM_EXPORT void hui_web_shutter_half(void) {
 
 WASM_EXPORT void hui_web_shutter_full(void) {
     if (!g_power_on) return;
+    /* TLA+ ShutterFull guard: still capture blocked while actively recording video */
+    if (g_recording) {
+        hui_show_toast(&g_st, "STILL BLOCKED DURING REC");
+        set_log_str("Shutter ignored while recording");
+        return;
+    }
     g_playback = false;
-    if (g_st.overlay_open) hui_state_set_overlay(&g_st, false);
+    close_overlay_and_speed_edit();
     g_shot_count++;
     if (g_st.cam.slot[0].rem_stills > 0) g_st.cam.slot[0].rem_stills--;
-    g_af_lock_ticks = 20;
+    g_af_lock_ticks = 0;
     g_shutter_flash_ticks = 7;
 
     format_exposure_summary(&g_st, g_last_shot_meta, (int)sizeof(g_last_shot_meta));
@@ -543,18 +654,21 @@ WASM_EXPORT void hui_web_shutter_full(void) {
 
 WASM_EXPORT void hui_web_movie_rec(void) {
     if (!g_power_on) return;
-    g_playback = false;
-    if (g_st.overlay_open) hui_state_set_overlay(&g_st, false);
-    g_recording = !g_recording;
     if (g_recording) {
-        g_rec_frames = 0;
-        g_st.cam.shoot_mode = HUI_MODE_MOVIE;
-        g_still_movie_pos = 1;
-        hui_show_toast(&g_st, "MOVIE REC STARTED");
-        set_log_str("Movie REC started");
-    } else {
+        g_recording = false;
         hui_show_toast(&g_st, "MOVIE REC STOPPED");
         set_log_str("Movie REC stopped");
+    } else {
+        g_playback = false;
+        close_overlay_and_speed_edit();
+        g_recording = true;
+        g_rec_frames = 0;
+        if (g_still_movie_pos == 0) {
+            g_still_movie_pos = 1;
+        }
+        g_st.cam.shoot_mode = HUI_MODE_MOVIE;
+        hui_show_toast(&g_st, "MOVIE REC STARTED");
+        set_log_str("Movie REC started");
     }
     g_st.dirty = true;
 }
@@ -562,7 +676,7 @@ WASM_EXPORT void hui_web_movie_rec(void) {
 WASM_EXPORT void hui_web_af_on(void) {
     if (!g_power_on) return;
     g_playback = false;
-    if (g_st.overlay_open) hui_state_set_overlay(&g_st, false);
+    close_overlay_and_speed_edit();
     g_af_lock_ticks = 55;
     hui_show_toast(&g_st, "AF-ON TRACKING");
     set_log_str("AF-ON engaged");
@@ -570,7 +684,8 @@ WASM_EXPORT void hui_web_af_on(void) {
 }
 
 WASM_EXPORT void hui_web_ael(void) {
-    if (!g_power_on) return;
+    /* TLA+ AelToggle guard: only active in Live View / Recording with overlay closed */
+    if (!g_power_on || g_playback || g_st.overlay_open) return;
     g_ae_lock = !g_ae_lock;
     hui_show_toast(&g_st, g_ae_lock ? "AE LOCK ON" : "AE LOCK OFF");
     set_log_str(g_ae_lock ? "AE-L locked" : "AE-L released");
@@ -578,11 +693,10 @@ WASM_EXPORT void hui_web_ael(void) {
 }
 
 WASM_EXPORT void hui_web_c_btn(int c_num) {
-    if (!g_power_on) return;
+    if (!g_power_on || g_recording) return;
     g_playback = false;
     if (c_num == 5) {
-        /* Front C5 Speed Boost button */
-        if (g_st.overlay_open) hui_state_set_overlay(&g_st, false);
+        close_overlay_and_speed_edit();
         g_c5_boost_ticks = 70;
         char val[32], msg[64];
         hui_setting_format_value(&g_st, HUI_SET_C5_SPEED_BOOST, val, (int)sizeof(val));
@@ -598,26 +712,29 @@ WASM_EXPORT void hui_web_c_btn(int c_num) {
     else if (c_num == 2) hui_switch_tab(&g_st, HUI_TAB_CAPTURE);
     else if (c_num == 3) hui_switch_tab(&g_st, HUI_TAB_VIDEO);
     else if (c_num == 4) hui_switch_tab(&g_st, HUI_TAB_SYSTEM);
+    g_st.dirty = true; /* Ensure redraw even if closing modal on same active tab */
 }
 
 WASM_EXPORT void hui_web_playback(void) {
-    if (!g_power_on) return;
-    g_playback = !g_playback;
+    if (!g_power_on || g_recording) return;
     if (g_playback) {
-        g_recording = false;
-        hui_state_set_overlay(&g_st, false);
-        set_log_str("Playback mode");
-    } else {
+        g_playback = false;
         set_log_str("Live View (L0)");
+    } else {
+        close_overlay_and_speed_edit();
+        g_af_lock_ticks = 0;
+        g_ae_lock = false;
+        g_c5_boost_ticks = 0;
+        g_playback = true;
+        set_log_str("Playback mode");
     }
     g_st.dirty = true;
 }
 
 WASM_EXPORT void hui_web_set_mode_dial(int mode) {
-    if (!g_power_on) return;
+    if (!g_power_on || g_recording) return;
     g_playback = false;
     if (mode >= 0 && mode <= 3) {
-        /* 0=M, 1=A, 2=S, 3=P */
         g_last_still_mode = (hui_shoot_mode_t)mode;
         if (g_still_movie_pos == 0) {
             g_st.cam.shoot_mode = g_last_still_mode;
@@ -629,7 +746,6 @@ WASM_EXPORT void hui_web_set_mode_dial(int mode) {
         set_log_str(msg);
         g_st.dirty = true;
     } else if (mode >= 4 && mode <= 7) {
-        /* 4..7 = MR1..MR4 custom memory recall */
         int idx = mode - 4;
         hui_apply_profile(&g_st, idx);
         g_still_movie_pos = (g_st.cam.shoot_mode == HUI_MODE_MOVIE) ? 1 : 0;
@@ -645,12 +761,16 @@ WASM_EXPORT void hui_web_set_mode_dial(int mode) {
 }
 
 WASM_EXPORT void hui_web_set_still_movie(int pos) {
-    if (!g_power_on) return;
-    g_playback = false;
     if (pos < 0 || pos > 2) return;
     g_still_movie_pos = pos;
+    if (!g_power_on) {
+        if (pos == 0) g_st.cam.shoot_mode = g_last_still_mode;
+        else g_st.cam.shoot_mode = HUI_MODE_MOVIE;
+        return;
+    }
+    g_playback = false;
     if (pos == 0) {
-        g_recording = false;
+        g_recording = false; /* TLA+ SetStillMovie("STILL") stops active REC */
         g_st.cam.shoot_mode = g_last_still_mode;
         hui_show_toast(&g_st, "STILL MODE");
         set_log_str("Still / Movie switch -> STILL");
@@ -667,7 +787,7 @@ WASM_EXPORT void hui_web_set_still_movie(int pos) {
 }
 
 WASM_EXPORT void hui_web_step_drive_dial(int delta) {
-    if (!g_power_on) return;
+    if (!g_power_on || g_recording) return;
     g_playback = false;
     hui_setting_step(&g_st, HUI_SET_DRIVE_MODE, delta >= 0 ? +1 : -1);
     char val[32], msg[64];
@@ -678,7 +798,7 @@ WASM_EXPORT void hui_web_step_drive_dial(int delta) {
 }
 
 WASM_EXPORT void hui_web_step_focus_dial(int delta) {
-    if (!g_power_on) return;
+    if (!g_power_on || g_recording) return;
     g_playback = false;
     hui_setting_step(&g_st, HUI_SET_AF_MODE, delta >= 0 ? +1 : -1);
     char val[32], msg[64];
@@ -690,12 +810,12 @@ WASM_EXPORT void hui_web_step_focus_dial(int delta) {
 
 WASM_EXPORT void hui_web_step_ev_dial(int delta) {
     if (!g_power_on) return;
-    g_playback = false;
-    if (!g_st.overlay_open) {
+    if (g_playback) g_playback = false;
+    if (!g_st.overlay_open && !g_recording) {
         hui_trigger_speed_edit(&g_st, HUI_SET_EV_COMP);
     }
     hui_setting_step(&g_st, HUI_SET_EV_COMP, delta >= 0 ? +1 : -1);
-    if (g_st.overlay_open) {
+    if (g_st.overlay_open || g_recording) {
         char val[32], msg[64];
         hui_setting_format_value(&g_st, HUI_SET_EV_COMP, val, (int)sizeof(val));
         hui_str_copy(msg, (int)sizeof(msg), "EV DIAL: ");
@@ -706,7 +826,7 @@ WASM_EXPORT void hui_web_step_ev_dial(int delta) {
 
 WASM_EXPORT void hui_web_step_iso_dial(int delta) {
     if (!g_power_on) return;
-    g_playback = false;
+    if (g_playback) g_playback = false;
     hui_setting_step(&g_st, HUI_SET_ISO, delta >= 0 ? +1 : -1);
     char val[32], msg[64];
     hui_setting_format_value(&g_st, HUI_SET_ISO, val, (int)sizeof(val));
@@ -718,24 +838,31 @@ WASM_EXPORT void hui_web_step_iso_dial(int delta) {
 /* Control Wheel 4-way buttons: act as DISP/Drive/ISO/EV in Live View, D-pad in Menu */
 WASM_EXPORT void hui_web_wheel_dir(int dir) {
     if (!g_power_on) return;
+    if (g_recording) {
+        if (dir == 0) {
+            hui_event_t ev = {HUI_EVT_BTN_DISP, 0, 0};
+            hui_handle_event(&g_st, ev);
+        }
+        return;
+    }
     if (g_playback) {
         g_playback = false;
         g_st.dirty = true;
         return;
     }
     if (!g_st.overlay_open) {
-        if (dir == 0) { /* Up = DISP */
+        if (dir == 0) {
             hui_event_t ev = {HUI_EVT_BTN_DISP, 0, 0};
             hui_handle_event(&g_st, ev);
-        } else if (dir == 1) { /* Right = ISO picker */
-            g_st.direct_from_l0 = true;
+        } else if (dir == 1) {
             hui_state_set_overlay(&g_st, true);
+            g_st.direct_from_l0 = true;
             hui_open_setting_modal(&g_st, HUI_SET_ISO);
-        } else if (dir == 2) { /* Down = EV speed edit */
+        } else if (dir == 2) {
             hui_trigger_speed_edit(&g_st, HUI_SET_EV_COMP);
-        } else if (dir == 3) { /* Left = Drive picker */
-            g_st.direct_from_l0 = true;
+        } else if (dir == 3) {
             hui_state_set_overlay(&g_st, true);
+            g_st.direct_from_l0 = true;
             hui_open_setting_modal(&g_st, HUI_SET_DRIVE_MODE);
         }
         return;
@@ -746,39 +873,43 @@ WASM_EXPORT void hui_web_wheel_dir(int dir) {
     else if (dir == 2) ev.type = HUI_EVT_BTN_DOWN;
     else if (dir == 3) ev.type = HUI_EVT_BTN_LEFT;
     hui_handle_event(&g_st, ev);
+    if (!g_st.overlay_open && !g_st.speed_edit_active) {
+        g_st.dragging_scale = false;
+    }
 }
 
 WASM_EXPORT void hui_web_jump_tab(int tab) {
-    if (!g_power_on) return;
+    if (!g_power_on || g_recording) return;
     g_playback = false;
     if (tab < 0 || tab >= HUI_TAB_COUNT) return;
     hui_state_set_overlay(&g_st, true);
     hui_switch_tab(&g_st, (hui_tab_t)tab);
+    g_st.dirty = true;
 }
 
 WASM_EXPORT void hui_web_open_find(void) {
-    if (!g_power_on) return;
+    if (!g_power_on || g_recording) return;
     g_playback = false;
     hui_state_set_overlay(&g_st, true);
     hui_open_find(&g_st, g_st.find_cat);
 }
 
 WASM_EXPORT void hui_web_open_profiles(void) {
-    if (!g_power_on) return;
+    if (!g_power_on || g_recording) return;
     g_playback = false;
     hui_state_set_overlay(&g_st, true);
     hui_open_profiles(&g_st);
 }
 
 WASM_EXPORT void hui_web_open_hub(void) {
-    if (!g_power_on) return;
+    if (!g_power_on || g_recording) return;
     g_playback = false;
     hui_state_set_overlay(&g_st, true);
     hui_open_hub(&g_st);
 }
 
 WASM_EXPORT void hui_web_cycle_theme(void) {
-    if (!g_power_on) return;
+    if (!g_power_on || g_playback) return;
     hui_setting_cycle(&g_st, HUI_SET_THEME);
     char ts[24], msg[48];
     hui_setting_format_index(HUI_SET_THEME, g_st.cam.theme_idx, ts, (int)sizeof(ts));

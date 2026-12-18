@@ -23,7 +23,7 @@ LDFLAGS := \
 	-Wl,--strip-all \
 	-Wl,--initial-memory=4194304
 
-.PHONY: all clean
+.PHONY: all test tla clean
 
 all: $(OUT_WASM)
 
@@ -31,6 +31,12 @@ $(OUT_WASM): hui_web_wasm.c $(CORE_SRCS) ../../core/*.h
 	@mkdir -p $(dir $(OUT_WASM))
 	$(ZIG) cc $(CFLAGS) hui_web_wasm.c $(CORE_SRCS) $(LDFLAGS) -o $(OUT_WASM)
 	@ls -lh $(OUT_WASM)
+
+tla:
+	cd ../../tla && tlc A1II_HUI.tla && tlc -c A1II_HUI_HW.cfg A1II_HUI.tla
+
+test: $(OUT_WASM)
+	node test_invariants.mjs
 
 clean:
 	rm -f $(OUT_WASM)
