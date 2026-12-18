@@ -358,11 +358,6 @@
       touch-action: none;
     }
 
-    .lcd-stage {
-      position: relative;
-      width: 100%;
-    }
-
     #lcd {
       display: block;
       width: 100%;
@@ -375,26 +370,6 @@
       touch-action: none;
       image-rendering: pixelated;
       image-rendering: crisp-edges;
-    }
-
-    .lcd-hover {
-      position: absolute;
-      pointer-events: none;
-      opacity: 0;
-      border-radius: 7px;
-      border: 1.5px solid rgba(255, 255, 255, 0.42);
-      background: rgba(255, 255, 255, 0.045);
-      box-shadow: inset 0 0 0 1px rgba(242, 101, 34, 0.22), 0 0 14px rgba(255, 255, 255, 0.07);
-      transition: opacity 0.09s ease, left 0.06s ease-out, top 0.06s ease-out, width 0.06s ease-out, height 0.06s ease-out, border-color 0.09s ease;
-      z-index: 2;
-    }
-
-    .lcd-hover.visible { opacity: 1; }
-
-    .lcd-hover.slider {
-      border-color: rgba(242, 101, 34, 0.65);
-      background: rgba(242, 101, 34, 0.05);
-      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 0 16px rgba(242, 101, 34, 0.14);
     }
 
     .loading-overlay {
@@ -1021,11 +996,8 @@
     <div class="rear-deck">
       <section class="screen-col">
         <div class="lcd-bezel">
-          <div class="lcd-stage">
-            <canvas id="lcd" width="640" height="480" aria-label="Sony A1 II 640x480 Touchscreen"></canvas>
-            <div id="lcd-hover" class="lcd-hover" aria-hidden="true"></div>
-          </div>
-          <div id="loading" class="loading-overlay">Loading hui_menu.wasm?v=3159604aa398…</div>
+          <canvas id="lcd" width="640" height="480" aria-label="Sony A1 II 640x480 Touchscreen"></canvas>
+          <div id="loading" class="loading-overlay">Loading hui_menu.wasm?v=57b2d966579e…</div>
         </div>
 
         <div class="status-strip">
@@ -1207,13 +1179,13 @@ voidsony revert    # back to stock</code></pre>
 
       let wasm;
       try {
-        const resp = await fetch("./hui_menu.wasm?v=3159604aa398", { cache: "no-cache" });
+        const resp = await fetch("./hui_menu.wasm?v=57b2d966579e", { cache: "no-cache" });
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const bytes = await resp.arrayBuffer();
         const mod = await WebAssembly.instantiate(bytes, {});
         wasm = mod.instance.exports;
       } catch (err) {
-        loadingEl.textContent = `Failed to load hui_menu.wasm?v=3159604aa398 (${err.message}). Serve this folder over HTTP.`;
+        loadingEl.textContent = `Failed to load hui_menu.wasm?v=57b2d966579e (${err.message}). Serve this folder over HTTP.`;
         return;
       }
 
@@ -1430,38 +1402,22 @@ voidsony revert    # back to stock</code></pre>
         syncHardwareIndicators();
       }
 
-      // Touch + Pointer state & mouse hover highlight
-      const hoverEl = document.getElementById("lcd-hover");
-      const hoverPtr = wasm.hui_web_hover_rect_ptr ? wasm.hui_web_hover_rect_ptr() : 0;
+      // Touch + Pointer state & native UI hover focus + cursor
       let activePointer = null;
       let activeTouchId = null;
-      let lastHoverPos = null;
       let hoverKind = 0;
 
       function clearHover() {
-        lastHoverPos = null;
         hoverKind = 0;
-        hoverEl.classList.remove("visible", "slider");
         canvas.style.cursor = "default";
       }
 
       function updateHover(x, y) {
-        if (!hoverPtr || !wasm.hui_web_hover_test) return;
+        if (!wasm.hui_web_hover_test) return;
         const kind = wasm.hui_web_hover_test(x, y);
         hoverKind = kind;
-        if (!kind) {
-          hoverEl.classList.remove("visible", "slider");
-          canvas.style.cursor = "default";
-          return;
-        }
-        const r = new Int32Array(wasm.memory.buffer, hoverPtr, 5);
-        hoverEl.style.left = (r[0] / width * 100) + "%";
-        hoverEl.style.top = (r[1] / height * 100) + "%";
-        hoverEl.style.width = (r[2] / width * 100) + "%";
-        hoverEl.style.height = (r[3] / height * 100) + "%";
-        hoverEl.classList.toggle("slider", kind === 2 || kind === 3);
-        hoverEl.classList.add("visible");
-        canvas.style.cursor = kind === 2 ? "grab" : kind === 3 ? "crosshair" : "pointer";
+        canvas.style.cursor = kind === 2 ? "grab" : kind === 3 ? "crosshair" : kind === 1 ? "pointer" : "default";
+        present();
       }
 
       function present() {
@@ -1470,9 +1426,6 @@ voidsony revert    # back to stock</code></pre>
           ctx.putImageData(new ImageData(pixels, width, height), 0, 0);
         }
         syncLog();
-        if (lastHoverPos && activePointer === null) {
-          updateHover(lastHoverPos[0], lastHoverPos[1]);
-        }
       }
 
       present();
@@ -1559,8 +1512,6 @@ voidsony revert    # back to stock</code></pre>
         activePointer = e.pointerId;
         canvas.setPointerCapture(e.pointerId);
         const [x, y] = coordsFromClient(e.clientX, e.clientY);
-        lastHoverPos = [x, y];
-        hoverEl.classList.remove("visible");
         if (hoverKind === 2) canvas.style.cursor = "grabbing";
         wasm.hui_web_touch(0, x, y);
         present();
@@ -1569,7 +1520,6 @@ voidsony revert    # back to stock</code></pre>
       canvas.addEventListener("pointermove", (e) => {
         if (e.pointerType === "touch") return;
         const [x, y] = coordsFromClient(e.clientX, e.clientY);
-        lastHoverPos = [x, y];
         if (activePointer === e.pointerId) {
           wasm.hui_web_touch(1, x, y);
           present();
