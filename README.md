@@ -55,17 +55,23 @@ x2d_menu/verify.sh
 
 Read [x2d_menu/docs/A1II_FIRST_TRY.md](x2d_menu/docs/A1II_FIRST_TRY.md) first for camera prep and safety notes. All camera binaries are pinned by SHA-256 and loaded into RAM only.
 
-### Quick Start (Rust CLI — Recommended)
+### Quick Start (Standalone CLI — Recommended)
 
-Install the standalone [`voidsony`](cli/) CLI (bundles statically linked `libusb` and compile-time SHA-256-verified payloads — no Python or firmware unpacking required):
+Install the prebuilt [`voidsony`](cli/) binary (verifies download SHA-256; bundles `libusb` and SHA-256-pinned camera payloads — no Rust, Python, or firmware unpacking required):
 
 ```bash
-cargo install --git https://github.com/stefanpenner/void-sony voidsony
+# macOS / Linux
+curl -fsSL https://iamstef.net/void-sony/install.sh | sh
+
+# Windows (PowerShell)
+# irm https://iamstef.net/void-sony/install.ps1 | iex
 
 voidsony check     # optional read-only hardware check
 voidsony install   # load into RAM (short-press MENU for VoidSony, long-press for Stock Sony)
 voidsony revert    # restore stock in RAM (or pull the battery for 10 s)
 ```
+
+Or download directly from [GitHub Releases](https://github.com/stefanpenner/void-sony/releases/latest), or build from source with `cargo install --git https://github.com/stefanpenner/void-sony voidsony`.
 
 ### Developer / Python Launchers (macOS)
 

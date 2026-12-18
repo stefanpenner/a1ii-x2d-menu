@@ -1098,13 +1098,17 @@
       <li class="install-step">
         <div class="step-title"><span class="step-num">1</span>Install the CLI</div>
         <p>
-          One self-contained Rust binary with SHA-256-pinned camera payloads built in. Requires <a href="https://rustup.rs" target="_blank" rel="noopener">Rust / Cargo</a>:
+          Downloads a prebuilt, SHA-256-verified standalone binary (macOS &amp; Linux — no Rust or Python needed):
         </p>
         <div class="code-wrap">
           <button type="button" class="copy-btn">Copy</button>
-          <pre><code>cargo install --git https://github.com/stefanpenner/void-sony voidsony</code></pre>
+          <pre><code>curl -fsSL https://iamstef.net/void-sony/install.sh | sh</code></pre>
         </div>
-        <div class="install-note">Want to inspect before connecting? Run <code>voidsony install --dry-run</code> against the built-in simulator.</div>
+        <div class="install-note">
+          Windows PowerShell: <code>irm https://iamstef.net/void-sony/install.ps1 | iex</code> ·
+          Or download directly from <a href="https://github.com/stefanpenner/void-sony/releases/latest" target="_blank" rel="noopener">GitHub Releases</a>.
+          Want to preview first? Run <code>voidsony install --dry-run</code>.
+        </div>
       </li>
       <li class="install-step">
         <div class="step-title"><span class="step-num">2</span>Connect your α1 II</div>

@@ -1,0 +1,133 @@
+name: Release VoidSony CLI
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0)'
+        required: true
+        default: 'v0.1.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            target: aarch64-apple-darwin
+            ext: tar.gz
+            bin: voidsony
+          - os: macos-14
+            target: x86_64-apple-darwin
+            ext: tar.gz
+            bin: voidsony
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            ext: tar.gz
+            bin: voidsony
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            ext: tar.gz
+            bin: voidsony
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            ext: zip
+            bin: voidsony.exe
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install Linux libudev headers (for vendored libusb)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libudev-dev pkg-config
+
+      - name: Build voidsony (${{ matrix.target }})
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '11.0'
+        run: cargo build --release -p voidsony --target ${{ matrix.target }}
+
+      - name: Test voidsony (native target only)
+        if: matrix.target != 'x86_64-apple-darwin'
+        run: |
+          cargo test --release -p voidsony --target ${{ matrix.target }}
+          target/${{ matrix.target }}/release/${{ matrix.bin }} install --dry-run
+
+      - name: Package archive (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp "target/${{ matrix.target }}/release/${{ matrix.bin }}" dist/
+          cp LICENSE THIRD_PARTY_LICENSES.md README.md dist/
+          tar -czf "voidsony-${{ matrix.target }}.tar.gz" -C dist .
+
+      - name: Package archive (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/${{ matrix.bin }}" dist/
+          Copy-Item LICENSE, THIRD_PARTY_LICENSES.md, README.md dist/
+          Compress-Archive -Path dist/* -DestinationPath "voidsony-${{ matrix.target }}.zip"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: voidsony-${{ matrix.target }}
+          path: voidsony-${{ matrix.target }}.${{ matrix.ext }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: artifacts
+        run: |
+          sha256sum voidsony-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" artifacts/* --clobber
+          else
+            gh release create "$TAG" artifacts/* \
+              --title "VoidSony $TAG" \
+              --notes "Prebuilt standalone VoidSony CLI binaries (macOS Apple Silicon & Intel, Linux x86_64 & arm64, Windows x86_64) with SHA-256 verification.
+
+Install on macOS / Linux:
+\`\`\`sh
+curl -fsSL https://iamstef.net/void-sony/install.sh | sh
+\`\`\`
+
+Install on Windows (PowerShell):
+\`\`\`powershell
+irm https://iamstef.net/void-sony/install.ps1 | iex
+\`\`\`
+
+Strictly RAM-only for Sony α1 II (ILCE-1M2, Ver. 4.00). Zero flash writes; a 10-second battery pull always restores stock."
+          fi
