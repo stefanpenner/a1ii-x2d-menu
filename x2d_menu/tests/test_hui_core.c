@@ -566,6 +566,46 @@ static void test_themes_and_render_smoke(void) {
     hui_render(&st, fb);
     ASSERT_EQ((int)(fb[HUI_WIDTH * 240 + (HUI_WIDTH / 2)] >> 24), 0xFF);
 
+    /* Bit-exact proof: hui_render_clipped() must match full hui_render() across all 307,200 pixels */
+    {
+        static uint32_t fb_partial[HUI_WIDTH * HUI_HEIGHT];
+        static uint32_t fb_full[HUI_WIDTH * HUI_HEIGHT];
+        hui_state_t ps;
+        hui_state_init(&ps, NULL);
+        hui_render(&ps, fb_partial);
+
+        /* 1) L1 single-tile dial scrub */
+        hui_setting_step(&ps, HUI_SET_SHUTTER, 1);
+        hui_render_clipped(&ps, fb_partial, hui_layout_tile(ps.active_tab, 0));
+        hui_render(&ps, fb_full);
+        ASSERT_EQ(memcmp(fb_partial, fb_full, sizeof(fb_full)), 0);
+
+        /* 2) L1 2-tile focus move (tile 0 -> tile 1) */
+        ps.focused_tile = 1;
+        hui_rect_t t0 = hui_layout_tile(ps.active_tab, 0);
+        hui_rect_t t1 = hui_layout_tile(ps.active_tab, 1);
+        hui_rect_t u01 = {t0.x, t0.y, (t1.x + t1.w) - t0.x, t0.h};
+        hui_render_clipped(&ps, fb_partial, u01);
+        hui_render(&ps, fb_full);
+        ASSERT_EQ(memcmp(fb_partial, fb_full, sizeof(fb_full)), 0);
+
+        /* 3) L2 EV scale step (hero + histogram + ruler + presets band) */
+        hui_open_setting_modal(&ps, HUI_SET_EV_COMP);
+        hui_render(&ps, fb_partial);
+        hui_setting_step(&ps, HUI_SET_EV_COMP, 1);
+        hui_rect_t band = {0, HUI_MODAL_HDR_H, HUI_WIDTH, 380 - HUI_MODAL_HDR_H};
+        hui_render_clipped(&ps, fb_partial, band);
+        hui_render(&ps, fb_full);
+        ASSERT_EQ(memcmp(fb_partial, fb_full, sizeof(fb_full)), 0);
+
+        /* 4) L2 sub-step touch drag (ruler track only) */
+        ps.dragging_scale = true;
+        ps.drag_px_accum  = 7;
+        hui_render_clipped(&ps, fb_partial, hui_layout_picker_scale_track());
+        hui_render(&ps, fb_full);
+        ASSERT_EQ(memcmp(fb_partial, fb_full, sizeof(fb_full)), 0);
+    }
+
     hui_state_set_overlay(&st, false);
     hui_render(&st, fb);
     ASSERT_EQ((int)fb[0], 0);

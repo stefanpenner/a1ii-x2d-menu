@@ -37,6 +37,10 @@
 #define HUI_ENABLE_LIVE_WRITES 0
 #endif
 
+#ifndef HUI_ENABLE_TRACE
+#define HUI_ENABLE_TRACE 0
+#endif
+
 /* Dynamic symbol resolution (provided by libdl in host im.elf process) */
 extern void *dlsym(void *handle, const char *symbol);
 
@@ -90,28 +94,44 @@ typedef struct {
     pfn_grm_set_freeze    grm_set_visible;
     pfn_grm_present       grm_present;
 
-    /* Live detected OSD dimensions & format (defaults to A1 II hardware 640x480 RGBA8888) */
-    int osd_w;
-    int osd_h;
-    int osd_fmt;
+    /* Live detected OSD dimensions & format (defaults to A1 II hardware 640x480 RGBA4444) */
+    int    osd_w;
+    int    osd_h;
+    int    osd_fmt;
+
+    /* Cached GRM OSD bitmap geometry (avoids 7 cross-DSO libObj.so calls per frame!) */
+    void  *cached_bmp;
+    int    cached_w;
+    int    cached_h;
+    int    cached_stride;
+    int    cached_fmt;
+    size_t cached_bytes;
 } a1m2_runtime_t;
 
 /* Static zero-malloc buffers in BSS (zero ELF binary size overhead!):
- *   g_fb         : 1.23 MB internal 640x480 ARGB8888 render surface
- *   g_osd16      : 600 KB cached RGBA4444 staging buffer
- *   g_osd16_prev : 600 KB previous RGBA4444 frame for 64-bit span-diff blitting to uncached /dev/mem */
-static uint32_t       g_fb[HUI_WIDTH * HUI_HEIGHT];
-static uint16_t       g_osd16[A1M2_OSD_PLANE_WIDTH * A1M2_OSD_PLANE_HEIGHT];
+ *   g_fb         : 600 KB native 640x480 RGBA4444 render surface (exact A1 II OSD pixel format!)
+ *   g_osd16_prev : 600 KB previous RGBA4444 frame for zero-conversion 64-bit span-diff blitting to /dev/mem */
+static hui_pixel_t    g_fb[HUI_WIDTH * HUI_HEIGHT];
 static uint16_t       g_osd16_prev[A1M2_OSD_PLANE_WIDTH * A1M2_OSD_PLANE_HEIGHT];
 static bool           g_osd16_valid = false;
 static hui_state_t    g_hui;
 static a1m2_runtime_t g_rt;
 
-/* Compact RAM-disk flight recorder (/tmp_wbshd/hui_trace.txt, flushed on MENU toggle & every 8 events) */
-#define HUI_TRACE_CAP 4096U
-static char     g_trace_buf[HUI_TRACE_CAP];
-static uint32_t g_trace_len = 0;
-static uint32_t g_trace_ev_cnt = 0;
+/* Snapshot of last rendered frame for airtight partial dirty-rect rendering */
+typedef struct {
+    bool               valid;
+    hui_modal_t        modal;
+    hui_tab_t          active_tab;
+    hui_setting_id_t   picker_setting;
+    bool               wb_tint_view;
+    int                focused_tile;
+    int                pressed_tile;
+    bool               dragging_scale;
+    int                drag_px_accum;
+    hui_camera_state_t cam;
+} a1m2_frame_snap_t;
+
+static a1m2_frame_snap_t g_snap;
 
 static long hui_sc(long n, long a, long b, long c, long d)
 {
@@ -124,12 +144,18 @@ static long hui_sc(long n, long a, long b, long c, long d)
     return x0;
 }
 
+#if HUI_ENABLE_TRACE
+/* Compact RAM-disk flight recorder (/tmp_wbshd/hui_trace.txt, opt-in via -DHUI_ENABLE_TRACE=1) */
+#define HUI_TRACE_CAP 4096U
+static char     g_trace_buf[HUI_TRACE_CAP];
+static uint32_t g_trace_len = 0;
+static uint32_t g_trace_ev_cnt = 0;
+
 __attribute__((noinline))
 static void trace_str(const char *s)
 {
     while (*s) {
         if (g_trace_len >= HUI_TRACE_CAP - 128U) {
-            /* Drop oldest half cleanly at newline boundary */
             uint32_t cut = HUI_TRACE_CAP / 2U;
             while (cut < g_trace_len && g_trace_buf[cut] != '\n') cut++;
             if (cut < g_trace_len) cut++;
@@ -163,6 +189,17 @@ static void trace_int(int v)
     trace_str(b + i);
 }
 
+static void trace_flush(void)
+{
+    if (!g_rt.grm_present || g_trace_len == 0) return;
+    long fd = hui_sc(56, -100, (long)"/tmp_wbshd/hui_trace.txt", 1 | 0x40 | 0x200, 0644);
+    if (fd >= 0) {
+        (void)hui_sc(64, fd, (long)g_trace_buf, (long)g_trace_len, 0);
+        (void)hui_sc(57, fd, 0, 0, 0);
+    }
+}
+#endif
+
 static uint64_t hui_now_ms(void)
 {
     if (!g_rt.grm_present) return 0; /* skip syscall in unit/Unicorn emulator */
@@ -174,19 +211,18 @@ static uint64_t hui_now_ms(void)
 
 static uint64_t g_last_drag_blit_ms = 0;
 
-static void trace_flush(void)
-{
-    if (!g_rt.grm_present || g_trace_len == 0) return; /* only write on real camera */
-    /* NR_openat=56, AT_FDCWD=-100, O_WRONLY|O_CREAT|O_TRUNC = 1|0x40|0x200 */
-    long fd = hui_sc(56, -100, (long)"/tmp_wbshd/hui_trace.txt", 1 | 0x40 | 0x200, 0644);
-    if (fd >= 0) {
-        (void)hui_sc(64, fd, (long)g_trace_buf, (long)g_trace_len, 0);
-        (void)hui_sc(57, fd, 0, 0, 0);
-    }
-}
-
 extern void *memcpy(void *dst, const void *src, size_t n);
 extern void *memset(void *dst, int c, size_t n);
+
+static bool hui_memeq(const void *a, const void *b, size_t n)
+{
+    const uint8_t *pa = (const uint8_t *)a;
+    const uint8_t *pb = (const uint8_t *)b;
+    for (size_t i = 0; i < n; i++) {
+        if (pa[i] != pb[i]) return false;
+    }
+    return true;
+}
 
 /* ------------------------------------------------------------------ Pixel Format & Box-Filtered Downscaler */
 static inline uint32_t quant4(uint32_t c)
@@ -227,9 +263,20 @@ static inline uint32_t pack2_argb_to_4444_swar64(uint64_t p01)
     return (uint32_t)rgba | ((uint32_t)(rgba >> 32) << 16);
 }
 
+static inline uint64_t pack4_argb_to_4444_fast(uint64_t p01, uint64_t p23)
+{
+    /* Fast path for True Void pure opaque black (77%+ of pixels on L1): skips 24 SWAR ALU ops! */
+    if (p01 == 0xFF000000FF000000ULL && p23 == 0xFF000000FF000000ULL) {
+        return 0x000F000F000F000FULL;
+    }
+    uint32_t lo = (p01 == 0xFF000000FF000000ULL) ? 0x000F000FU : pack2_argb_to_4444_swar64(p01);
+    uint32_t hi = (p23 == 0xFF000000FF000000ULL) ? 0x000F000FU : pack2_argb_to_4444_swar64(p23);
+    return (uint64_t)lo | ((uint64_t)hi << 32);
+}
+
 /*
  * Blit and convert our 640x480 ARGB8888 framebuffer into the hardware OSD bitmap.
- * Uses branchless 64-bit 2-pixel SWAR packing (4 pixels / 64-bit store) on the 1:1 640x480 RGBA4444 fast path.
+ * Uses branchless 64-bit 2-pixel SWAR packing (4 pixels / 64-bit store) with True Void black fast path.
  */
 __attribute__((visibility("default")))
 void hui_a1m2_blit_convert(const uint32_t *src_argb,
@@ -249,9 +296,7 @@ void hui_a1m2_blit_convert(const uint32_t *src_argb,
                 const uint64_t *srow64 = (const uint64_t *)srow;
                 uint64_t *drow64 = (uint64_t *)((uint16_t *)dst_raw + y * stride_px);
                 for (int k = 0; k < HUI_WIDTH / 4; k++) {
-                    uint32_t lo = pack2_argb_to_4444_swar64(srow64[k * 2 + 0]);
-                    uint32_t hi = pack2_argb_to_4444_swar64(srow64[k * 2 + 1]);
-                    drow64[k] = (uint64_t)lo | ((uint64_t)hi << 32);
+                    drow64[k] = pack4_argb_to_4444_fast(srow64[k * 2 + 0], srow64[k * 2 + 1]);
                 }
             } else {
                 uint32_t *drow = (uint32_t *)dst_raw + y * stride_px;
@@ -422,9 +467,15 @@ static void a1m2_resolve_grm(a1m2_runtime_t *rt)
         }
     }
 
-    rt->osd_w   = (int)A1M2_OSD_PLANE_WIDTH;
-    rt->osd_h   = (int)A1M2_OSD_PLANE_HEIGHT;
-    rt->osd_fmt = A1M2_BMP_FMT_RGBA4444; /* measured fmt=1 on A1 II 4.00 */
+    rt->osd_w        = (int)A1M2_OSD_PLANE_WIDTH;
+    rt->osd_h        = (int)A1M2_OSD_PLANE_HEIGHT;
+    rt->osd_fmt      = A1M2_BMP_FMT_RGBA4444; /* measured fmt=1 on A1 II 4.00 */
+    rt->cached_bmp   = NULL;
+    rt->cached_w     = rt->osd_w;
+    rt->cached_h     = rt->osd_h;
+    rt->cached_stride = rt->osd_w;
+    rt->cached_fmt   = rt->osd_fmt;
+    rt->cached_bytes = 0;
 }
 
 static void a1m2_set_swap_freeze(a1m2_runtime_t *rt, int freeze)
@@ -436,7 +487,7 @@ static void a1m2_set_swap_freeze(a1m2_runtime_t *rt, int freeze)
 }
 
 __attribute__((noinline))
-static void a1m2_blit_fb(a1m2_runtime_t *rt, const uint32_t *src_argb)
+static void a1m2_blit_fb(a1m2_runtime_t *rt, const hui_pixel_t *src_fb, hui_rect_t dirty_r)
 {
     if (!rt->grm_get_on_bmp || !rt->grm_bmp_wlock || !rt->grm_bmp_wunlock) return;
 
@@ -445,104 +496,190 @@ static void a1m2_blit_fb(a1m2_runtime_t *rt, const uint32_t *src_argb)
     if (rt->grm_get_on_bmp((void **)bmp_buf) != 0 || !bmp_buf[0]) return;
     void *bmp = (void *)bmp_buf[0];
 
-    int dst_w = (int)A1M2_OSD_PLANE_WIDTH;
-    int dst_h = (int)A1M2_OSD_PLANE_HEIGHT;
-    int stride_px = dst_w;
-    int bmp_fmt = A1M2_BMP_FMT_RGBA4444;
-    size_t bmp_bytes = 0;
+    if (bmp != rt->cached_bmp) {
+        int dst_w = (int)A1M2_OSD_PLANE_WIDTH;
+        int dst_h = (int)A1M2_OSD_PLANE_HEIGHT;
+        int stride_px = dst_w;
+        int bmp_fmt = A1M2_BMP_FMT_RGBA4444;
+        size_t bmp_bytes = 0;
 
-    if (rt->gfx_get_inst && rt->gfx_get_w && rt->gfx_get_h) {
-        void *eng = rt->gfx_get_inst();
-        if (eng) {
-            uint16_t fw = rt->gfx_get_w(eng);
-            uint16_t fh = rt->gfx_get_h(eng);
-            if (fw >= 320 && fw <= 2048 && fh >= 240 && fh <= 1200) {
-                dst_w = (int)fw;
-                dst_h = (int)fh;
-                stride_px = dst_w;
+        if (rt->gfx_get_inst && rt->gfx_get_w && rt->gfx_get_h) {
+            void *eng = rt->gfx_get_inst();
+            if (eng) {
+                uint16_t fw = rt->gfx_get_w(eng);
+                uint16_t fh = rt->gfx_get_h(eng);
+                if (fw >= 320 && fw <= 2048 && fh >= 240 && fh <= 1200) {
+                    dst_w = (int)fw;
+                    dst_h = (int)fh;
+                    stride_px = dst_w;
+                }
             }
         }
-    }
-    if (rt->grm_bmp_get_rect) {
-        uint64_t rec_buf[2] = { 0, 0 };
-        if (rt->grm_bmp_get_rect(bmp, (void **)rec_buf) == 0 && rec_buf[0]) {
-            const int16_t *q = (const int16_t *)(uintptr_t)rec_buf[0];
-            if (q[2] >= 320 && q[2] <= 2048 && q[3] >= 240 && q[3] <= 1200) {
-                dst_w = (int)q[2];
-                dst_h = (int)q[3];
-                stride_px = dst_w;
+        if (rt->grm_bmp_get_rect) {
+            uint64_t rec_buf[2] = { 0, 0 };
+            if (rt->grm_bmp_get_rect(bmp, (void **)rec_buf) == 0 && rec_buf[0]) {
+                const int16_t *q = (const int16_t *)(uintptr_t)rec_buf[0];
+                if (q[2] >= 320 && q[2] <= 2048 && q[3] >= 240 && q[3] <= 1200) {
+                    dst_w = (int)q[2];
+                    dst_h = (int)q[3];
+                    stride_px = dst_w;
+                }
             }
         }
-    }
-    if (rt->grm_bmp_get_rowpx) {
-        uint64_t rp_buf[2] = { 0, 0 };
-        if (rt->grm_bmp_get_rowpx(bmp, (int16_t *)rp_buf) == 0) {
-            int16_t rp = (int16_t)(uint16_t)rp_buf[0];
-            if (rp >= dst_w && rp <= 2048) stride_px = (int)rp;
+        if (rt->grm_bmp_get_rowpx) {
+            uint64_t rp_buf[2] = { 0, 0 };
+            if (rt->grm_bmp_get_rowpx(bmp, (int16_t *)rp_buf) == 0) {
+                int16_t rp = (int16_t)(uint16_t)rp_buf[0];
+                if (rp >= dst_w && rp <= 2048) stride_px = (int)rp;
+            }
         }
-    }
-    if (rt->grm_bmp_get_fmt) {
-        uint64_t fmt_buf[2] = { 0, 0 };
-        if (rt->grm_bmp_get_fmt(bmp, (int32_t *)fmt_buf) == 0) {
-            int32_t f = (int32_t)(uint32_t)fmt_buf[0];
-            if (f >= 0) bmp_fmt = (int)f;
+        if (rt->grm_bmp_get_fmt) {
+            uint64_t fmt_buf[2] = { 0, 0 };
+            if (rt->grm_bmp_get_fmt(bmp, (int32_t *)fmt_buf) == 0) {
+                int32_t f = (int32_t)(uint32_t)fmt_buf[0];
+                if (f >= 0) bmp_fmt = (int)f;
+            }
         }
-    }
-    if (rt->grm_bmp_get_size) {
-        uint64_t sz_buf[2] = { 0, 0 };
-        if (rt->grm_bmp_get_size(bmp, (size_t *)sz_buf) == 0) {
-            bmp_bytes = (size_t)sz_buf[0];
+        if (rt->grm_bmp_get_size) {
+            uint64_t sz_buf[2] = { 0, 0 };
+            if (rt->grm_bmp_get_size(bmp, (size_t *)sz_buf) == 0) {
+                bmp_bytes = (size_t)sz_buf[0];
+            }
         }
+
+        rt->cached_bmp    = bmp;
+        rt->cached_w      = dst_w;
+        rt->cached_h      = dst_h;
+        rt->cached_stride = stride_px;
+        rt->cached_fmt    = bmp_fmt;
+        rt->cached_bytes  = bmp_bytes;
+        rt->osd_w         = dst_w;
+        rt->osd_h         = dst_h;
+        rt->osd_fmt       = bmp_fmt;
     }
 
-    rt->osd_w   = dst_w;
-    rt->osd_h   = dst_h;
-    rt->osd_fmt = bmp_fmt;
+    int dst_w        = rt->cached_w;
+    int dst_h        = rt->cached_h;
+    int stride_px    = rt->cached_stride;
+    int bmp_fmt      = rt->cached_fmt;
+    size_t bmp_bytes = rt->cached_bytes;
 
     /* Guard against buffer overrun for both 16bpp RGBA4444 and 32bpp RGBA8888 */
     size_t bpp = (bmp_fmt == A1M2_BMP_FMT_RGBA4444) ? 2u : 4u;
     size_t needed = (size_t)stride_px * (size_t)dst_h * bpp;
     if (bmp_bytes != 0 && bmp_bytes < needed) return;
 
-    /* Stage 640x480 RGBA4444 in cached RAM first, then burst-memcpy into uncached /dev/mem OSD */
-    const bool use_stage16 = (src_argb != NULL && bmp_fmt == A1M2_BMP_FMT_RGBA4444 &&
-                              stride_px == (int)A1M2_OSD_PLANE_WIDTH && dst_h == (int)A1M2_OSD_PLANE_HEIGHT);
-    if (use_stage16) {
-        hui_a1m2_blit_convert(src_argb, g_osd16, dst_w, dst_h, stride_px, bmp_fmt);
-    }
+    const bool use_fast16 = (src_fb != NULL && bmp_fmt == A1M2_BMP_FMT_RGBA4444 &&
+                             dst_w == HUI_WIDTH && dst_h == HUI_HEIGHT &&
+                             stride_px == (int)A1M2_OSD_PLANE_WIDTH);
 
     if (rt->grm_lock_swap) rt->grm_lock_swap();
 
     uint64_t dst_buf[2] = { 0, 0 };
     if (rt->grm_bmp_wlock(bmp, 0, (void **)dst_buf) == 0 && dst_buf[0]) {
         void *dst_raw = (void *)(uintptr_t)dst_buf[0];
-        if (use_stage16) {
+        if (use_fast16) {
+            enum { WORDS_PER_ROW = (int)A1M2_OSD_PLANE_WIDTH / 4 }; /* 160 u64s = 640 RGBA4444 px */
+            uint64_t *dst64  = (uint64_t *)dst_raw;
+            uint64_t *prev64 = (uint64_t *)g_osd16_prev;
+#if HUI_SURFACE_RGBA4444
+            /* ZERO-CONVERSION DIRECT 64-BIT SPAN-DIFF BLIT (native 16bpp RGBA4444 -> /dev/mem!) */
+            const uint64_t *src64 = (const uint64_t *)src_fb;
             if (!g_osd16_valid) {
-                memcpy(dst_raw, g_osd16, needed);
-                memcpy(g_osd16_prev, g_osd16, needed);
+                memcpy(dst_raw, src_fb, needed);
+                memcpy(g_osd16_prev, src_fb, needed);
                 g_osd16_valid = true;
             } else {
-                /* 64-bit span-diff blit: write ONLY changed pixel spans across slow uncached /dev/mem! */
-                const int words_per_row = (int)A1M2_OSD_PLANE_WIDTH / 4; /* 160 u64s per row */
-                uint64_t *dst64  = (uint64_t *)dst_raw;
-                const uint64_t *cur64  = (const uint64_t *)g_osd16;
-                uint64_t *prev64 = (uint64_t *)g_osd16_prev;
-                for (int y = 0; y < (int)A1M2_OSD_PLANE_HEIGHT; y++) {
-                    int off = y * words_per_row;
-                    const uint64_t *cr = cur64 + off;
+                int y0 = dirty_r.y;
+                int y1 = dirty_r.y + dirty_r.h;
+                int k0 = dirty_r.x >> 2;
+                int k1 = (dirty_r.x + dirty_r.w + 3) >> 2;
+                if (y0 < 0) y0 = 0;
+                if (y1 > HUI_HEIGHT) y1 = HUI_HEIGHT;
+                if (k0 < 0) k0 = 0;
+                if (k1 > WORDS_PER_ROW) k1 = WORDS_PER_ROW;
+
+                for (int y = y0; y < y1; y++) {
+                    int off = y * WORDS_PER_ROW;
+                    const uint64_t *cr = src64 + off;
                     uint64_t *pr = prev64 + off;
-                    int x0 = 0;
-                    while (x0 < words_per_row && cr[x0] == pr[x0]) x0++;
-                    if (x0 == words_per_row) continue;
-                    int x1 = words_per_row - 1;
+                    int x0 = k0;
+                    while (x0 < k1 && cr[x0] == pr[x0]) x0++;
+                    if (x0 >= k1) continue;
+                    int x1 = k1 - 1;
                     while (x1 > x0 && cr[x1] == pr[x1]) x1--;
                     size_t span_bytes = (size_t)(x1 - x0 + 1) * sizeof(uint64_t);
                     memcpy(dst64 + off + x0, cr + x0, span_bytes);
                     memcpy(pr + x0, cr + x0, span_bytes);
                 }
             }
-        } else if (src_argb) {
-            hui_a1m2_blit_convert(src_argb, dst_raw, dst_w, dst_h, stride_px, bmp_fmt);
+#else
+            uint64_t row_cur[WORDS_PER_ROW];
+            if (!g_osd16_valid) {
+                for (int y = 0; y < HUI_HEIGHT; y++) {
+                    const uint64_t *srow64 = (const uint64_t *)(src_fb + y * HUI_WIDTH);
+                    int off = y * WORDS_PER_ROW;
+                    for (int k = 0; k < WORDS_PER_ROW; k++) {
+                        row_cur[k] = pack4_argb_to_4444_fast(srow64[k * 2 + 0], srow64[k * 2 + 1]);
+                    }
+                    memcpy(dst64 + off, row_cur, sizeof(row_cur));
+                    memcpy(prev64 + off, row_cur, sizeof(row_cur));
+                }
+                g_osd16_valid = true;
+            } else {
+                int y0 = dirty_r.y, y1 = dirty_r.y + dirty_r.h;
+                int k0 = dirty_r.x >> 2, k1 = (dirty_r.x + dirty_r.w + 3) >> 2;
+                if (y0 < 0) y0 = 0;
+                if (y1 > HUI_HEIGHT) y1 = HUI_HEIGHT;
+                if (k0 < 0) k0 = 0;
+                if (k1 > WORDS_PER_ROW) k1 = WORDS_PER_ROW;
+                for (int y = y0; y < y1; y++) {
+                    const uint64_t *srow64 = (const uint64_t *)(src_fb + y * HUI_WIDTH);
+                    int off = y * WORDS_PER_ROW;
+                    uint64_t *pr = prev64 + off;
+                    int min_k = WORDS_PER_ROW, max_k = -1;
+                    for (int k = k0; k < k1; k++) {
+                        uint64_t w = pack4_argb_to_4444_fast(srow64[k * 2 + 0], srow64[k * 2 + 1]);
+                        row_cur[k] = w;
+                        if (w != pr[k]) {
+                            if (min_k == WORDS_PER_ROW) min_k = k;
+                            max_k = k;
+                        }
+                    }
+                    if (max_k >= min_k) {
+                        size_t span_bytes = (size_t)(max_k - min_k + 1) * sizeof(uint64_t);
+                        memcpy(dst64 + off + min_k, row_cur + min_k, span_bytes);
+                        memcpy(pr + min_k, row_cur + min_k, span_bytes);
+                    }
+                }
+            }
+#endif
+        } else if (src_fb) {
+#if HUI_SURFACE_RGBA4444
+            /* Fallback unpack RGBA4444 -> 16bpp/32bpp if non-standard OSD stride/format */
+            const bool is_16 = (bmp_fmt == A1M2_BMP_FMT_RGBA4444);
+            const bool is_rgba = (bmp_fmt == A1M2_BMP_FMT_RGBA8888);
+            int max_y = (dst_h < HUI_HEIGHT) ? dst_h : HUI_HEIGHT;
+            int max_x = (dst_w < HUI_WIDTH)  ? dst_w : HUI_WIDTH;
+            for (int y = 0; y < max_y; y++) {
+                const uint16_t *sr = src_fb + y * HUI_WIDTH;
+                if (is_16) {
+                    memcpy((uint16_t *)dst_raw + y * stride_px, sr, (size_t)max_x * 2u);
+                } else {
+                    uint32_t *dr = (uint32_t *)dst_raw + y * stride_px;
+                    for (int x = 0; x < max_x; x++) {
+                        uint32_t p = sr[x];
+                        uint32_t r = ((p >> 12) & 0xFu) * 17u;
+                        uint32_t g = ((p >> 8)  & 0xFu) * 17u;
+                        uint32_t b = ((p >> 4)  & 0xFu) * 17u;
+                        uint32_t a = ( p        & 0xFu) * 17u;
+                        dr[x] = is_rgba ? pack_rgba8888(a, r, g, b) : pack_argb8888(a, r, g, b);
+                    }
+                }
+            }
+#else
+            hui_a1m2_blit_convert(src_fb, dst_raw, dst_w, dst_h, stride_px, bmp_fmt);
+#endif
             g_osd16_valid = false;
         } else {
             /* Clear overlay to transparent (0x0000 in RGBA4444 / 0x00000000 in 32bpp) on close */
@@ -555,7 +692,7 @@ static void a1m2_blit_fb(a1m2_runtime_t *rt, const uint32_t *src_argb)
     if (rt->grm_unlock_swap) rt->grm_unlock_swap();
     /* Present frozen front bitmap directly via libObj 0xf4a20 (skips Sony's UI tree redraw &
      * keeps swap frozen so Sony's live-view HUD cannot overwrite HUI); fall back to drawFramebuffer. */
-    if (src_argb && rt->grm_singleton && rt->grm_present) {
+    if (src_fb && rt->grm_singleton && rt->grm_present) {
         void *grm = rt->grm_singleton();
         if (grm) {
             if (rt->grm_set_visible) rt->grm_set_visible(grm, 1);
@@ -630,13 +767,140 @@ static void a1m2_on_overlay_toggle(void *ctx, bool open)
     if (open) {
         /* Freeze Sony's double-buffer swap so live-view HUD redraws stay in the back buffer */
         g_osd16_valid = false;
+        g_snap.valid  = false;
         a1m2_set_swap_freeze(rt, 1);
     } else {
         /* Unfreeze Sony's double-buffer swap, clear overlay to transparent, and repaint stock UI */
+        hui_rect_t full = {0, 0, HUI_WIDTH, HUI_HEIGHT};
         g_osd16_valid = false;
+        g_snap.valid  = false;
         a1m2_set_swap_freeze(rt, 0);
-        a1m2_blit_fb(rt, NULL);
+        a1m2_blit_fb(rt, NULL, full);
     }
+}
+
+static inline hui_rect_t rect_union(hui_rect_t a, hui_rect_t b)
+{
+    if (a.w <= 0 || a.h <= 0) return b;
+    if (b.w <= 0 || b.h <= 0) return a;
+    int x0 = (a.x < b.x) ? a.x : b.x;
+    int y0 = (a.y < b.y) ? a.y : b.y;
+    int ax1 = a.x + a.w, bx1 = b.x + b.w;
+    int ay1 = a.y + a.h, by1 = b.y + b.h;
+    int x1 = (ax1 > bx1) ? ax1 : bx1;
+    int y1 = (ay1 > by1) ? ay1 : by1;
+    hui_rect_t r = {x0, y0, x1 - x0, y1 - y0};
+    return r;
+}
+
+static bool cam_differs_only_in_setting(const hui_camera_state_t *a, const hui_camera_state_t *b,
+                                        hui_setting_id_t id)
+{
+    hui_camera_state_t tmp = *a;
+    switch (id) {
+        case HUI_SET_SHUTTER:       tmp.shutter_idx       = b->shutter_idx;       break;
+        case HUI_SET_APERTURE:      tmp.aperture_idx      = b->aperture_idx;      break;
+        case HUI_SET_ISO:           tmp.iso_idx           = b->iso_idx;           break;
+        case HUI_SET_EV_COMP:       tmp.ev_idx            = b->ev_idx;            break;
+        case HUI_SET_WHITE_BALANCE:
+        case HUI_SET_WB_KELVIN:     tmp.wb_kelvin_idx     = b->wb_kelvin_idx;     break;
+        case HUI_SET_AF_MODE:       tmp.af_mode_idx       = b->af_mode_idx;       break;
+        case HUI_SET_TRACKING_SENS: tmp.tracking_sens_idx = b->tracking_sens_idx; break;
+        case HUI_SET_BRIGHTNESS:    tmp.brightness_idx    = b->brightness_idx;    break;
+        case HUI_SET_AUDIO_GAIN:    tmp.audio_gain_idx    = b->audio_gain_idx;    break;
+        default:                    return false;
+    }
+    return hui_memeq(&tmp, b, sizeof(tmp));
+}
+
+/* Airtight partial dirty-rect computation: defaults to full-screen on ANY structural change. */
+static hui_rect_t a1m2_compute_dirty_rect(const hui_state_t *st)
+{
+    hui_rect_t full = {0, 0, HUI_WIDTH, HUI_HEIGHT};
+    if (!g_snap.valid || !g_osd16_valid ||
+        st->modal != g_snap.modal ||
+        st->active_tab != g_snap.active_tab ||
+        st->wb_tint_view != g_snap.wb_tint_view ||
+        st->cam.theme_idx != g_snap.cam.theme_idx ||
+        st->cam.shoot_mode != g_snap.cam.shoot_mode) {
+        return full;
+    }
+
+    if (st->modal == HUI_MODAL_NONE) {
+        bool cam_same = hui_memeq(&st->cam, &g_snap.cam, sizeof(st->cam));
+        hui_rect_t dirty = {0, 0, 0, 0};
+
+        if (st->focused_tile != g_snap.focused_tile) {
+            if (g_snap.focused_tile >= 0 && g_snap.focused_tile < 6)
+                dirty = rect_union(dirty, hui_layout_tile(st->active_tab, g_snap.focused_tile));
+            else if (g_snap.focused_tile == 6 && st->active_tab == HUI_TAB_SYSTEM)
+                dirty = rect_union(dirty, hui_layout_system_exit_btn());
+            if (st->focused_tile >= 0 && st->focused_tile < 6)
+                dirty = rect_union(dirty, hui_layout_tile(st->active_tab, st->focused_tile));
+            else if (st->focused_tile == 6 && st->active_tab == HUI_TAB_SYSTEM)
+                dirty = rect_union(dirty, hui_layout_system_exit_btn());
+        }
+        if (st->pressed_tile != g_snap.pressed_tile) {
+            if (g_snap.pressed_tile >= 0 && g_snap.pressed_tile < 6)
+                dirty = rect_union(dirty, hui_layout_tile(st->active_tab, g_snap.pressed_tile));
+            if (st->pressed_tile >= 0 && st->pressed_tile < 6)
+                dirty = rect_union(dirty, hui_layout_tile(st->active_tab, st->pressed_tile));
+        }
+
+        if (cam_same) {
+            return dirty;
+        }
+
+        /* Dial scrub fast path: verify ONLY the focused tile's camera field changed */
+        if (st->focused_tile >= 0 && st->focused_tile < 6) {
+            hui_setting_id_t sid = hui_tab_tile_setting_ex(st, st->active_tab, st->focused_tile);
+            if (cam_differs_only_in_setting(&g_snap.cam, &st->cam, sid)) {
+                return rect_union(dirty, hui_layout_tile(st->active_tab, st->focused_tile));
+            }
+        }
+        return full;
+    }
+
+    if (st->modal == HUI_MODAL_PICKER_SCALE &&
+        !st->wb_tint_view &&
+        st->picker_setting == g_snap.picker_setting &&
+        st->picker_setting != HUI_SET_WHITE_BALANCE) {
+        bool cam_same = hui_memeq(&st->cam, &g_snap.cam, sizeof(st->cam));
+        if (cam_same && (st->drag_px_accum != g_snap.drag_px_accum ||
+                         st->dragging_scale != g_snap.dragging_scale)) {
+            /* Sub-step touch drag: ONLY the 138px vernier ruler track moved! */
+            hui_rect_t trk = hui_layout_picker_scale_track();
+            return trk;
+        }
+        if (cam_differs_only_in_setting(&g_snap.cam, &st->cam, st->picker_setting)) {
+            /* Value step on scale picker: hero readout + histogram + ruler + presets (skips header & inline) */
+            hui_rect_t band = {0, HUI_MODAL_HDR_H, HUI_WIDTH, 380 - HUI_MODAL_HDR_H};
+            return band;
+        }
+    }
+
+    return full;
+}
+
+static void a1m2_render_and_blit(a1m2_runtime_t *rt, hui_state_t *st)
+{
+    hui_rect_t dirty_r = a1m2_compute_dirty_rect(st);
+    st->dirty = false;
+    if (dirty_r.w <= 0 || dirty_r.h <= 0) return;
+
+    hui_render_clipped(st, g_fb, dirty_r);
+    a1m2_blit_fb(rt, g_fb, dirty_r);
+
+    g_snap.valid          = g_osd16_valid;
+    g_snap.modal          = st->modal;
+    g_snap.active_tab     = st->active_tab;
+    g_snap.picker_setting = st->picker_setting;
+    g_snap.wb_tint_view   = st->wb_tint_view;
+    g_snap.focused_tile   = st->focused_tile;
+    g_snap.pressed_tile   = st->pressed_tile;
+    g_snap.dragging_scale = st->dragging_scale;
+    g_snap.drag_px_accum  = st->drag_px_accum;
+    g_snap.cam            = st->cam;
 }
 
 static void a1m2_on_exit_to_stock(void *ctx)
@@ -736,11 +1000,14 @@ void hui_a1m2_init(uint64_t appfw_base)
     be.on_overlay_toggle = a1m2_on_overlay_toggle;
     be.on_exit_to_stock  = a1m2_on_exit_to_stock;
 
+    hui_gfx_prewarm_fonts();
     hui_state_init(&g_hui, &be);
     g_hui.fsm_screen   = HUI_FSM_NONE;
     g_hui.overlay_open = false;
     g_hui_owned_key    = 0;
     g_hui_owned_touch  = false;
+    g_osd16_valid      = false;
+    g_snap.valid       = false;
     g_rt.initialized   = true;
 }
 
@@ -759,8 +1026,11 @@ void hui_a1m2_shutdown(void)
     if (g_rt.initialized && g_hui.fsm_screen != HUI_FSM_NONE) {
         hui_fsm_apply(&g_hui, HUI_FSM_EV_CAMERA_PRIORITY);
     }
-    g_hui_owned_key   = 0;
-    g_hui_owned_touch = false;
+    g_hui_owned_key    = 0;
+    g_hui_owned_touch  = false;
+    g_osd16_valid      = false;
+    g_snap.valid       = false;
+    g_rt.cached_bmp    = NULL;
     a1m2_unlock();
 }
 
@@ -910,12 +1180,10 @@ int hui_a1m2_on_input_event(void *ds_event)
         }
     }
     if (consumed && g_hui.overlay_open && g_hui.dirty) {
-        hui_render(&g_hui, g_fb);
-        g_hui.dirty = false;
-        a1m2_blit_fb(&g_rt, g_fb);
+        a1m2_render_and_blit(&g_rt, &g_hui);
     }
 
-    /* Record compact flight-recorder line for every handled/open event */
+#if HUI_ENABLE_TRACE
     trace_str("ev="); trace_hex32(*(const uint32_t *)(raw + A1M2_DSEVENT_OFF_EVENT_ID));
     trace_str(" c="); trace_int((int)*(const uint32_t *)(raw + 0));
     trace_str(" r="); trace_int((int)*(const int32_t *)(raw + A1M2_DSEVENT_OFF_TOUCH_X));
@@ -930,6 +1198,7 @@ int hui_a1m2_on_input_event(void *ds_event)
     if (was_open != g_hui.overlay_open) {
         trace_flush();
     }
+#endif
     a1m2_unlock();
     return consumed ? 1 : 0;
 }
@@ -973,7 +1242,7 @@ void hui_a1m2_on_touch(int finger, int raw_x, int raw_y, int action)
         } else if (g_have_last_touch) {
             int dx = tx - g_last_tx; if (dx < 0) dx = -dx;
             int dy = ty - g_last_ty; if (dy < 0) dy = -dy;
-            if (dx < 3 && dy < 3) { a1m2_unlock(); return; }
+            if (dx < 2 && dy < 2) { a1m2_unlock(); return; }
         }
         g_last_tx = tx;
         g_last_ty = ty;
@@ -992,18 +1261,19 @@ void hui_a1m2_on_touch(int finger, int raw_x, int raw_y, int action)
         return;
     }
 
+#if HUI_ENABLE_TRACE
     bool was_open = g_hui.overlay_open;
+#endif
     bool consumed = hui_handle_event(&g_hui, ev);
     if (consumed && g_hui.overlay_open && g_hui.dirty) {
         uint64_t now = hui_now_ms();
-        if (action != 2 || now == 0 || (now - g_last_drag_blit_ms) >= 22ULL) {
-            hui_render(&g_hui, g_fb);
-            g_hui.dirty = false;
-            a1m2_blit_fb(&g_rt, g_fb);
+        if (action != 2 || now == 0 || (now - g_last_drag_blit_ms) >= 16ULL) {
+            a1m2_render_and_blit(&g_rt, &g_hui);
             g_last_drag_blit_ms = now;
         }
     }
 
+#if HUI_ENABLE_TRACE
     trace_str("touch a="); trace_int(action);
     trace_str(" r="); trace_int(raw_x); trace_str(","); trace_int(raw_y);
     trace_str(" m="); trace_int(ev.x);  trace_str(","); trace_int(ev.y);
@@ -1012,5 +1282,6 @@ void hui_a1m2_on_touch(int finger, int raw_x, int raw_y, int action)
     if (was_open != g_hui.overlay_open) {
         trace_flush();
     }
+#endif
     a1m2_unlock();
 }

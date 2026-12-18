@@ -15,6 +15,7 @@ PY="${PY:-/Users/stef/src/ArcaneLantern/a1ii-work/venv/bin/python}"
 COMMON_FLAGS=(
     -target aarch64-linux-gnu
     -std=c99 -Wall -Wextra -Werror
+    -DHUI_SURFACE_RGBA4444=1
     -fPIC -fvisibility=hidden
     -ffixed-x18 -mgeneral-regs-only
     -fno-stack-protector -fno-asynchronous-unwind-tables -fno-unwind-tables
@@ -22,7 +23,7 @@ COMMON_FLAGS=(
 )
 OBJ_DIR="$(mktemp -d)"
 trap 'rm -rf "$OBJ_DIR"' EXIT
-"$PY" -m ziglang cc "${COMMON_FLAGS[@]}" -O2 -c "$HERE/hui_a1m2_overlay.c" -o "$OBJ_DIR/overlay.o" &
+"$PY" -m ziglang cc "${COMMON_FLAGS[@]}" -Os -c "$HERE/hui_a1m2_overlay.c" -o "$OBJ_DIR/overlay.o" &
 "$PY" -m ziglang cc "${COMMON_FLAGS[@]}" -O2 -c "$CORE/hui_gfx.c"         -o "$OBJ_DIR/gfx.o"     &
 "$PY" -m ziglang cc "${COMMON_FLAGS[@]}" -Os -c "$CORE/hui_icons.c"       -o "$OBJ_DIR/icons.o"   &
 "$PY" -m ziglang cc "${COMMON_FLAGS[@]}" -Os -c "$CORE/hui_state.c"       -o "$OBJ_DIR/state.o"   &

@@ -4,12 +4,38 @@
 #include "hui_types.h"
 #include "hui_font_atlas.h"
 
+#ifndef HUI_SURFACE_RGBA4444
+#define HUI_SURFACE_RGBA4444 0
+#endif
+
+#if HUI_SURFACE_RGBA4444
+typedef uint16_t hui_pixel_t;
+
+static inline uint32_t hui_quant4_ch(uint32_t c) {
+    uint32_t q = (c + 8u) >> 4;
+    return (q > 15u) ? 15u : q;
+}
+
+static inline hui_pixel_t hui_pack_pixel(uint32_t argb) {
+    return (uint16_t)((hui_quant4_ch((argb >> 16) & 0xFFu) << 12) |
+                      (hui_quant4_ch((argb >> 8)  & 0xFFu) << 8)  |
+                      (hui_quant4_ch( argb        & 0xFFu) << 4)  |
+                       hui_quant4_ch((argb >> 24) & 0xFFu));
+}
+#else
+typedef uint32_t hui_pixel_t;
+
+static inline hui_pixel_t hui_pack_pixel(uint32_t argb) {
+    return argb;
+}
+#endif
+
 typedef struct {
-    uint32_t  *pixels;
-    int        width;
-    int        height;
-    int        stride; /* in pixels */
-    hui_rect_t clip;
+    hui_pixel_t *pixels;
+    int          width;
+    int          height;
+    int          stride; /* in pixels */
+    hui_rect_t   clip;
 } hui_surface_t;
 
 typedef enum {
@@ -25,7 +51,8 @@ typedef enum {
 } hui_align_v_t;
 
 /* Surface & Clipping */
-void hui_surface_init(hui_surface_t *s, uint32_t *pixels, int w, int h);
+void hui_gfx_prewarm_fonts(void);
+void hui_surface_init(hui_surface_t *s, hui_pixel_t *pixels, int w, int h);
 void hui_set_clip(hui_surface_t *s, hui_rect_t r);
 void hui_reset_clip(hui_surface_t *s);
 void hui_clear(hui_surface_t *s, uint32_t color);

@@ -4,11 +4,14 @@
 #include "hui_state.h"
 #include "hui_gfx.h"
 
-/* Render complete HUI frame into caller-supplied 1024x682 ARGB8888 buffer */
-void hui_render(const hui_state_t *st, uint32_t *fb_argb8888);
+/* Render complete HUI frame into caller-supplied 640x480 framebuffer (ARGB8888 or RGBA4444) */
+void hui_render(const hui_state_t *st, hui_pixel_t *fb);
+
+/* Render only the portion of the HUI frame intersecting dirty_r (bit-exact with full hui_render) */
+void hui_render_clipped(const hui_state_t *st, hui_pixel_t *fb, hui_rect_t dirty_r);
 
 /* Render L0 Live View HUD overlay (Full / Minimal / Clean + Zero-Chrome Speed-Edit Plate) */
-void hui_render_l0_hud(const hui_state_t *st, uint32_t *fb_argb8888);
+void hui_render_l0_hud(const hui_state_t *st, hui_pixel_t *fb);
 
 /* Shared Persistent 42px Flush Top Command Bar Geometry */
 hui_rect_t hui_layout_mode_mr_btn(const hui_state_t *st);

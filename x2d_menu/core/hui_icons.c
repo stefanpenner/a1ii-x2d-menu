@@ -62,6 +62,7 @@ static void icon_line_i(hui_surface_t *s, int x0, int y0, int x1, int y1, int t,
 /* Pure-integer ring stroke (squared-distance test, zero sqrtf/float!) */
 static void icon_ring_i(hui_surface_t *s, int cx, int cy, int r, int t, uint32_t col) {
     if (r < 1) return;
+    hui_pixel_t px_col = hui_pack_pixel(col);
     int r_in  = r - (t > 1 ? 1 : 0);
     int r_out = r + (t > 1 ? 1 : 0);
     int in2  = (r_in > 0 ? r_in * r_in : 0);
@@ -70,13 +71,13 @@ static void icon_ring_i(hui_surface_t *s, int cx, int cy, int r, int t, uint32_t
         int py = cy + dy;
         if (py < s->clip.y || py >= s->clip.y + s->clip.h) continue;
         int dy2 = dy * dy;
-        uint32_t *row = &s->pixels[py * s->stride];
+        hui_pixel_t *row = &s->pixels[py * s->stride];
         for (int dx = -r_out; dx <= r_out; ++dx) {
             int px = cx + dx;
             if (px < s->clip.x || px >= s->clip.x + s->clip.w) continue;
             int d2 = dx * dx + dy2;
             if (d2 >= in2 && d2 <= out2) {
-                row[px] = col;
+                row[px] = px_col;
             }
         }
     }

@@ -498,7 +498,7 @@ static void render_speed_edit_plate(hui_surface_t *s, const hui_state_t *st,
 
 /* ---- L0 Live View HUD Overlay ---- */
 
-void hui_render_l0_hud(const hui_state_t *st, uint32_t *fb_argb8888) {
+void hui_render_l0_hud(const hui_state_t *st, hui_pixel_t *fb_argb8888) {
     if (!st || !fb_argb8888) return;
     hui_surface_t surf;
     hui_surface_init(&surf, fb_argb8888, HUI_WIDTH, HUI_HEIGHT);
@@ -582,11 +582,35 @@ void hui_render_l0_hud(const hui_state_t *st, uint32_t *fb_argb8888) {
     render_speed_edit_plate(&surf, st, pal);
 }
 
+static inline bool rects_overlap(hui_rect_t a, hui_rect_t b) {
+    return a.x < (b.x + b.w) && (a.x + a.w) > b.x &&
+           a.y < (b.y + b.h) && (a.y + a.h) > b.y;
+}
+
+/* Skip redundant interior fill when surface was already cleared to bg_canvas (True Void fast path) */
+static void draw_void_box(hui_surface_t *s, hui_rect_t r,
+                          uint32_t fill, uint32_t border, uint32_t bg_canvas) {
+    if (fill == bg_canvas) {
+        if (r.w > 1 && r.h > 1 && ((border >> 24) & 0xFFu) > 0u) {
+            hui_hline(s, r.x, r.y, r.w, border);
+            hui_hline(s, r.x, r.y + r.h - 1, r.w, border);
+            if (r.h > 2) {
+                hui_vline(s, r.x, r.y + 1, r.h - 2, border);
+                hui_vline(s, r.x + r.w - 1, r.y + 1, r.h - 2, border);
+            }
+        }
+    } else {
+        hui_draw_panel(s, r, 0, fill, border, 1.0f);
+    }
+}
+
 /* ---- Razor-Slim 44px Unboxed Bottom Spatial Rail (Pure Void + Hairline + 2px Accent) ---- */
 
 static void render_l1_thumb_bar(hui_surface_t *s, const hui_state_t *st, const hui_theme_colors_t *pal) {
     hui_rect_t dock = {0, HUI_DOCK_Y, HUI_WIDTH, HUI_DOCK_H};
-    hui_fill_rect(s, dock, pal->bg_chrome);
+    if (pal->bg_chrome != pal->bg_canvas) {
+        hui_fill_rect(s, dock, pal->bg_chrome);
+    }
     hui_hline(s, 0, HUI_DOCK_Y, HUI_WIDTH, pal->border);
 
     static const char *const k_tab_labels[HUI_TAB_COUNT] = {
@@ -703,7 +727,9 @@ static void render_tile(hui_surface_t *s, const hui_state_t *st, hui_tab_t tab,
     uint32_t bg = pressed ? pal->surface_press :
                   focused ? pal->surface_focus : pal->surface;
 
-    hui_fill_rect(s, r, bg);
+    if (bg != pal->bg_canvas) {
+        hui_fill_rect(s, r, bg);
+    }
     /* Architectural 1px Leica/Hasselblad hairline grid lines between cells */
     if (col < 2) hui_vline(s, r.x + r.w - 1, r.y, r.h, pal->border);
     if (row == 0) hui_hline(s, r.x, r.y + r.h - 1, r.w, pal->border);
@@ -779,7 +805,10 @@ static void render_system_action_strip(hui_surface_t *s, const hui_state_t *st,
                                        const hui_theme_colors_t *pal) {
     hui_rect_t strip = hui_layout_system_exit_btn();
     bool focused = (st->focused_tile == 6);
-    hui_fill_rect(s, strip, focused ? pal->surface_focus : pal->surface);
+    uint32_t bg = focused ? pal->surface_focus : pal->surface;
+    if (bg != pal->bg_canvas) {
+        hui_fill_rect(s, strip, bg);
+    }
     hui_hline(s, strip.x, strip.y, strip.w, focused ? pal->accent : pal->border);
     if (focused) {
         hui_rect_t fil = {strip.x, strip.y, strip.w, 2};
@@ -796,7 +825,9 @@ static void render_modal_header(hui_surface_t *s, const hui_theme_colors_t *pal,
                                 const char *title,
                                 const char *aux_label) {
     hui_rect_t hdr = {0, 0, HUI_WIDTH, HUI_MODAL_HDR_H};
-    hui_fill_rect(s, hdr, pal->bg_chrome);
+    if (pal->bg_chrome != pal->bg_canvas) {
+        hui_fill_rect(s, hdr, pal->bg_chrome);
+    }
     hui_hline(s, 0, HUI_MODAL_HDR_H - 1, HUI_WIDTH, pal->border);
 
     hui_rect_t back_hit = hui_layout_picker_back_btn();
@@ -842,11 +873,11 @@ static void render_hub_modal(hui_surface_t *s, const hui_state_t *st, const hui_
         bool active  = (st->active_tab == k_hub_tabs[i]);
 
         if (focused || active) {
-            hui_draw_panel(s, r, 0, pal->surface_focus, pal->border_bright, 1.0f);
+            draw_void_box(s, r, pal->surface_focus, pal->border_bright, pal->bg_canvas);
             hui_rect_t fil = {r.x, r.y, r.w, 2};
             hui_fill_rect(s, fil, pal->accent);
         } else {
-            hui_draw_panel(s, r, 0, pal->surface, pal->border, 1.0f);
+            draw_void_box(s, r, pal->surface, pal->border, pal->bg_canvas);
         }
 
         hui_draw_icon(s, k_hub_icons[i], r.x + 34, r.y + 38, 26,
@@ -916,8 +947,8 @@ static void render_inline_ctrls(hui_surface_t *s, const hui_state_t *st,
                    (sid == HUI_SET_PRECAPTURE_BUF && st->cam.precapture_on) ||
                    (sid == HUI_SET_C5_SPEED_BOOST && val != 0);
 
-        hui_draw_panel(s, cr, 0, lit ? pal->surface_focus : pal->surface,
-                       lit ? pal->border_bright : pal->border, 1.0f);
+        draw_void_box(s, cr, lit ? pal->surface_focus : pal->surface,
+                      lit ? pal->border_bright : pal->border, pal->bg_canvas);
         if (lit) {
             hui_rect_t fil = {cr.x, cr.y, cr.w, 2};
             hui_fill_rect(s, fil, pal->accent);
@@ -951,7 +982,7 @@ static void render_inline_ctrls(hui_surface_t *s, const hui_state_t *st,
 static void render_scale_ruler(hui_surface_t *s, const hui_state_t *st,
                                hui_setting_id_t scale_id, hui_rect_t track,
                                bool show_spectral, const hui_theme_colors_t *pal) {
-    hui_draw_panel(s, track, 2, pal->surface, pal->border, 1.0f);
+    draw_void_box(s, track, pal->surface, pal->border, pal->bg_canvas);
     if (show_spectral) {
         hui_draw_spectral_filament(s, track.x + 1, track.y, track.w - 2, 2, 0xFFu, pal->is_night_red);
     }
@@ -1180,8 +1211,11 @@ static void render_picker_scale(hui_surface_t *s, const hui_state_t *st, const h
 
     hui_setting_id_t setting = st->picker_setting;
     bool has_l3 = (hui_setting_l3_sheet(setting) != HUI_L3_NONE);
+    hui_rect_t saved_clip = s->clip;
 
-    render_modal_header(s, pal, hui_tab_name(st->active_tab), hui_setting_title(setting), has_l3 ? "MORE ›" : NULL);
+    if (saved_clip.y < HUI_MODAL_HDR_H) {
+        render_modal_header(s, pal, hui_tab_name(st->active_tab), hui_setting_title(setting), has_l3 ? "MORE ›" : NULL);
+    }
 
     char val_s[40];
     hui_setting_format_value(st, setting, val_s, (int)sizeof(val_s));
@@ -1214,25 +1248,30 @@ static void render_picker_scale(hui_surface_t *s, const hui_state_t *st, const h
     }
 
     render_scale_ruler(s, st, setting, hui_layout_picker_scale_track(), false, pal);
+    hui_set_clip(s, saved_clip);
 
     /* 4 Giant Quick-Preset Buttons (148x74px = 15.6x7.0mm!) */
-    hui_preset_item_t presets[HUI_MAX_PRESETS];
-    int pcount = hui_setting_get_presets(setting, presets, HUI_MAX_PRESETS);
-    int cur_val = hui_setting_get(st, setting);
-    for (int i = 0; i < pcount; ++i) {
-        hui_rect_t pr = hui_layout_picker_preset_btn(i, pcount);
-        bool active = (cur_val == presets[i].value_idx);
-        hui_draw_panel(s, pr, 0, active ? pal->surface_focus : pal->surface,
-                       active ? pal->border_bright : pal->border, 1.0f);
-        if (active) {
-            hui_rect_t fil = {pr.x, pr.y, pr.w, 2};
-            hui_fill_rect(s, fil, pal->accent);
+    if (saved_clip.y + saved_clip.h > 302) {
+        hui_preset_item_t presets[HUI_MAX_PRESETS];
+        int pcount = hui_setting_get_presets(setting, presets, HUI_MAX_PRESETS);
+        int cur_val = hui_setting_get(st, setting);
+        for (int i = 0; i < pcount; ++i) {
+            hui_rect_t pr = hui_layout_picker_preset_btn(i, pcount);
+            bool active = (cur_val == presets[i].value_idx);
+            draw_void_box(s, pr, active ? pal->surface_focus : pal->surface,
+                          active ? pal->border_bright : pal->border, pal->bg_canvas);
+            if (active) {
+                hui_rect_t fil = {pr.x, pr.y, pr.w, 2};
+                hui_fill_rect(s, fil, pal->accent);
+            }
+            hui_draw_text_fit(s, HUI_FONT_VALUE_MD, HUI_FONT_BODY, pr, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
+                              active ? pal->text_primary : pal->text_second, presets[i].label, 0);
         }
-        hui_draw_text_fit(s, HUI_FONT_VALUE_MD, HUI_FONT_BODY, pr, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
-                          active ? pal->text_primary : pal->text_second, presets[i].label, 0);
     }
 
-    render_inline_ctrls(s, st, setting, pal);
+    if (saved_clip.y + saved_clip.h > 386) {
+        render_inline_ctrls(s, st, setting, pal);
+    }
 }
 
 /* ---- L2 Discrete Option Grid ---- */
@@ -1263,11 +1302,7 @@ static void render_picker_options(hui_surface_t *s, const hui_state_t *st, const
                         conflict ? pal->surface_well :
                         focused  ? pal->surface_lift : pal->surface;
 
-        if (selected || focused) {
-            hui_draw_panel(s, r, 0, fill, pal->border_bright, 1.0f);
-        } else {
-            hui_draw_panel(s, r, 0, fill, pal->border, 1.0f);
-        }
+        draw_void_box(s, r, fill, (selected || focused) ? pal->border_bright : pal->border, pal->bg_canvas);
         (void)is_sun;
 
         if (selected) {
@@ -1314,7 +1349,7 @@ static void render_picker_options(hui_surface_t *s, const hui_state_t *st, const
 
 static void render_slot_card(hui_surface_t *s, hui_rect_t r, int slot_num,
                              const hui_card_slot_t *slot, const hui_theme_colors_t *pal) {
-    hui_draw_panel(s, r, 0, pal->surface, pal->border, 1.0f);
+    draw_void_box(s, r, pal->surface, pal->border, pal->bg_canvas);
 
     hui_rect_t hr = {r.x + 16, r.y + 12, 100, 22};
     hui_draw_text_aligned(s, HUI_FONT_LABEL, hr, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
@@ -1481,11 +1516,11 @@ static void render_l3_sheet(hui_surface_t *s, const hui_state_t *st, const hui_t
         bool focused = (i == st->l3_focus);
 
         if (focused) {
-            hui_draw_panel(s, r, 0, pal->surface_focus, pal->border_bright, 1.0f);
+            draw_void_box(s, r, pal->surface_focus, pal->border_bright, pal->bg_canvas);
             hui_rect_t lbar = {r.x, r.y, 2, r.h};
             hui_fill_rect(s, lbar, pal->accent);
         } else {
-            hui_draw_panel(s, r, 0, pal->surface, pal->border, 1.0f);
+            draw_void_box(s, r, pal->surface, pal->border, pal->bg_canvas);
         }
 
         int left_w = (ctrl.x - 14) - (r.x + 16);
@@ -1547,8 +1582,8 @@ static void render_profiles_modal(hui_surface_t *s, const hui_state_t *st, const
     for (int i = 0; i < 5; ++i) {
         hui_rect_t mr = hui_layout_profile_mode_btn(i);
         bool active = ((int)st->cam.shoot_mode == i);
-        hui_draw_panel(s, mr, 0, active ? pal->surface_focus : pal->surface,
-                       active ? pal->border_bright : pal->border, 1.0f);
+        draw_void_box(s, mr, active ? pal->surface_focus : pal->surface,
+                      active ? pal->border_bright : pal->border, pal->bg_canvas);
         if (active) {
             hui_rect_t fil = {mr.x, mr.y, mr.w, 2};
             hui_fill_rect(s, fil, pal->accent);
@@ -1564,7 +1599,7 @@ static void render_profiles_modal(hui_surface_t *s, const hui_state_t *st, const
         bool focused = (st->profile_focus == i);
 
         uint32_t bg_c = active ? pal->surface_focus : (focused ? pal->surface_lift : pal->surface);
-        hui_draw_panel(s, r, 0, bg_c, (active || focused) ? pal->border_bright : pal->border, 1.0f);
+        draw_void_box(s, r, bg_c, (active || focused) ? pal->border_bright : pal->border, pal->bg_canvas);
         if (active) {
             hui_rect_t fil = {r.x, r.y, r.w, 2};
             hui_fill_rect(s, fil, pal->accent);
@@ -1607,8 +1642,8 @@ static void render_find_modal(hui_surface_t *s, const hui_state_t *st, const hui
     for (int i = 0; i < HUI_FIND_CAT_COUNT; ++i) {
         hui_rect_t tr = hui_layout_find_cat_tab(i);
         bool active = ((int)st->find_cat == i);
-        hui_draw_panel(s, tr, 0, active ? pal->surface_focus : pal->surface,
-                       active ? pal->border_bright : pal->border, 1.0f);
+        draw_void_box(s, tr, active ? pal->surface_focus : pal->surface,
+                      active ? pal->border_bright : pal->border, pal->bg_canvas);
         if (active) {
             hui_rect_t fil = {tr.x, tr.y + tr.h - 2, tr.w, 2};
             hui_fill_rect(s, fil, pal->accent);
@@ -1628,11 +1663,11 @@ static void render_find_modal(hui_surface_t *s, const hui_state_t *st, const hui
 
         uint32_t bg_c = is_exit ? pal->accent_dim : (focused ? pal->surface_focus : pal->surface);
         if (focused || is_exit) {
-            hui_draw_panel(s, r, 0, bg_c, pal->border_bright, 1.0f);
+            draw_void_box(s, r, bg_c, pal->border_bright, pal->bg_canvas);
             hui_rect_t fil = {r.x, r.y, r.w, 2};
             hui_fill_rect(s, fil, pal->accent);
         } else {
-            hui_draw_panel(s, r, 0, bg_c, pal->border, 1.0f);
+            draw_void_box(s, r, bg_c, pal->border, pal->bg_canvas);
         }
 
         hui_rect_t tb = {r.x + 14, r.y + 10, 92, 20};
@@ -1664,9 +1699,9 @@ static void render_find_modal(hui_surface_t *s, const hui_state_t *st, const hui
     }
 }
 
-/* ---- Main Frame Render Entrypoint ---- */
+/* ---- Main Frame Render Entrypoints ---- */
 
-void hui_render(const hui_state_t *st, uint32_t *fb_argb8888) {
+void hui_render_clipped(const hui_state_t *st, hui_pixel_t *fb_argb8888, hui_rect_t dirty_r) {
     if (!st || !fb_argb8888) return;
 
     hui_surface_t surf;
@@ -1677,8 +1712,15 @@ void hui_render(const hui_state_t *st, uint32_t *fb_argb8888) {
         return;
     }
 
+    hui_set_clip(&surf, dirty_r);
+    if (surf.clip.w <= 0 || surf.clip.h <= 0) return;
+
     const hui_theme_colors_t *pal = hui_theme_palette((hui_theme_t)st->cam.theme_idx);
-    hui_clear(&surf, pal->bg_canvas);
+    if (surf.clip.x == 0 && surf.clip.y == 0 && surf.clip.w == HUI_WIDTH && surf.clip.h == HUI_HEIGHT) {
+        hui_clear(&surf, pal->bg_canvas);
+    } else {
+        hui_fill_rect(&surf, surf.clip, pal->bg_canvas);
+    }
 
     if (st->modal == HUI_MODAL_PICKER_SCALE) {
         render_picker_scale(&surf, st, pal);
@@ -1695,13 +1737,23 @@ void hui_render(const hui_state_t *st, uint32_t *fb_argb8888) {
     } else if (st->modal == HUI_MODAL_HUB) {
         render_hub_modal(&surf, st, pal);
     } else {
+        hui_rect_t c = surf.clip;
         for (int i = 0; i < 6; ++i) {
-            render_tile(&surf, st, st->active_tab, i, pal);
+            if (rects_overlap(hui_layout_tile(st->active_tab, i), c)) {
+                render_tile(&surf, st, st->active_tab, i, pal);
+            }
         }
-        if (st->active_tab == HUI_TAB_SYSTEM) {
+        if (st->active_tab == HUI_TAB_SYSTEM &&
+            rects_overlap(hui_layout_system_exit_btn(), c)) {
             render_system_action_strip(&surf, st, pal);
         }
-        render_l1_thumb_bar(&surf, st, pal);
+        if (c.y + c.h > HUI_DOCK_Y) {
+            render_l1_thumb_bar(&surf, st, pal);
+        }
     }
+}
 
+void hui_render(const hui_state_t *st, hui_pixel_t *fb_argb8888) {
+    hui_rect_t full = {0, 0, HUI_WIDTH, HUI_HEIGHT};
+    hui_render_clipped(st, fb_argb8888, full);
 }

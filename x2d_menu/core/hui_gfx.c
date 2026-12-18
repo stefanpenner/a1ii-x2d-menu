@@ -51,7 +51,7 @@ float hui_sqrtf(float x) {
 
 /* ---- Surface & Clipping ---- */
 
-void hui_surface_init(hui_surface_t *s, uint32_t *pixels, int w, int h) {
+void hui_surface_init(hui_surface_t *s, hui_pixel_t *pixels, int w, int h) {
     s->pixels = pixels;
     s->width  = w;
     s->height = h;
@@ -82,6 +82,18 @@ void hui_reset_clip(hui_surface_t *s) {
 
 void hui_clear(hui_surface_t *s, uint32_t color) {
     int count = s->width * s->height;
+#if HUI_SURFACE_RGBA4444
+    uint16_t px = hui_pack_pixel(color);
+    uint64_t quad = (uint64_t)px | ((uint64_t)px << 16) | ((uint64_t)px << 32) | ((uint64_t)px << 48);
+    uint64_t *p64 = (uint64_t *)s->pixels;
+    int quads = count >> 2;
+    for (int i = 0; i < quads; ++i) {
+        p64[i] = quad;
+    }
+    for (int i = quads << 2; i < count; ++i) {
+        s->pixels[i] = px;
+    }
+#else
     uint32_t *p = s->pixels;
     uint64_t pair = ((uint64_t)color << 32) | (uint64_t)color;
     uint64_t *p64 = (uint64_t *)p;
@@ -90,6 +102,7 @@ void hui_clear(hui_surface_t *s, uint32_t color) {
         p64[i] = pair;
     }
     if (count & 1) p[count - 1] = color;
+#endif
 }
 
 /* ---- Pixel Blending ---- */
@@ -100,7 +113,27 @@ static inline uint32_t hui_div255(uint32_t v) {
     return (t + (t >> 8)) >> 8;
 }
 
-static inline uint32_t hui_blend_argb(uint32_t dst, uint32_t src, uint32_t a) {
+#if HUI_SURFACE_RGBA4444
+static inline hui_pixel_t hui_blend_px(hui_pixel_t dst, uint32_t src, uint32_t a) {
+    if (a == 0u) return dst;
+    if (a >= 255u) return hui_pack_pixel(src | 0xFF000000u);
+    uint32_t a4 = (a + 8u) >> 4;
+    if (a4 == 0u) return dst;
+    if (a4 >= 15u) return hui_pack_pixel(src | 0xFF000000u);
+    uint32_t inv = 15u - a4;
+    uint32_t sr = hui_quant4_ch((src >> 16) & 0xFFu);
+    uint32_t sg = hui_quant4_ch((src >> 8)  & 0xFFu);
+    uint32_t sb = hui_quant4_ch( src        & 0xFFu);
+    uint32_t dr = (dst >> 12) & 0xFu;
+    uint32_t dg = (dst >> 8)  & 0xFu;
+    uint32_t db = (dst >> 4)  & 0xFu;
+    uint32_t r = ((sr * a4 + dr * inv) * 17u + 128u) >> 8;
+    uint32_t g = ((sg * a4 + dg * inv) * 17u + 128u) >> 8;
+    uint32_t b = ((sb * a4 + db * inv) * 17u + 128u) >> 8;
+    return (uint16_t)((r << 12) | (g << 8) | (b << 4) | 0xFu);
+}
+#else
+static inline hui_pixel_t hui_blend_px(hui_pixel_t dst, uint32_t src, uint32_t a) {
     if (a == 0u) return dst;
     if (a >= 255u) return (src | 0xFF000000u);
     uint32_t inv = 255u - a;
@@ -117,6 +150,7 @@ static inline uint32_t hui_blend_argb(uint32_t dst, uint32_t src, uint32_t a) {
     uint32_t b = hui_div255(sb * a + db * inv);
     return 0xFF000000u | (r << 16) | (g << 8) | b;
 }
+#endif
 
 void hui_blend_pixel(hui_surface_t *s, int x, int y, uint32_t color, uint8_t coverage) {
     if (x < s->clip.x || x >= s->clip.x + s->clip.w ||
@@ -124,10 +158,10 @@ void hui_blend_pixel(hui_surface_t *s, int x, int y, uint32_t color, uint8_t cov
         return;
     }
     uint32_t src_a = (color >> 24) & 0xFFu;
-    uint32_t a = (src_a * (uint32_t)coverage + 127u) / 255u;
+    uint32_t a = hui_div255(src_a * (uint32_t)coverage);
     if (a == 0u) return;
-    uint32_t *dst = &s->pixels[y * s->stride + x];
-    *dst = hui_blend_argb(*dst, color, a);
+    hui_pixel_t *dst = &s->pixels[y * s->stride + x];
+    *dst = hui_blend_px(*dst, color, a);
 }
 
 void hui_fill_rect(hui_surface_t *s, hui_rect_t r, uint32_t color) {
@@ -142,6 +176,24 @@ void hui_fill_rect(hui_surface_t *s, hui_rect_t r, uint32_t color) {
 
     if (a == 255u) {
         int span = x1 - x0;
+#if HUI_SURFACE_RGBA4444
+        uint16_t px = hui_pack_pixel(color);
+        uint64_t quad = (uint64_t)px | ((uint64_t)px << 16) | ((uint64_t)px << 32) | ((uint64_t)px << 48);
+        for (int y = y0; y < y1; ++y) {
+            uint16_t *row = &s->pixels[y * s->stride + x0];
+            int x = 0;
+            while (((uintptr_t)(row + x) & 7u) != 0u && x < span) {
+                row[x++] = px;
+            }
+            uint64_t *row64 = (uint64_t *)(row + x);
+            int quads = (span - x) >> 2;
+            for (int p = 0; p < quads; ++p) {
+                row64[p] = quad;
+            }
+            x += quads << 2;
+            while (x < span) row[x++] = px;
+        }
+#else
         uint64_t pair = ((uint64_t)color << 32) | (uint64_t)color;
         for (int y = y0; y < y1; ++y) {
             uint32_t *row = &s->pixels[y * s->stride + x0];
@@ -157,11 +209,12 @@ void hui_fill_rect(hui_surface_t *s, hui_rect_t r, uint32_t color) {
             x += pairs << 1;
             if (x < span) row[x] = color;
         }
+#endif
     } else {
         for (int y = y0; y < y1; ++y) {
-            uint32_t *row = &s->pixels[y * s->stride + x0];
+            hui_pixel_t *row = &s->pixels[y * s->stride + x0];
             for (int x = 0; x < (x1 - x0); ++x) {
-                row[x] = hui_blend_argb(row[x], color, a);
+                row[x] = hui_blend_px(row[x], color, a);
             }
         }
     }
@@ -213,7 +266,7 @@ void hui_fill_round_rect(hui_surface_t *s, hui_rect_t r, int radius, uint32_t co
     int r_in2  = r_in * r_in;
     int r_out2 = r_out * r_out;
     int span   = r_out2 - r_in2;
-    uint32_t solid = color | 0xFF000000u;
+    hui_pixel_t solid = hui_pack_pixel(color | 0xFF000000u);
 
     int clip_x0 = s->clip.x, clip_x1 = s->clip.x + s->clip.w;
     int clip_y0 = s->clip.y, clip_y1 = s->clip.y + s->clip.h;
@@ -232,7 +285,7 @@ void hui_fill_round_rect(hui_surface_t *s, hui_rect_t r, int radius, uint32_t co
         for (int y = y0; y < y1; ++y) {
             int dy = (y * 2 + 1) - cy2;
             int dy2 = dy * dy;
-            uint32_t *row = &s->pixels[y * s->stride];
+            hui_pixel_t *row = &s->pixels[y * s->stride];
             for (int side_x = 0; side_x < 2; ++side_x) {
                 int qx0 = side_x == 0 ? r.x : (r.x + r.w - radius);
                 int qx1 = qx0 + radius;
@@ -244,10 +297,10 @@ void hui_fill_round_rect(hui_surface_t *s, hui_rect_t r, int radius, uint32_t co
                     int d2 = dx * dx + dy2;
                     if (d2 >= r_out2) continue;
                     if (d2 <= r_in2) {
-                        row[x] = (src_a == 255u) ? solid : hui_blend_argb(row[x], color, src_a);
+                        row[x] = (src_a == 255u) ? solid : hui_blend_px(row[x], color, src_a);
                     } else {
                         uint32_t a = (uint32_t)(((r_out2 - d2) * (int)src_a) / span);
-                        if (a > 0u) row[x] = hui_blend_argb(row[x], color, a);
+                        if (a > 0u) row[x] = hui_blend_px(row[x], color, a);
                     }
                 }
             }
@@ -323,7 +376,7 @@ void hui_stroke_round_rect(hui_surface_t *s, hui_rect_t r, int radius, float thi
         for (int y = y0; y < y1; ++y) {
             int dy = (y * 2 + 1) - cy2;
             int dy2 = dy * dy;
-            uint32_t *row = &s->pixels[y * s->stride];
+            hui_pixel_t *row = &s->pixels[y * s->stride];
             for (int side_x = 0; side_x < 2; ++side_x) {
                 int qx0 = side_x == 0 ? r.x : (r.x + r.w - radius);
                 int qx1 = qx0 + radius;
@@ -338,7 +391,7 @@ void hui_stroke_round_rect(hui_surface_t *s, hui_rect_t r, int radius, float thi
                     int cov_in  = (ri2 == 0 || d2 >= ri_out2) ? 255 : ((d2 - ri_in2) * 255) / ri_span;
                     int cov = (cov_out < cov_in) ? cov_out : cov_in;
                     uint32_t a = hui_div255((uint32_t)cov * src_a);
-                    if (a > 0u) row[x] = hui_blend_argb(row[x], color, a);
+                    if (a > 0u) row[x] = hui_blend_px(row[x], color, a);
                 }
             }
         }
@@ -349,7 +402,12 @@ void hui_draw_panel(hui_surface_t *s, hui_rect_t r, int radius,
                     uint32_t fill_col, uint32_t border_col, float border_w) {
     /* Fast pure-integer path for architectural 0..2px panels: zero software-float SDF/sqrt
      * under -mgeneral-regs-only, and razor-sharp 1-2px borders on 640x480 OSD! */
-    if (radius <= 2) {
+#if HUI_SURFACE_RGBA4444
+    (void)radius;
+#else
+    if (radius <= 2)
+#endif
+    {
         hui_fill_rect(s, r, fill_col);
         if (border_w > 0.0f && ((border_col >> 24) & 0xFFu) > 0u && r.w > 1 && r.h > 1) {
             int bw = (border_w >= 1.5f) ? 2 : 1;
@@ -364,10 +422,12 @@ void hui_draw_panel(hui_surface_t *s, hui_rect_t r, int radius,
         }
         return;
     }
+#if !HUI_SURFACE_RGBA4444
     hui_fill_round_rect(s, r, radius, fill_col);
     if (border_w > 0.0f && ((border_col >> 24) & 0xFFu) > 0u) {
         hui_stroke_round_rect(s, r, radius, border_w, border_col);
     }
+#endif
 }
 
 /* ---- Anti-Aliased Circle, Ring, Line, Triangle ---- */
@@ -386,7 +446,7 @@ void hui_fill_circle(hui_surface_t *s, float cx, float cy, float radius, uint32_
     int r_in2  = r_in * r_in;
     int r_out2 = r_out * r_out;
     int span = (r_out2 > r_in2) ? (r_out2 - r_in2) : 1;
-    uint32_t solid = color | 0xFF000000u;
+    hui_pixel_t solid = hui_pack_pixel(color | 0xFF000000u);
 
     int pad = (r2_q >> 1) + 2;
     int x0 = hui_clampi((cx2 >> 1) - pad, s->clip.x, s->clip.x + s->clip.w);
@@ -397,16 +457,16 @@ void hui_fill_circle(hui_surface_t *s, float cx, float cy, float radius, uint32_
     for (int y = y0; y < y1; ++y) {
         int dy = (y * 2 + 1) - cy2;
         int dy2 = dy * dy;
-        uint32_t *row = &s->pixels[y * s->stride];
+        hui_pixel_t *row = &s->pixels[y * s->stride];
         for (int x = x0; x < x1; ++x) {
             int dx = (x * 2 + 1) - cx2;
             int d2 = dx * dx + dy2;
             if (d2 >= r_out2) continue;
             if (d2 <= r_in2) {
-                row[x] = (src_a == 255u) ? solid : hui_blend_argb(row[x], color, src_a);
+                row[x] = (src_a == 255u) ? solid : hui_blend_px(row[x], color, src_a);
             } else {
                 uint32_t a = (uint32_t)(((r_out2 - d2) * (int)src_a) / span);
-                if (a > 0u) row[x] = hui_blend_argb(row[x], color, a);
+                if (a > 0u) row[x] = hui_blend_px(row[x], color, a);
             }
         }
     }
@@ -425,14 +485,14 @@ void hui_stroke_circle(hui_surface_t *s, float cx, float cy, float radius, float
 
     for (int y = y0; y < y1; ++y) {
         float dy = ((float)y + 0.5f) - cy;
-        uint32_t *row = &s->pixels[y * s->stride];
+        hui_pixel_t *row = &s->pixels[y * s->stride];
         for (int x = x0; x < x1; ++x) {
             float dx = ((float)x + 0.5f) - cx;
             float dist = hui_fabsf(hui_sqrtf(dx * dx + dy * dy) - radius) - half_t;
             float cov = hui_clampf(0.5f - dist, 0.0f, 1.0f);
             if (cov > 0.002f) {
                 uint32_t a = (uint32_t)(cov * (float)src_a + 0.5f);
-                row[x] = hui_blend_argb(row[x], color, a);
+                row[x] = hui_blend_px(row[x], color, a);
             }
         }
     }
@@ -460,7 +520,7 @@ void hui_draw_line_aa(hui_surface_t *s, float x0, float y0, float x1, float y1,
 
     for (int y = iy0; y < iy1; ++y) {
         float py = (float)y + 0.5f;
-        uint32_t *row = &s->pixels[y * s->stride];
+        hui_pixel_t *row = &s->pixels[y * s->stride];
         for (int x = ix0; x < ix1; ++x) {
             float px = (float)x + 0.5f;
             float t = 0.0f;
@@ -474,7 +534,7 @@ void hui_draw_line_aa(hui_surface_t *s, float x0, float y0, float x1, float y1,
             float cov = hui_clampf(0.5f - dist, 0.0f, 1.0f);
             if (cov > 0.002f) {
                 uint32_t a = (uint32_t)(cov * (float)src_a + 0.5f);
-                row[x] = hui_blend_argb(row[x], color, a);
+                row[x] = hui_blend_px(row[x], color, a);
             }
         }
     }
@@ -509,7 +569,7 @@ void hui_fill_triangle_aa(hui_surface_t *s, float x0, float y0,
 
     for (int y = iy0; y < iy1; ++y) {
         float py = (float)y + 0.5f;
-        uint32_t *row = &s->pixels[y * s->stride];
+        hui_pixel_t *row = &s->pixels[y * s->stride];
         for (int x = ix0; x < ix1; ++x) {
             float px = (float)x + 0.5f;
             /* Signed distances inside each edge */
@@ -520,13 +580,44 @@ void hui_fill_triangle_aa(hui_surface_t *s, float x0, float y0,
             float cov = hui_clampf(dmin + 0.5f, 0.0f, 1.0f);
             if (cov > 0.002f) {
                 uint32_t a = (uint32_t)(cov * (float)src_a + 0.5f);
-                row[x] = hui_blend_argb(row[x], color, a);
+                row[x] = hui_blend_px(row[x], color, a);
             }
         }
     }
 }
 
 /* ---- UTF-8 Typography Engine ---- */
+
+static uint8_t s_font_ram[HUI_FONT_RAW_TOTAL];
+static bool    s_font_ready = false;
+
+static void hui_ensure_fonts(void) {
+    if (s_font_ready) return;
+    uint32_t out = 0;
+    uint32_t in  = 0;
+    while (out < (uint32_t)HUI_FONT_RAW_TOTAL && in < (uint32_t)HUI_FONT_LZSS_SIZE) {
+        uint8_t flags = hui_font_lzss[in++];
+        for (int bit = 0; bit < 8 && out < (uint32_t)HUI_FONT_RAW_TOTAL && in < (uint32_t)HUI_FONT_LZSS_SIZE; ++bit) {
+            if (flags & (1u << bit)) {
+                uint32_t b0 = hui_font_lzss[in++];
+                uint32_t b1 = hui_font_lzss[in++];
+                uint32_t dist = ((b0 << 4) | (b1 >> 4)) + 1u;
+                uint32_t len  = (b1 & 0x0Fu) + 3u;
+                for (uint32_t k = 0; k < len && out < (uint32_t)HUI_FONT_RAW_TOTAL; ++k) {
+                    s_font_ram[out] = s_font_ram[out - dist];
+                    out++;
+                }
+            } else {
+                s_font_ram[out++] = hui_font_lzss[in++];
+            }
+        }
+    }
+    s_font_ready = true;
+}
+
+void hui_gfx_prewarm_fonts(void) {
+    hui_ensure_fonts();
+}
 
 static uint32_t hui_next_codepoint(const char **p) {
     const uint8_t *s = (const uint8_t *)(*p);
@@ -594,7 +685,9 @@ void hui_draw_text(hui_surface_t *s, hui_font_id_t font_id, int x, int baseline_
     uint32_t src_a = (color >> 24) & 0xFFu;
     if (src_a == 0u) return;
 
+    hui_ensure_fonts();
     const hui_font_t *f = &hui_fonts[font_id];
+    const uint8_t *face_bmp = &s_font_ram[f->bmp_off];
     int pen_x = x;
     const char *p = text;
 
@@ -602,6 +695,30 @@ void hui_draw_text(hui_surface_t *s, hui_font_id_t font_id, int x, int baseline_
     int cy0 = s->clip.y;
     int cx1 = s->clip.x + s->clip.w;
     int cy1 = s->clip.y + s->clip.h;
+    const bool opaque = (src_a == 255u);
+    const hui_pixel_t fg_px = hui_pack_pixel(color | 0xFF000000u);
+
+#if HUI_SURFACE_RGBA4444
+    /* Precompute 16-entry RGBA4444 alpha LUTs for #000000 (0x000F) and #111111 (0x111F) backgrounds:
+     * covers 99% of all text pixels on True Void with ONE table load and ZERO blending arithmetic! */
+    uint16_t lut0[16], lut1[16];
+    if (opaque) {
+        uint32_t sr = hui_quant4_ch((color >> 16) & 0xFFu);
+        uint32_t sg = hui_quant4_ch((color >> 8)  & 0xFFu);
+        uint32_t sb = hui_quant4_ch( color        & 0xFFu);
+        for (uint32_t a4 = 0; a4 < 16u; ++a4) {
+            uint32_t inv = 15u - a4;
+            uint32_t r0 = ((sr * a4) * 17u + 128u) >> 8;
+            uint32_t g0 = ((sg * a4) * 17u + 128u) >> 8;
+            uint32_t b0 = ((sb * a4) * 17u + 128u) >> 8;
+            lut0[a4] = (uint16_t)((r0 << 12) | (g0 << 8) | (b0 << 4) | 0xFu);
+            uint32_t r1 = ((sr * a4 + inv) * 17u + 128u) >> 8;
+            uint32_t g1 = ((sg * a4 + inv) * 17u + 128u) >> 8;
+            uint32_t b1 = ((sb * a4 + inv) * 17u + 128u) >> 8;
+            lut1[a4] = (uint16_t)((r1 << 12) | (g1 << 8) | (b1 << 4) | 0xFu);
+        }
+    }
+#endif
 
     while (*p) {
         uint32_t cp = hui_next_codepoint(&p);
@@ -611,7 +728,7 @@ void hui_draw_text(hui_surface_t *s, hui_font_id_t font_id, int x, int baseline_
         if (g->w > 0 && g->h > 0) {
             int gx = pen_x + (int)g->xoff;
             int gy = baseline_y + (int)g->yoff;
-            const uint8_t *bmp = &f->bitmap[g->offset];
+            const uint8_t *bmp = &face_bmp[g->offset];
 
             int rx0 = gx < cx0 ? cx0 - gx : 0;
             int ry0 = gy < cy0 ? cy0 - gy : 0;
@@ -619,19 +736,22 @@ void hui_draw_text(hui_surface_t *s, hui_font_id_t font_id, int x, int baseline_
             int ry1 = (gy + g->h > cy1) ? (cy1 - gy) : g->h;
 
             int row_bytes = (g->w + 1) >> 1;
-            const bool opaque = (src_a == 255u);
             for (int row = ry0; row < ry1; ++row) {
-                uint32_t *dst_row = &s->pixels[(gy + row) * s->stride + gx];
+                hui_pixel_t *dst_row = &s->pixels[(gy + row) * s->stride + gx];
                 const uint8_t *src_row = &bmp[row * row_bytes];
                 int col = rx0;
                 if ((col & 1) && col < rx1) {
                     uint32_t ga4 = src_row[col >> 1] & 0x0Fu;
                     if (ga4 != 0u) {
-                        if (ga4 == 15u && opaque) dst_row[col] = color;
+                        if (ga4 == 15u && opaque) dst_row[col] = fg_px;
+#if HUI_SURFACE_RGBA4444
+                        else if (opaque && dst_row[col] == 0x000Fu) dst_row[col] = lut0[ga4];
+                        else if (opaque && dst_row[col] == 0x111Fu) dst_row[col] = lut1[ga4];
+#endif
                         else {
                             uint32_t ga = (ga4 << 4) | ga4;
                             uint32_t a = opaque ? ga : hui_div255(ga * src_a);
-                            dst_row[col] = hui_blend_argb(dst_row[col], color, a);
+                            dst_row[col] = hui_blend_px(dst_row[col], color, a);
                         }
                     }
                     col++;
@@ -640,37 +760,49 @@ void hui_draw_text(hui_surface_t *s, hui_font_id_t font_id, int x, int baseline_
                     uint8_t byte = src_row[col >> 1];
                     if (byte == 0u) continue;
                     if (byte == 0xFFu && opaque) {
-                        dst_row[col]     = color;
-                        dst_row[col + 1] = color;
+                        dst_row[col]     = fg_px;
+                        dst_row[col + 1] = fg_px;
                         continue;
                     }
                     uint32_t hi = byte >> 4;
                     if (hi != 0u) {
-                        if (hi == 15u && opaque) dst_row[col] = color;
+                        if (hi == 15u && opaque) dst_row[col] = fg_px;
+#if HUI_SURFACE_RGBA4444
+                        else if (opaque && dst_row[col] == 0x000Fu) dst_row[col] = lut0[hi];
+                        else if (opaque && dst_row[col] == 0x111Fu) dst_row[col] = lut1[hi];
+#endif
                         else {
                             uint32_t ga = (hi << 4) | hi;
                             uint32_t a = opaque ? ga : hui_div255(ga * src_a);
-                            dst_row[col] = hui_blend_argb(dst_row[col], color, a);
+                            dst_row[col] = hui_blend_px(dst_row[col], color, a);
                         }
                     }
                     uint32_t lo = byte & 0x0Fu;
                     if (lo != 0u) {
-                        if (lo == 15u && opaque) dst_row[col + 1] = color;
+                        if (lo == 15u && opaque) dst_row[col + 1] = fg_px;
+#if HUI_SURFACE_RGBA4444
+                        else if (opaque && dst_row[col + 1] == 0x000Fu) dst_row[col + 1] = lut0[lo];
+                        else if (opaque && dst_row[col + 1] == 0x111Fu) dst_row[col + 1] = lut1[lo];
+#endif
                         else {
                             uint32_t ga = (lo << 4) | lo;
                             uint32_t a = opaque ? ga : hui_div255(ga * src_a);
-                            dst_row[col + 1] = hui_blend_argb(dst_row[col + 1], color, a);
+                            dst_row[col + 1] = hui_blend_px(dst_row[col + 1], color, a);
                         }
                     }
                 }
                 if (col < rx1) {
                     uint32_t ga4 = src_row[col >> 1] >> 4;
                     if (ga4 != 0u) {
-                        if (ga4 == 15u && opaque) dst_row[col] = color;
+                        if (ga4 == 15u && opaque) dst_row[col] = fg_px;
+#if HUI_SURFACE_RGBA4444
+                        else if (opaque && dst_row[col] == 0x000Fu) dst_row[col] = lut0[ga4];
+                        else if (opaque && dst_row[col] == 0x111Fu) dst_row[col] = lut1[ga4];
+#endif
                         else {
                             uint32_t ga = (ga4 << 4) | ga4;
                             uint32_t a = opaque ? ga : hui_div255(ga * src_a);
-                            dst_row[col] = hui_blend_argb(dst_row[col], color, a);
+                            dst_row[col] = hui_blend_px(dst_row[col], color, a);
                         }
                     }
                 }
@@ -758,9 +890,10 @@ void hui_draw_spectral_filament(hui_surface_t *s, int x, int y, int w, int h,
         uint32_t frac = pos - (idx << 8);
         if (frac > 256u) frac = 256u;
         uint32_t col = hui_lerp_col_i(stops[idx], stops[idx + 1], frac, alpha);
+        hui_pixel_t col_px = hui_pack_pixel(col);
         for (int py = y0; py < y1; ++py) {
-            uint32_t *dst = &s->pixels[py * s->stride + px];
-            *dst = (alpha == 255u) ? col : hui_blend_argb(*dst, col, alpha);
+            hui_pixel_t *dst = &s->pixels[py * s->stride + px];
+            *dst = (alpha == 255u) ? col_px : hui_blend_px(*dst, col, alpha);
         }
     }
 }
@@ -846,11 +979,19 @@ void hui_draw_histogram(hui_surface_t *s, hui_rect_t r, const uint8_t bins[48],
         hui_vline(s, ix + (iw * q) / 4, r.y + 3, r.h - 6, q_line);
     }
 
-    /* Pure-integer 48-bin luminance curve (zero soft-float!) */
+    /* Pure-integer 48-bin luminance curve (zero soft-float, fast-path pre-blended fill on bg_well!) */
     int prev_y = -1;
     int bot_y = iy + ih;
     int denom = (iw > 1) ? (iw - 1) : 1;
+    hui_pixel_t bg_px      = hui_pack_pixel(bg_well);
+    hui_pixel_t fill_on_bg = hui_blend_px(bg_px, fill_c, 0x44u);
+    hui_pixel_t stroke_px  = hui_pack_pixel(stroke_c);
+    int clip_x0 = s->clip.x, clip_x1 = s->clip.x + s->clip.w;
+    int clip_y0 = s->clip.y, clip_y1 = s->clip.y + s->clip.h;
+    int cy_bot  = (bot_y < clip_y1) ? bot_y : clip_y1;
+
     for (int col = 0; col < iw; ++col) {
+        int px = ix + col;
         int pos_q = (col * 47 * 256) / denom;
         int b0 = pos_q >> 8;
         if (b0 > 47) b0 = 47;
@@ -860,19 +1001,27 @@ void hui_draw_histogram(hui_surface_t *s, hui_rect_t r, const uint8_t bins[48],
         int top_y = bot_y - ((val255 * ih + 127) / 255);
         top_y = hui_clampi(top_y, iy, bot_y);
 
-        if (bot_y > top_y) {
-            hui_vline(s, ix + col, top_y, bot_y - top_y, fill_c);
-        }
+        if (px >= clip_x0 && px < clip_x1) {
+            int fy0 = (top_y > clip_y0) ? top_y : clip_y0;
+            for (int y = fy0; y < cy_bot; ++y) {
+                hui_pixel_t *dst = &s->pixels[y * s->stride + px];
+                *dst = (*dst == bg_px) ? fill_on_bg : hui_blend_px(*dst, fill_c, 0x44u);
+            }
 
-        /* Crisp 2px integer connected upper stroke */
-        if (prev_y >= 0) {
-            int y_lo = (prev_y < top_y) ? prev_y : top_y;
-            int y_hi = (prev_y > top_y) ? prev_y : top_y;
-            int sh = (y_hi - y_lo) + 2;
-            if (y_lo + sh > bot_y) sh = bot_y - y_lo;
-            if (sh > 0) hui_vline(s, ix + col, y_lo, sh, stroke_c);
-        } else {
-            hui_vline(s, ix + col, top_y, 2, stroke_c);
+            /* Crisp 2px integer connected upper stroke */
+            int y_lo, y_hi;
+            if (prev_y >= 0) {
+                y_lo = (prev_y < top_y) ? prev_y : top_y;
+                y_hi = ((prev_y > top_y) ? prev_y : top_y) + 2;
+            } else {
+                y_lo = top_y;
+                y_hi = top_y + 2;
+            }
+            if (y_lo < clip_y0) y_lo = clip_y0;
+            if (y_hi > cy_bot)  y_hi = cy_bot;
+            for (int y = y_lo; y < y_hi; ++y) {
+                s->pixels[y * s->stride + px] = stroke_px;
+            }
         }
         prev_y = top_y;
     }
