@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 OVERLAY_SO = HERE / "libHuiOverlay.so"
 CHUNK_DIR = HERE / "stage_chunks"
 META_HDR = HERE / "hui_overlay_meta.h"
-CHUNK_SIZE = 45000
+CHUNK_SIZE = 45300
 
 
 def main() -> int:

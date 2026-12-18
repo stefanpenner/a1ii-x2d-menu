@@ -692,22 +692,29 @@ def test_overlay_live_camera_bridge(ov_bytes: bytes, appfw_bytes: bytes):
                 val = stub_addrs.get(sname, OV_BASE + syms.get(sname, 0))
                 mu.mem_write(OV_BASE + r["r_offset"], struct.pack("<Q", val))
 
-    # Map real appFw.so pages for guards, pure accessors, and live model_api setters + model_data BSS
+    # Map real appFw.so pages for guards, pure accessors, and live model_api/VDF setters + model_data BSS
     app_pages = sorted({
-        ISO_VA & ~0xFFF, 0x0268E000, 0x02693000, 0x0269D000,
-        0x02394000, 0x02397000, 0x0239E000, 0x0239F000,
-        0x0246F000, 0x0247D000, 0x0247E000, 0x024B2000, 0x024C7000, 0x024CF000, 0x02594000,
+        ISO_VA & ~0xFFF, 0x0268E000, 0x02693000, 0x0269D000, 0x026C3000, 0x026C8000,
+        0x02394000, 0x02397000, 0x0239E000, 0x0239F000, 0x023B1000, 0x023D2000, 0x02402000, 0x0241E000,
+        0x0246F000, 0x0247D000, 0x0247E000, 0x02490000, 0x024B2000, 0x024C7000, 0x024CC000, 0x024CF000,
+        0x024DB000, 0x024E8000, 0x024FC000, 0x02594000,
+        0x0319B000, 0x0319C000,
     })
     for pg in app_pages:
         mu.mem_map(APP_BASE + pg, 0x1000)
         mu.mem_write(APP_BASE + pg, appfw_bytes[pg:pg + 0x1000])
-    mu.mem_map(APP_BASE + 0x0791A000, 0x46000)  # covers 0x0791AB80 (model_api) + 0x0791C488..0x07960000 (model_data)
+    mu.mem_map(APP_BASE + 0x0791A000, 0x116000)  # covers 0x0791AB80 (model_api) + 0x0791C488..0x07A30000 (model_data)
     md = APP_BASE + 0x0791C488
     mu.mem_write(md + 0x00D508, struct.pack("<I", 4))        # system_mode = STILL
+    mu.mem_write(md + 0x00C1D0, struct.pack("<I", 88))       # battery = 88%
     mu.mem_write(md + 0x019E90, struct.pack("<H", 280))      # f_number = f/2.8
+    mu.mem_write(md + 0x019EA8, struct.pack("<H", 200))      # f_num_min = f/2.0
+    mu.mem_write(md + 0x019EC0, struct.pack("<H", 1600))     # f_num_max = f/16
     mu.mem_write(md + 0x0186D0, struct.pack("<2I", 1, 1000)) # shutter_spd = 1/1000s
     mu.mem_write(md + 0x0253A0, struct.pack("<I", 30))       # wb_temp_idx = 30 (5500K)
     mu.mem_write(md + 0x0255D8, struct.pack("<I", 2))        # lcd_bright = 2
+    mu.mem_write(md + 0x0ACEE8, struct.pack("<H", 32768))    # norm_focus = 0x8000
+    mu.mem_write(md + 0x100648, bytes([(i % 64) + 10 for i in range(256)]))  # live Y histogram
 
     mu.mem_map(0x70000000, 0x100000)
     mu.mem_map(SENTINEL_LR, 0x1000)
@@ -738,6 +745,28 @@ def test_overlay_live_camera_bridge(ov_bytes: bytes, appfw_bytes: bytes):
         APP_BASE + 0x0239EC70: "toggle_ss_still",
         APP_BASE + 0x02397908: "toggle_ss_movie",
         APP_BASE + 0x02394258: "toggle_peaking",
+        APP_BASE + 0x0241E218: "norm_abs_focus",
+        APP_BASE + 0x0239E898: "set_preset_focus",
+        APP_BASE + 0x024CC8F8: "load_preset_focus",
+        APP_BASE + 0x023B1A34: "focus_mag_on",
+        APP_BASE + 0x024DB8D8: "focus_mag_off",
+        APP_BASE + 0x023D22C4: "compraw_nr_mode",
+        APP_BASE + 0x023D256C: "compraw_nr_num",
+        APP_BASE + 0x023D26B8: "compraw_hdr_mode",
+        APP_BASE + 0x02402810: "px_shift",
+        APP_BASE + 0x024E8F88: "start_focus_brk",
+        APP_BASE + 0x02490B84: "cancel_focus_brk",
+        APP_BASE + 0x024FCA9C: "spot_boost",
+    }
+    lcd_step_addrs = {
+        APP_BASE + 0x024CFD70: "inc_lcd_bright",
+        APP_BASE + 0x024CFF7C: "dec_lcd_bright",
+    }
+    vdf_calls = []
+    vdf_addrs = {
+        APP_BASE + 0x0319BE3C: "vdf_osd_alpha",
+        APP_BASE + 0x0319CC68: "vdf_panel_color",
+        APP_BASE + 0x0319BF2C: "vdf_panel_temp",
     }
 
     def s32(v):
@@ -764,6 +793,17 @@ def test_overlay_live_camera_bridge(ov_bytes: bytes, appfw_bytes: bytes):
                 api_calls.append((nm, w1, s32(m.reg_read(A.UC_ARM64_REG_X2))))
             else:
                 api_calls.append((nm, w1))
+            ret(0)
+        elif addr in lcd_step_addrs:
+            assert m.reg_read(A.UC_ARM64_REG_X0) == 0, "inc/dec lcd_bright expects NULL x0"
+            api_calls.append((lcd_step_addrs[addr],))
+            ret(0)
+        elif addr in vdf_addrs:
+            nm = vdf_addrs[addr]
+            x0, x1 = m.reg_read(A.UC_ARM64_REG_X0), m.reg_read(A.UC_ARM64_REG_X1)
+            val = struct.unpack("<I", bytes(m.mem_read(x0, 4)))[0] if nm == "vdf_panel_temp" else bytes(m.mem_read(x0, 1))[0]
+            m.mem_write(x1, struct.pack("<I", 0))
+            vdf_calls.append((nm, val))
             ret(0)
         elif addr == OBJ_BASE + 0x0F5314:  # GRM_screenGetOnBitmap
             m.mem_write(m.reg_read(A.UC_ARM64_REG_X0), struct.pack("<Q", BMP_VA)); ret(0)
@@ -813,6 +853,7 @@ def test_overlay_live_camera_bridge(ov_bytes: bytes, appfw_bytes: bytes):
             m.reg_write(A.UC_ARM64_REG_X0, (-1) & 0xFFFFFFFFFFFFFFFF)
 
     mu.hook_add(U.UC_HOOK_CODE, on_code, None, APP_BASE + 0x02394000, APP_BASE + 0x02595000)
+    mu.hook_add(U.UC_HOOK_CODE, on_code, None, APP_BASE + 0x0319B000, APP_BASE + 0x0319D000)
     mu.hook_add(U.UC_HOOK_CODE, on_code, None, OBJ_BASE + 0x0F4000, OBJ_BASE + 0x0F6000)
     mu.hook_add(U.UC_HOOK_CODE, on_code, None, STUB_BASE, STUB_BASE + 0x400)
     mu.hook_add(U.UC_HOOK_INTR, on_intr)
@@ -874,7 +915,58 @@ def test_overlay_live_camera_bridge(ov_bytes: bytes, appfw_bytes: bytes):
     assert send_ev(0x02050003) == 1  # FRONT_DIAL_CCW -> 5500K
     assert api_calls == [("wb_temp", 5600), ("wb_temp", 5500)], f"Unexpected WB calls: {api_calls}"
 
+    def tap(x, y):
+        call("hui_a1m2_on_touch", [0, x, y, 1])
+        call("hui_a1m2_on_touch", [0, x, y, 0])
+
+    # Jump to SYSTEM tab (C4 = 0x02150009), open L2 Brightness (ENTER), step LCD brightness (+1),
+    # then tap More/Pro (512, 28) -> L3 Display Pro (row 0 = UI Theme, row 1 = Live-View Overlay!)
+    api_calls.clear()
+    assert send_ev(0x02150009) == 1  # C4 -> SYSTEM tab (tile 0 = Brightness)
+    assert send_ev(0x0201000C) == 1  # ENTER -> L2 Brightness
+    assert send_ev(0x02050002) == 1  # FRONT_DIAL_CW -> LCD brightness +1 (synced 2 -> 3)
+    assert api_calls == [("inc_lcd_bright",)], f"Unexpected LCD brightness calls: {api_calls}"
+    tap(512, 28)                     # Tap top-right More/Pro button -> L3 Display Pro!
+    vdf_calls.clear()
+    assert send_ev(0x0201000C) == 1  # ENTER on row 0 (UI Theme: Obsidian -> Sunlight)
+    assert send_ev(0x0201000C) == 1  # ENTER on row 0 (UI Theme: Sunlight -> Night Red -> triggers VDF HW Night Red!)
+    assert ("vdf_panel_temp", 0) in vdf_calls and ("vdf_panel_color", 1) in vdf_calls, f"Night Red VDF not called: {vdf_calls}"
+    vdf_calls.clear()
+    assert send_ev(0x02010003) == 1  # DOWN -> row 1 (Live-View Overlay: 100% -> 80%!)
+    assert send_ev(0x0201000C) == 1  # ENTER -> triggers VDF_SET_OSD_ALPHA(80)!
+    assert vdf_calls == [("vdf_osd_alpha", 80)], f"OSD alpha VDF not called: {vdf_calls}"
+    # Close HUI (MENU) -> MUST automatically restore OSD alpha=100 & neutral panel temp=2, tint=8!
+    vdf_calls.clear()
+    assert send_ev(0x0201000F) == 1
+    assert ("vdf_osd_alpha", 100) in vdf_calls and ("vdf_panel_temp", 2) in vdf_calls and ("vdf_panel_color", 8) in vdf_calls, f"Close did not restore stock VDF: {vdf_calls}"
+
+    # Re-open HUI -> MUST re-apply active Night Red + 80% OSD Alpha automatically!
+    vdf_calls.clear()
+    assert send_ev(0x0201000F) == 1  # MENU open
+    assert ("vdf_panel_temp", 0) in vdf_calls and ("vdf_panel_color", 1) in vdf_calls and ("vdf_osd_alpha", 80) in vdf_calls, f"Re-open did not re-apply VDF: {vdf_calls}"
+
+    # Jump to FOCUS tab (C1 = 0x02150000), tile 4 (Peaking -> L2 -> tap More/Pro -> L3 MF Assists, row 0 = Cine Focus Pull!)
+    assert send_ev(0x02150000) == 1  # C1 -> FOCUS tab
+    assert send_ev(0x02010003) == 1  # DOWN -> tile 3
+    assert send_ev(0x02010009) == 1  # RIGHT -> tile 4 (Peaking)
+    assert send_ev(0x0201000C) == 1  # ENTER -> L2 Peaking
+    tap(512, 28)                     # Tap top-right More/Pro button -> L3 MF Assists (row 0 = Cine Focus Pull!)
+    api_calls.clear()
+    assert send_ev(0x0201000C) == 1  # ENTER -> Mark A (preset 0)
+    assert send_ev(0x0201000C) == 1  # ENTER -> Pull -> A (load preset 0)
+    assert send_ev(0x0201000C) == 1  # ENTER -> Inf Astro (0xFFFF)
+    assert send_ev(0x0201000C) == 1  # ENTER -> Focus Bracket (start 1)
+    assert api_calls == [
+        ("set_preset_focus", 0),
+        ("load_preset_focus", 0),
+        ("norm_abs_focus", 0xFFFF),
+        ("start_focus_brk", 1),
+    ], f"Unexpected Cine Focus Pull calls: {api_calls}"
+
+    # Shutdown while open -> MUST restore stock VDF (OSD alpha=100, neutral temp=2, tint=8)!
+    vdf_calls.clear()
     call("hui_a1m2_shutdown", [])
+    assert ("vdf_osd_alpha", 100) in vdf_calls and ("vdf_panel_temp", 2) in vdf_calls and ("vdf_panel_color", 8) in vdf_calls, f"Shutdown did not restore stock VDF: {vdf_calls}"
 
 
 def main() -> int:

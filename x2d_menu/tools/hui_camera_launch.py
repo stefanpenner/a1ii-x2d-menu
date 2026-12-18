@@ -104,16 +104,18 @@ def emulate_state_recon(so_bytes: bytes) -> bytes:
     # Map every appFw.so 4.00 text page probed by hui_state_recon.c + model_data BSS range
     text_pages = sorted({
         0x01D22000,
-        0x02394000, 0x02397000, 0x0239E000, 0x0239F000,
-        0x0246F000, 0x0247D000, 0x0247E000, 0x024B2000, 0x024C7000, 0x024CF000, 0x02594000,
+        0x02394000, 0x02397000, 0x0239E000, 0x0239F000, 0x023B1000, 0x023D2000, 0x02402000, 0x0241E000,
+        0x0246F000, 0x0247D000, 0x0247E000, 0x02490000, 0x024B2000, 0x024C7000, 0x024CC000, 0x024CF000,
+        0x024DB000, 0x024E8000, 0x024FC000, 0x02594000,
         0x0268E000, 0x02693000, 0x02695000, 0x02697000, 0x02698000, 0x02699000, 0x0269A000,
-        0x0269D000, 0x0269F000, 0x026A0000, 0x026A7000, 0x026A8000,
+        0x0269D000, 0x0269F000, 0x026A0000, 0x026A7000, 0x026A8000, 0x026C3000, 0x026C8000,
+        0x0319B000, 0x0319C000,
     })
     for pg in text_pages:
         mu.mem_map(APP_BASE + pg, 0x1000)
         mu.mem_write(APP_BASE + pg, appfw[pg:pg + 0x1000])
-    # Map live model_data BSS window [0x0791C000 .. 0x07960000) and seed sample live words
-    mu.mem_map(APP_BASE + 0x0791C000, 0x44000)
+    # Map live model_data BSS window [0x0791C000 .. 0x07A30000) and seed sample live words
+    mu.mem_map(APP_BASE + 0x0791C000, 0x114000)
     md_base = APP_BASE + 0x0791C488
     mu.mem_write(md_base + 0x00D508, struct.pack("<I", 4))       # system_mode = STILL
     mu.mem_write(md_base + 0x00C1D0, struct.pack("<I", 88))      # battery = 88
@@ -121,6 +123,8 @@ def emulate_state_recon(so_bytes: bytes) -> bytes:
     mu.mem_write(md_base + 0x0186D0, struct.pack("<2I", 1, 1000))# shutter_spd = 1/1000s
     mu.mem_write(md_base + 0x0253A0, struct.pack("<I", 30))      # wb_temp_idx = 30 (5500K)
     mu.mem_write(md_base + 0x0255D8, struct.pack("<I", 2))       # lcd_bright = 2 (0)
+    mu.mem_write(md_base + 0x0ACEE8, struct.pack("<H", 32768))   # norm_focus = 0x8000
+    mu.mem_write(md_base + 0x100648, bytes([12] * 256))          # hist_yrgb Y channel
 
     maps_text = (
         f"{APP_BASE:x}-{APP_BASE + 0x04d0e000:x} r-xp 00000000 00:00 1 /lib/appFw.so\n"
@@ -171,13 +175,15 @@ def emulate_state_recon(so_bytes: bytes) -> bytes:
     assert mu.reg_read(A.UC_ARM64_REG_PC) == SENTINEL_LR, "hui_state_recon did not return"
     txt = out_buf.decode("utf8")
     assert "hui_state_recon 1 A1M2_400 READ-ONLY" in txt, txt
-    assert "summary accessors=26/26 setters=21/21" in txt, txt
+    assert "summary accessors=31/31 setters=37/37" in txt, txt
     assert "system_mode off=0x7929990 dec0=4" in txt, txt
     assert "f_number off=0x7936318 dec0=280" in txt, txt
     assert "shutter_spd off=0x7934b58 dec0=1 words=0x00000001,0x000003e8" in txt, txt
     assert "battery off=0x7928658 dec0=88" in txt, txt
     assert "wb_temp_idx off=0x7941828 dec0=30" in txt, txt
     assert "lcd_bright off=0x7941a60 dec0=2" in txt, txt
+    assert "norm_focus off=0x79c9370 dec0=32768" in txt, txt
+    assert "hist_yrgb off=0x7a1cad0" in txt, txt
     assert "== verdict: READY" in txt and "== done" in txt, txt
     return bytes(out_buf)
 

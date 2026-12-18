@@ -224,6 +224,8 @@ typedef enum {
     HUI_SET_WIFI_ON,
     HUI_SET_USB_MODE,
     HUI_SET_AUTO_PWR_TEMP,
+    HUI_SET_FOCUS_PULL,   /* Cine Focus Pull / Mark A / Pull->A / Inf Astro / Focus Bracket */
+    HUI_SET_OSD_ALPHA,    /* Hardware VDF OSD Transparency (100% / 80% Live-View / 65% Ghost) */
 
     /* Virtual L1 tile dispatch IDs */
     HUI_SET_PROFILES_MR,
@@ -451,6 +453,15 @@ typedef struct {
     int wifi_on;
     int usb_mode_idx;
     int auto_pwr_temp_idx;
+    int focus_pull_idx;
+    int osd_alpha_idx;
+
+    /* Live Hardware Telemetry (synced read-only from appFw.so model_data) */
+    uint8_t  live_hist[48];
+    bool     live_hist_valid;
+    int      lens_f_min_idx;
+    int      lens_f_max_idx;
+    uint16_t focus_pos;
 } hui_camera_state_t;
 
 #endif /* HUI_TYPES_H */

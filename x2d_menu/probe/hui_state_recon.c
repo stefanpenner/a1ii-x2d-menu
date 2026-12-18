@@ -230,6 +230,11 @@ static const acc_spec_t k_accessors[] = {
     { "airplane",      A1M2_APPFW_ACC_AIRPLANE_MODE,  0xD0029400U, 0x91122000U, 0x91408400U, 0x91388000U, 2 },
     { "mr_mode",       A1M2_APPFW_ACC_MR_MODE,        0xB00293A0U, 0x91122000U, 0x9140C000U, 0x91096000U, 2 },
     { "movie_fmt",     A1M2_APPFW_ACC_MOVIE_FMT,      0xF0029420U, 0x91122000U, 0x91407000U, 0x912BE000U, 4 },
+    { "hist_yrgb",     A1M2_APPFW_ACC_HISTOGRAM_YRGB, 0x900292A0U, 0x91122000U, 0x91440000U, 0x91192000U, 4 },
+    { "norm_focus",    A1M2_APPFW_ACC_NORM_FOCUS_POS, 0xB00292C0U, 0x91122000U, 0x9142B000U, 0x913BA000U, 2 },
+    { "px_shift",      A1M2_APPFW_ACC_PX_SHIFT,       0xB0029420U, 0x91122000U, 0x91407800U, 0x913CC000U, 2 },
+    { "compraw_nr",    A1M2_APPFW_ACC_COMPRAW_NR,     0xB0029420U, 0x91122000U, 0x91407800U, 0x913D4000U, 2 },
+    { "compraw_hdr",   A1M2_APPFW_ACC_COMPRAW_HDR,    0xB0029420U, 0x91122000U, 0x91407800U, 0x913F0000U, 2 },
 };
 
 static const setter_spec_t k_setters[] = {
@@ -254,6 +259,22 @@ static const setter_spec_t k_setters[] = {
     { "api_toggle_peak",   A1M2_APPFW_API_TOGGLE_PEAKING,      0xA9BC7BFDU, 0xD2800002U, 0xD2800001U, 0x910003FDU },
     { "inc_lcd_bright",    A1M2_APPFW_INC_LCD_BRIGHT,          0xA9B87BFDU, 0x910003FDU, 0xA90363F7U, 0x910123B7U },
     { "dec_lcd_bright",    A1M2_APPFW_DEC_LCD_BRIGHT,          0xA9B87BFDU, 0x910003FDU, 0xA90363F7U, 0x910123B7U },
+    { "api_norm_abs_foc",  A1M2_APPFW_API_SET_NORM_ABS_FOCUS,  0xA9BA7BFDU, 0xD2800022U, 0x910003FDU, 0xF90013F5U },
+    { "api_norm_rel_foc",  A1M2_APPFW_API_SET_NORM_REL_FOCUS,  0xA9BA7BFDU, 0xD2800022U, 0x910003FDU, 0xF90013F5U },
+    { "api_set_preset_f",  A1M2_APPFW_API_SET_PRESET_FOCUS,    0xA9BA7BFDU, 0xD2800022U, 0x910003FDU, 0xF90013F5U },
+    { "api_load_preset_f", A1M2_APPFW_API_LOAD_PRESET_FOCUS,   0xA9BA7BFDU, 0xD2800022U, 0x910003FDU, 0xF90013F5U },
+    { "api_focus_mag_on",  A1M2_APPFW_API_FOCUS_MAG_X3X6,      0xA9BC7BFDU, 0xD2800002U, 0xD2800001U, 0x910003FDU },
+    { "api_focus_mag_off", A1M2_APPFW_API_FOCUS_MAG_OFF,       0xA9BC7BFDU, 0xD2800002U, 0xD2800001U, 0x910003FDU },
+    { "api_compraw_nr",    A1M2_APPFW_API_SET_COMPRAW_NR_MODE, 0xA9BA7BFDU, 0xD2800022U, 0x910003FDU, 0xF90013F5U },
+    { "api_compraw_nr_n",  A1M2_APPFW_API_SET_COMPRAW_NR_NUM,  0xA9BA7BFDU, 0xD2800022U, 0x910003FDU, 0xF90013F5U },
+    { "api_compraw_hdr",   A1M2_APPFW_API_SET_COMPRAW_HDR_MODE,0xA9BA7BFDU, 0xD2800022U, 0x910003FDU, 0xF90013F5U },
+    { "api_px_shift",      A1M2_APPFW_API_SET_PX_SHIFT,        0xA9BA7BFDU, 0xD2800022U, 0x910003FDU, 0xF90013F5U },
+    { "api_start_fbrk",    A1M2_APPFW_API_START_FOCUS_BRACKET, 0xA9BA7BFDU, 0xD2800022U, 0x910003FDU, 0xF90013F5U },
+    { "api_cancel_fbrk",   A1M2_APPFW_API_CANCEL_FOCUS_BRACKET,0xA9BC7BFDU, 0xD2800002U, 0xD2800001U, 0x910003FDU },
+    { "api_spot_boost",    A1M2_APPFW_API_HOLD_SPOT_BOOST,     0xA9BA7BFDU, 0xD2800022U, 0x910003FDU, 0xF90013F5U },
+    { "vdf_osd_alpha",     A1M2_APPFW_VDF_SET_OSD_ALPHA,       0xA9BD7BFDU, 0x910003FDU, 0xF9000BF3U, 0xAA0103F3U },
+    { "vdf_panel_color",   A1M2_APPFW_VDF_SET_PANEL_COLOR,     0xA9BD7BFDU, 0x528401A2U, 0x910003FDU, 0xF9000BF3U },
+    { "vdf_panel_temp",    A1M2_APPFW_VDF_SET_PANEL_COLOR_TEMP,0xB9400002U, 0x7100145FU, 0x54000061U, 0xB900003FU },
 };
 
 __attribute__((constructor)) static void hui_state_recon_main(void)
@@ -302,7 +323,7 @@ __attribute__((constructor)) static void hui_state_recon_main(void)
         const volatile u32 *ptr = fn();
         u64 pva = (u64)ptr;
         puts_("off="); puthex64(pva >= app_lo ? (pva - app_lo) : 0);
-        if (pva < app_lo + 0x0791C000UL || pva + (u64)a->words_to_dump * 4UL > app_lo + 0x07960000UL ||
+        if (pva < app_lo + 0x0791C000UL || pva + (u64)a->words_to_dump * 4UL > app_lo + 0x07A30000UL ||
             pva + (u64)a->words_to_dump * 4UL > app_dhi || (pva & 3UL) != 0) {
             puts_(" OUT_OF_RANGE\n");
             continue;

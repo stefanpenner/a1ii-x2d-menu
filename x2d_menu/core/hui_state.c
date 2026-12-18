@@ -407,6 +407,8 @@ static const char k_asp_markers[][7]  = { "Off", "2.39:1", "16:9", "4:3", "1:1" 
 static const char k_hui_trig[][10]    = { "MENU Key", "C4 Custom", "Fn Hold" };
 static const char k_usb_modes[][13]   = { "PC Remote", "Mass Storage", "MTP", "UVC Stream" };
 static const char k_pwr_temp[][9]     = { "Standard", "High" };
+static const char k_focus_pull[][10]  = { "Standby", "Mark A", "Pull -> A", "Inf Astro", "Focus Brk" };
+static const char k_osd_alpha[][14]   = { "100% Opaque", "80% Live-View", "65% Ghost" };
 
 static const hui_option_item_t k_multishot_modes[] = {
     {"Off",           "Standard Single/Cont."},
@@ -591,6 +593,12 @@ static void hui_default_camera_state(hui_camera_state_t *c) {
     c->wifi_on           = 0;
     c->usb_mode_idx      = 0; /* PC Remote */
     c->auto_pwr_temp_idx = 1; /* High */
+    c->focus_pull_idx    = 0; /* Standby */
+    c->osd_alpha_idx     = 0; /* 100% Opaque */
+    c->live_hist_valid   = false;
+    c->lens_f_min_idx    = 0;
+    c->lens_f_max_idx    = K_APERTURE_COUNT - 1;
+    c->focus_pos         = 0;
 }
 
 void hui_state_init(hui_state_t *st, const hui_camera_backend_t *backend) {
@@ -761,6 +769,14 @@ static float hui_gauss_approx(float x, float mu, float sigma) {
 void hui_compute_histogram(const hui_state_t *st, uint8_t bins_out[48],
                            bool *shadow_clip, bool *highlight_clip) {
     if (!bins_out) return;
+
+    /* Real live sensor histogram from appFw.so model_data when available */
+    if (st && st->cam.live_hist_valid) {
+        for (int i = 0; i < 48; ++i) bins_out[i] = st->cam.live_hist[i];
+        if (shadow_clip)    *shadow_clip    = (bins_out[0] > 78);
+        if (highlight_clip) *highlight_clip = (bins_out[47] > 78);
+        return;
+    }
 
     /* Exposure shift in bins from EV (-5..+5), Shutter, Aperture, and ISO */
     float ev_stops = st ? ((float)(st->cam.ev_idx - 15) / 3.0f) : 0.0f;
@@ -958,6 +974,8 @@ const char *hui_setting_title(hui_setting_id_t id) {
     case HUI_SET_WIFI_ON:         return "WI-FI RADIO";
     case HUI_SET_USB_MODE:        return "USB CONNECTION";
     case HUI_SET_AUTO_PWR_TEMP:   return "POWER OFF TEMP";
+    case HUI_SET_FOCUS_PULL:      return "CINE FOCUS PULL";
+    case HUI_SET_OSD_ALPHA:       return "LIVE-VIEW OVERLAY";
     default:                      return "";
     }
 }
@@ -1119,6 +1137,8 @@ int hui_setting_count(hui_setting_id_t id) {
     case HUI_SET_HUI_TRIGGER:      return 3;
     case HUI_SET_USB_MODE:         return 4;
     case HUI_SET_AUTO_PWR_TEMP:    return 2;
+    case HUI_SET_FOCUS_PULL:       return 5;
+    case HUI_SET_OSD_ALPHA:        return 3;
     default:
         return hui_setting_is_toggle(id) ? 2 : 0;
     }
@@ -1215,6 +1235,8 @@ static int *hui_setting_ptr(hui_camera_state_t *c, hui_setting_id_t id) {
     case HUI_SET_WIFI_ON:          return &c->wifi_on;
     case HUI_SET_USB_MODE:         return &c->usb_mode_idx;
     case HUI_SET_AUTO_PWR_TEMP:    return &c->auto_pwr_temp_idx;
+    case HUI_SET_FOCUS_PULL:       return &c->focus_pull_idx;
+    case HUI_SET_OSD_ALPHA:        return &c->osd_alpha_idx;
     default:                       return NULL;
     }
 }
@@ -1230,6 +1252,12 @@ bool hui_setting_set(hui_state_t *st, hui_setting_id_t id, int value) {
     if (cnt <= 0) return false;
 
     int clamped = hui_clampi(value, 0, cnt - 1);
+    if (id == HUI_SET_APERTURE &&
+        st->cam.lens_f_min_idx >= 0 &&
+        st->cam.lens_f_max_idx < cnt &&
+        st->cam.lens_f_min_idx <= st->cam.lens_f_max_idx) {
+        clamped = hui_clampi(clamped, st->cam.lens_f_min_idx, st->cam.lens_f_max_idx);
+    }
     int *p = hui_setting_ptr(&st->cam, id);
     if (!p) return false;
     if (*p == clamped) return false;
@@ -1516,6 +1544,8 @@ void hui_setting_format_index(hui_setting_id_t id, int idx, char *out, int cap) 
     case HUI_SET_HUI_TRIGGER:      hui_str_copy(out, cap, k_hui_trig[idx]); break;
     case HUI_SET_USB_MODE:         hui_str_copy(out, cap, k_usb_modes[idx]); break;
     case HUI_SET_AUTO_PWR_TEMP:    hui_str_copy(out, cap, k_pwr_temp[idx]); break;
+    case HUI_SET_FOCUS_PULL:       hui_str_copy(out, cap, k_focus_pull[idx]); break;
+    case HUI_SET_OSD_ALPHA:        hui_str_copy(out, cap, k_osd_alpha[idx]); break;
     default:
         if (hui_setting_is_toggle(id)) {
             hui_str_copy(out, cap, idx ? "On" : "Off");
@@ -2088,6 +2118,7 @@ int hui_l3_sheet_get_items(const hui_state_t *st, hui_l3_sheet_t sheet,
         break;
 
     case HUI_L3_MF_ASSISTS:
+        ADD_SET("Cine Focus Pull",   "Mark A, Pull->A, Inf Astro, Focus Brk",   HUI_SET_FOCUS_PULL);
         ADD_SET("Peaking Level",     "Edge outline strength in manual focus",   HUI_SET_PEAKING_LEVEL);
         ADD_SET("Peaking Color",     "Red, Yellow, Blue or White outline",      HUI_SET_PEAKING_COLOR);
         ADD_SET("Focus Map",         "Live depth-of-field color overlay",       HUI_SET_FOCUS_MAP);
@@ -2127,7 +2158,8 @@ int hui_l3_sheet_get_items(const hui_state_t *st, hui_l3_sheet_t sheet,
         break;
 
     case HUI_L3_DISPLAY_PRO:
-        ADD_SET("UI Theme",          "Obsidian, Sunlight Boost, or Night Red",  HUI_SET_THEME);
+        ADD_SET("UI Theme",          "Obsidian, Sunlight, or HW Night Red",     HUI_SET_THEME);
+        ADD_SET("Live-View Overlay", "100% Opaque, 80% Live-View, 65% Ghost",   HUI_SET_OSD_ALPHA);
         ADD_SET("EVF Refresh Rate",  "60, 120, or 240 fps OLED viewfinder",     HUI_SET_EVF_FPS);
         ADD_SET("Finder / Monitor",  "Auto eye-sensor, EVF only, or LCD only",  HUI_SET_FINDER_MONITOR);
         ADD_SET("Grid Lines",        "Rule of 3rds, Square, or Diagonals",      HUI_SET_GRID_LINES);

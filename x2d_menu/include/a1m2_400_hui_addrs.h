@@ -235,6 +235,11 @@
 #define A1M2_APPFW_ACC_GRID_LINES             0x026982BCUL  /* -> &model_data[+0x01F768] */
 #define A1M2_APPFW_ACC_PEAKING_LEVEL          0x026997D4UL  /* -> &model_data[+0x020B20] */
 #define A1M2_APPFW_ACC_AIRPLANE_MODE          0x0269AE00UL  /* -> &model_data[+0x021E20] */
+#define A1M2_APPFW_ACC_HISTOGRAM_YRGB         0x026C8464UL  /* -> &model_data[+0x100648] (4x256B Y,R,G,B) */
+#define A1M2_APPFW_ACC_NORM_FOCUS_POS         0x026C3B98UL  /* -> &model_data[+0x0ACEE8] (u16 0..65535) */
+#define A1M2_APPFW_ACC_PX_SHIFT               0x02697984UL  /* -> &model_data[+0x01EF30] */
+#define A1M2_APPFW_ACC_COMPRAW_NR             0x026979ACUL  /* -> &model_data[+0x01EF50] */
+#define A1M2_APPFW_ACC_COMPRAW_HDR            0x02697A24UL  /* -> &model_data[+0x01EFC0] */
 
 /* Public model_api singleton handle (initialized by model_api::model_api() @ 0x0238A380):
  * Pass &api_obj in x0 where void *api_obj = (void *)(appfw_base + A1M2_APPFW_MODEL_API_SINGLETON).
@@ -260,6 +265,41 @@
 #define A1M2_APPFW_API_TOGGLE_STEADY_STILL    0x0239EC70UL  /* (&api) */
 #define A1M2_APPFW_API_TOGGLE_STEADY_MOVIE    0x02397908UL  /* (&api) */
 #define A1M2_APPFW_API_TOGGLE_PEAKING         0x02394258UL  /* (&api) */
+
+/* Precision Lens, Focus Pull & Computational Photography APIs [VERIFIED_IN_ELF, 0 Backup_write*] */
+#define A1M2_APPFW_API_SET_NORM_ABS_FOCUS     0x0241E218UL  /* (&api, uint16_t 0..65535; 0xFFFF=inf) */
+#define A1M2_APPFW_API_SET_NORM_REL_FOCUS     0x0241E540UL  /* (&api, int16_t delta) */
+#define A1M2_APPFW_API_SET_PRESET_FOCUS       0x0239E898UL  /* (&api, uint16_t slot 0..2) */
+#define A1M2_APPFW_API_LOAD_PRESET_FOCUS      0x024CC8F8UL  /* (&api, uint16_t slot 0..2) */
+#define A1M2_APPFW_API_FOCUS_MAG_X3X6         0x023B1A34UL  /* (&api) */
+#define A1M2_APPFW_API_FOCUS_MAG_OFF          0x024DB8D8UL  /* (&api) */
+#define A1M2_APPFW_API_SET_COMPRAW_NR_MODE    0x023D22C4UL  /* (&api, uint32_t mode) */
+#define A1M2_APPFW_API_SET_COMPRAW_NR_NUM     0x023D256CUL  /* (&api, uint32_t num_idx) */
+#define A1M2_APPFW_API_SET_COMPRAW_HDR_MODE   0x023D26B8UL  /* (&api, uint32_t mode) */
+#define A1M2_APPFW_API_SET_PX_SHIFT           0x02402810UL  /* (&api, uint32_t mode) */
+#define A1M2_APPFW_API_START_FOCUS_BRACKET    0x024E8F88UL  /* (&api, uint32_t arg) */
+#define A1M2_APPFW_API_CANCEL_FOCUS_BRACKET   0x02490B84UL  /* (&api) */
+#define A1M2_APPFW_API_HOLD_SPOT_BOOST        0x024FCA9CUL  /* (&api, uint32_t on_off) */
+
+/* Hardware VDF Display Pipeline APIs [VERIFIED_IN_ELF, 0 Backup_write*] */
+#define A1M2_APPFW_VDF_SET_OSD_ALPHA          0x0319BE3CUL  /* (const uint8_t *pct_0_100, int32_t *err) */
+#define A1M2_APPFW_VDF_SET_PANEL_COLOR        0x0319CC68UL  /* (const int8_t *tint_1_16, int32_t *err; 8=neutral) */
+#define A1M2_APPFW_VDF_SET_PANEL_COLOR_TEMP   0x0319BF2CUL  /* (const uint32_t *step_0_4, int32_t *err; 2=neutral) */
+
+#define A1M2_GUARD_VDF_OSD_ALPHA_W0           0xA9BD7BFDU
+#define A1M2_GUARD_VDF_OSD_ALPHA_W1           0x910003FDU
+#define A1M2_GUARD_VDF_PANEL_COL_W0           0xA9BD7BFDU
+#define A1M2_GUARD_VDF_PANEL_COL_W1           0x528401A2U
+#define A1M2_GUARD_VDF_PANEL_TEMP_W0          0xB9400002U
+#define A1M2_GUARD_VDF_PANEL_TEMP_W1          0x7100145FU
+#define A1M2_GUARD_HIST_ACC_W0                0x900292A0U
+#define A1M2_GUARD_HIST_ACC_W1                0x91122000U
+#define A1M2_GUARD_BATTERY_ACC_W0             0xD0029460U
+#define A1M2_GUARD_BATTERY_ACC_W1             0xD2983A01U
+#define A1M2_GUARD_F_MIN_ACC_W0               0xB0029440U
+#define A1M2_GUARD_F_MIN_ACC_W1               0x91122000U
+#define A1M2_GUARD_NORM_FOCUS_ACC_W0          0xB00292C0U
+#define A1M2_GUARD_NORM_FOCUS_ACC_W1          0x91122000U
 
 /* Shared prologue guards for public model_api wrappers [VERIFIED_IN_ELF] */
 #define A1M2_GUARD_API2_W0                    0xA9B97BFDU   /* 2-arg wrapper: stp x29,x30,[sp,#-0x70]! */
