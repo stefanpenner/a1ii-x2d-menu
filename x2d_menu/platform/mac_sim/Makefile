@@ -3,7 +3,9 @@ CFLAGS  := -std=c99 -O2 -Wall -Wextra -Werror -I../../core
 SDL_CFG := $(shell sdl2-config --cflags --libs 2>/dev/null || pkg-config --cflags --libs sdl2)
 LDFLAGS := $(SDL_CFG) -lz
 
+ZIG     := $(shell command -v zig 2>/dev/null)
 PYTHON  := /Users/stef/src/ArcaneLantern/a1ii-work/venv/bin/python
+ZIG_CC  := $(if $(ZIG),$(ZIG) cc,$(PYTHON) -m ziglang cc)
 
 CORE_SRCS := \
 	../../core/hui_gfx.c \
@@ -38,7 +40,7 @@ aarch64-check:
 	@mkdir -p build_aarch64
 	@for f in $(CORE_SRCS); do \
 		base=$$(basename $$f .c); \
-		$(PYTHON) -m ziglang cc -target aarch64-linux-gnu -std=c99 -O2 -ffreestanding -fno-builtin \
+		$(ZIG_CC) -target aarch64-linux-gnu -std=c99 -O2 -ffreestanding -fno-builtin \
 			-Wall -Wextra -Werror -I../../core -c $$f -o build_aarch64/$$base.o || exit 1; \
 	done
 	@ls -lh build_aarch64/*.o
