@@ -116,7 +116,7 @@ impl InstallerBridge {
         Self {
             inner: Arc::new(Mutex::new(InstallerSnapshot {
                 running: false,
-                status_line: "Ready. Follow steps 01–05 above, or click Dry-Run Test.".into(),
+                status_line: "Ready. Follow steps 1–5 above, or click Dry-Run Test.".into(),
                 status_ok: None,
                 logs: vec![
                     format!("VoidSony v{} — Supported cameras: {}", env!("CARGO_PKG_VERSION"), bodies.join(", ")),

@@ -32,62 +32,63 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_VSCROLL,
 };
 
-// Client area matches macOS 480 + 878 = 1358 x 728; outer window accounts for Win32 frame
-const INSTALLER_W: i32 = 480;
-const DRAWER_W: i32 = 878;
+// Client area matches macOS 504 + 880 = 1384 x 740
+const INSTALLER_W: i32 = 504;
+const DRAWER_W: i32 = 880;
 const COMPACT_W: i32 = INSTALLER_W + 16;
 const EXPANDED_W: i32 = INSTALLER_W + DRAWER_W + 16;
-const WIN_H: i32 = 766;
-const CLIENT_H: i32 = 728;
+const CLIENT_H: i32 = 740;
+const WIN_H: i32 = CLIENT_H + 38;
+const PAD_X: i32 = 24;
+const COL_W: i32 = INSTALLER_W - PAD_X * 2; // 456
 
 const DRAWER_X: i32 = INSTALLER_W;
 const LCD_X: i32 = DRAWER_X + 24;
-const LCD_Y: i32 = 194;
+const LCD_Y: i32 = 202;
 const LCD_W: i32 = EMU_WIDTH as i32;
 const LCD_H: i32 = EMU_HEIGHT as i32;
 
 const TIMER_ID: usize = 1;
 
-// Refined VoidSony Obsidian Void + Matte Graphite Camera Chassis Palette
 fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
     COLORREF((r as u32) | ((g as u32) << 8) | ((b as u32) << 16))
 }
 
-// SpaceTime Optical Monolith + Steel-Blue Palette (0px Swiss geometry)
-const C_VOID: (u8, u8, u8) = (5, 5, 7);
-const C_CHROME: (u8, u8, u8) = (9, 9, 12);
-const C_CHASSIS: (u8, u8, u8) = (18, 20, 28);
-const C_TOPDECK: (u8, u8, u8) = (13, 15, 22);
-const C_BEZEL: (u8, u8, u8) = (4, 4, 6);
-const C_BEZEL_OUTER: (u8, u8, u8) = (64, 72, 94);
-const C_BEZEL_INNER: (u8, u8, u8) = (30, 34, 46);
-const C_CARBON: (u8, u8, u8) = (16, 17, 23);
-const C_LIFT: (u8, u8, u8) = (24, 26, 36);
-const C_PRESS: (u8, u8, u8) = (34, 38, 52);
-const C_HAIRLINE: (u8, u8, u8) = (29, 31, 41);
-const C_EDGE_BRIGHT: (u8, u8, u8) = (62, 68, 86);
-const C_EDGE_PRESS: (u8, u8, u8) = (104, 116, 146);
+// SpaceTime Optical Monolith + Steel-Blue Palette (0px flush Swiss surfaces)
+const C_BG: (u8, u8, u8) = (7, 8, 11);
+const C_CHROME: (u8, u8, u8) = (10, 11, 15);
+const C_SURFACE: (u8, u8, u8) = (15, 17, 23);
+const C_HOVER: (u8, u8, u8) = (22, 25, 34);
+const C_PRESS: (u8, u8, u8) = (30, 34, 46);
+const C_SEAM: (u8, u8, u8) = (25, 28, 37);
+const C_BORDER: (u8, u8, u8) = (36, 40, 52);
+const C_BORDER_HOVER: (u8, u8, u8) = (64, 72, 94);
 
-const C_ACCENT: (u8, u8, u8) = (122, 162, 240);
-const C_ACCENT_SOFT: (u8, u8, u8) = (76, 107, 166);
-const C_ACCENT_HOVER: (u8, u8, u8) = (150, 184, 248);
-const C_ACCENT_WASH: (u8, u8, u8) = (17, 24, 38);
-const C_ACCENT_CTA_BG: (u8, u8, u8) = (19, 28, 46);
-const C_ACCENT_CTA_HOVER: (u8, u8, u8) = (27, 41, 66);
-const C_ACCENT_CTA_PRESS: (u8, u8, u8) = (36, 54, 86);
+const C_CHASSIS: (u8, u8, u8) = (17, 19, 26);
+const C_CHASSIS_DECK: (u8, u8, u8) = (12, 14, 20);
+const C_BEZEL: (u8, u8, u8) = (3, 3, 5);
+const C_BEZEL_OUTER: (u8, u8, u8) = (56, 63, 82);
+const C_BEZEL_INNER: (u8, u8, u8) = (26, 29, 38);
 
-const C_INK_PRIMARY: (u8, u8, u8) = (245, 245, 247);
-const C_INK_SECOND: (u8, u8, u8) = (161, 164, 178);
-const C_INK_TERTIARY: (u8, u8, u8) = (113, 117, 132);
+const C_BLUE: (u8, u8, u8) = (122, 162, 240);
+const C_BLUE_BTN: (u8, u8, u8) = (44, 74, 128);
+const C_BLUE_BTN_HOVER: (u8, u8, u8) = (54, 90, 152);
+const C_BLUE_BTN_PRESS: (u8, u8, u8) = (36, 62, 108);
+const C_BLUE_BTN_EDGE: (u8, u8, u8) = (82, 122, 194);
+const C_BLUE_SEL_BG: (u8, u8, u8) = (18, 25, 40);
+const C_BLUE_SEL_EDGE: (u8, u8, u8) = (68, 98, 154);
 
-const C_GREEN: (u8, u8, u8) = (110, 207, 176);
-const C_GREEN_WASH: (u8, u8, u8) = (13, 30, 26);
-const C_GREEN_EDGE: (u8, u8, u8) = (44, 102, 86);
-const C_AMBER: (u8, u8, u8) = (240, 208, 112);
+const C_INK_1: (u8, u8, u8) = (244, 245, 248);
+const C_INK_2: (u8, u8, u8) = (164, 169, 184);
+const C_INK_3: (u8, u8, u8) = (106, 112, 128);
+const C_INK_4: (u8, u8, u8) = (74, 80, 96);
+
+const C_SAGE: (u8, u8, u8) = (110, 207, 176);
+const C_WARM: (u8, u8, u8) = (240, 208, 112);
 const C_RED: (u8, u8, u8) = (224, 105, 102);
-const C_RED_WASH: (u8, u8, u8) = (34, 15, 17);
-const C_RED_EDGE: (u8, u8, u8) = (116, 46, 48);
-const C_RED_ACTIVE: (u8, u8, u8) = (178, 48, 50);
+const C_RED_BG: (u8, u8, u8) = (36, 16, 18);
+const C_RED_EDGE: (u8, u8, u8) = (118, 48, 50);
+const C_RED_ACTIVE: (u8, u8, u8) = (176, 48, 50);
 
 fn c(t: (u8, u8, u8)) -> COLORREF {
     rgb(t.0, t.1, t.2)
@@ -99,18 +100,20 @@ fn wide(s: &str) -> Vec<u16> {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum BtnStyle {
-    Default,
+    Ghost,
+    Segment,
     Primary,
-    Subtle,
-    Green,
-    Danger,
-    MenuKey,
+    CamKey,
+    CamSubtle,
+    CamMenu,
+    CamDanger,
 }
 
 #[derive(Clone)]
 struct UiButton {
     rect: RECT,
     label: String,
+    subtitle: Option<String>,
     kind: BtnKind,
     style: BtnStyle,
     in_drawer: bool,
@@ -159,10 +162,9 @@ struct WinState {
     log_brush: HBRUSH,
     font_brand: HFONT,
     font_cta: HFONT,
-    font_bold: HFONT,
+    font_medium: HFONT,
     font_ui: HFONT,
-    font_micro: HFONT,
-    font_cam: HFONT,
+    font_caption: HFONT,
     font_mono: HFONT,
     font_mono_bold: HFONT,
     last_log_count: usize,
@@ -182,6 +184,7 @@ fn build_buttons() -> Vec<UiButton> {
                    w: i32,
                    h: i32,
                    label: &str,
+                   subtitle: Option<&str>,
                    kind: BtnKind,
                    style: BtnStyle,
                    in_drawer: bool| {
@@ -193,86 +196,98 @@ fn build_buttons() -> Vec<UiButton> {
                 bottom: y + h,
             },
             label: label.to_string(),
+            subtitle: subtitle.map(|s| s.to_string()),
             kind,
             style,
             in_drawer,
         });
     };
 
-    // Main Installer Column (0..480)
-    add(INSTALLER_W - 196, 9, 108, 26, "EMULATOR >", BtnKind::ToggleDrawer, BtnStyle::Default, false);
-    add(INSTALLER_W - 84, 9, 68, 26, "UPDATES", BtnKind::CheckUpdates, BtnStyle::Subtle, false);
+    // Main Installer Column (0..504)
+    add(INSTALLER_W - 182, 9, 96, 28, "Emulator", None, BtnKind::ToggleDrawer, BtnStyle::Ghost, false);
+    add(INSTALLER_W - 82, 9, 66, 28, "Updates", None, BtnKind::CheckUpdates, BtnStyle::Ghost, false);
 
+    // Unified 3-cell segmented camera picker
     let bodies = all_bodies();
-    let gap = 6;
-    let bw = (440 - ((bodies.len().saturating_sub(1) as i32) * gap)) / bodies.len().max(1) as i32;
+    let count = bodies.len().max(1) as i32;
+    let cell_w = (COL_W - (count + 1)) / count;
     for (i, b) in bodies.iter().enumerate() {
-        let lbl = match b.id {
-            "a1m2_400" => "a1 II · 4.00",
-            "a1_400" => "a1 · 4.00",
-            "a7r5_400" => "a7R V · 4.00",
-            _ => b.name,
+        let (title, sub) = match b.id {
+            "a1m2_400" => ("Sony a1 II", "ILCE-1M2 · 4.00"),
+            "a1_400" => ("Sony a1", "ILCE-1 · 4.00"),
+            "a7r5_400" => ("Sony a7R V", "ILCE-7RM5 · 4.00"),
+            _ => (b.name, b.model),
         };
-        add(20 + (i as i32) * (bw + gap), 300, bw, 38, lbl, BtnKind::Body(b.id), BtnStyle::Default, false);
+        let x = PAD_X + 1 + (i as i32) * (cell_w + 1);
+        let w = if (i as i32) + 1 == count { (PAD_X + COL_W - 1) - x } else { cell_w };
+        add(x, 325, w, 48, title, Some(sub), BtnKind::Body(b.id), BtnStyle::Segment, false);
     }
 
-    add(20, 400, 440, 44, "INSTALL VOIDSONY", BtnKind::Act(Action::Install), BtnStyle::Primary, false);
-    let tw = (440 - 12) / 3;
-    add(20, 450, tw, 34, "CHECK CAMERA", BtnKind::Act(Action::Check), BtnStyle::Default, false);
-    add(26 + tw, 450, tw, 34, "RESTORE SONY", BtnKind::Act(Action::Revert), BtnStyle::Default, false);
-    add(32 + 2 * tw, 450, tw, 34, "DRY-RUN TEST", BtnKind::Act(Action::DryRunInstall), BtnStyle::Green, false);
+    add(PAD_X, 424, COL_W, 44, "Install VoidSony", None, BtnKind::Act(Action::Install), BtnStyle::Primary, false);
 
-    // Collapsible Camera Emulator Drawer (x = DRAWER_X..DRAWER_X+864)
+    let sec_w = (COL_W - 4) / 3;
+    let sec_items = [
+        ("Check Camera", BtnKind::Act(Action::Check)),
+        ("Restore Sony", BtnKind::Act(Action::Revert)),
+        ("Dry-Run Test", BtnKind::Act(Action::DryRunInstall)),
+    ];
+    for (i, (lbl, k)) in sec_items.iter().enumerate() {
+        let x = PAD_X + 1 + (i as i32) * (sec_w + 1);
+        let w = if i == 2 { (PAD_X + COL_W - 1) - x } else { sec_w };
+        add(x, 477, w, 32, lbl, None, *k, BtnStyle::Segment, false);
+    }
+
+    // Collapsible Camera Simulator Drawer (x = DRAWER_X..DRAWER_X+880)
     let dx = DRAWER_X;
-    add(dx + DRAWER_W - 224, 9, 72, 26, "16-BIT", BtnKind::ToggleOsd16, BtnStyle::Subtle, true);
-    add(dx + DRAWER_W - 146, 9, 66, 26, "THEME", BtnKind::CamTheme, BtnStyle::Subtle, true);
-    add(dx + DRAWER_W - 74, 9, 58, 26, "RESET", BtnKind::ResetEmu, BtnStyle::Subtle, true);
+    add(dx + DRAWER_W - 224, 9, 80, 28, "16-bit OSD", None, BtnKind::ToggleOsd16, BtnStyle::Ghost, true);
+    add(dx + DRAWER_W - 138, 9, 62, 28, "Theme", None, BtnKind::CamTheme, BtnStyle::Ghost, true);
+    add(dx + DRAWER_W - 72, 9, 56, 28, "Reset", None, BtnKind::ResetEmu, BtnStyle::Ghost, true);
 
-    // TOP PLATE ZONE 1: Left Shoulder Dials
-    add(dx + 16, 74, 84, 36, "DRIVE", BtnKind::CamDrive, BtnStyle::Subtle, true);
-    add(dx + 105, 74, 84, 36, "FOCUS", BtnKind::CamFocus, BtnStyle::Subtle, true);
-    add(dx + 194, 74, 84, 36, "C3", BtnKind::CamC(3), BtnStyle::Default, true);
-    add(dx + 16, 116, 128, 36, "MODE · M", BtnKind::CamMode, BtnStyle::Default, true);
-    add(dx + 150, 116, 128, 36, "STILL", BtnKind::CamStillMov, BtnStyle::Default, true);
+    // TOP PLATE ZONE 1: Left Dials
+    add(dx + 18, 77, 84, 36, "Drive", None, BtnKind::CamDrive, BtnStyle::CamSubtle, true);
+    add(dx + 107, 77, 84, 36, "Focus", None, BtnKind::CamFocus, BtnStyle::CamSubtle, true);
+    add(dx + 196, 77, 82, 36, "C3", None, BtnKind::CamC(3), BtnStyle::CamKey, true);
+    add(dx + 18, 119, 128, 36, "Mode: M", None, BtnKind::CamMode, BtnStyle::CamKey, true);
+    add(dx + 151, 119, 127, 36, "Still", None, BtnKind::CamStillMov, BtnStyle::CamKey, true);
 
     // TOP PLATE ZONE 2: Top Center / EVF
-    add(dx + 302, 74, 92, 36, "MENU", BtnKind::Emu(HuiEvt::BtnMenu), BtnStyle::MenuKey, true);
-    add(dx + 399, 74, 78, 36, "REC", BtnKind::CamRec, BtnStyle::Danger, true);
-    add(dx + 482, 74, 70, 36, "PWR ON", BtnKind::CamPower, BtnStyle::Subtle, true);
-    add(dx + 302, 116, 80, 36, "FIND", BtnKind::CamFind, BtnStyle::Subtle, true);
-    add(dx + 387, 116, 82, 36, "MR 1-4", BtnKind::CamProfiles, BtnStyle::Subtle, true);
-    add(dx + 474, 116, 78, 36, "C5", BtnKind::CamC(5), BtnStyle::Default, true);
+    add(dx + 302, 77, 90, 36, "MENU", None, BtnKind::Emu(HuiEvt::BtnMenu), BtnStyle::CamMenu, true);
+    add(dx + 397, 77, 78, 36, "● Rec", None, BtnKind::CamRec, BtnStyle::CamDanger, true);
+    add(dx + 480, 77, 72, 36, "Power On", None, BtnKind::CamPower, BtnStyle::CamSubtle, true);
+    add(dx + 302, 119, 80, 36, "Find", None, BtnKind::CamFind, BtnStyle::CamSubtle, true);
+    add(dx + 387, 119, 82, 36, "MR 1-4", None, BtnKind::CamProfiles, BtnStyle::CamSubtle, true);
+    add(dx + 474, 119, 78, 36, "C5", None, BtnKind::CamC(5), BtnStyle::CamKey, true);
 
-    // TOP PLATE ZONE 3: Shutter & Exposure Deck
-    add(dx + 576, 74, 68, 36, "EV +", BtnKind::CamEv, BtnStyle::Subtle, true);
-    add(dx + 649, 74, 68, 36, "ISO +", BtnKind::CamIso, BtnStyle::Subtle, true);
-    add(dx + 722, 74, 68, 36, "C1", BtnKind::CamC(1), BtnStyle::Default, true);
-    add(dx + 795, 74, 67, 36, "C2", BtnKind::CamC(2), BtnStyle::Default, true);
-    add(dx + 576, 116, 102, 36, "HALF", BtnKind::CamHalf, BtnStyle::Default, true);
-    add(dx + 683, 116, 179, 36, "SHUTTER", BtnKind::CamShutter, BtnStyle::Primary, true);
+    // TOP PLATE ZONE 3: Shutter & Exposure
+    add(dx + 576, 77, 68, 36, "EV +", None, BtnKind::CamEv, BtnStyle::CamSubtle, true);
+    add(dx + 649, 77, 68, 36, "ISO +", None, BtnKind::CamIso, BtnStyle::CamSubtle, true);
+    add(dx + 722, 77, 68, 36, "C1", None, BtnKind::CamC(1), BtnStyle::CamKey, true);
+    add(dx + 795, 77, 67, 36, "C2", None, BtnKind::CamC(2), BtnStyle::CamKey, true);
+    add(dx + 576, 119, 102, 36, "Half-Press", None, BtnKind::CamHalf, BtnStyle::CamKey, true);
+    add(dx + 683, 119, 179, 36, "Shutter", None, BtnKind::CamShutter, BtnStyle::Primary, true);
 
-    // RIGHT REAR GRIP: Dials, Thumb Focus, 3x3 Cross D-Pad, Lower Rear
-    add(dx + 694, 206, 76, 30, "-", BtnKind::Emu(HuiEvt::DialFrontCcw), BtnStyle::Subtle, true);
-    add(dx + 776, 206, 76, 30, "+", BtnKind::Emu(HuiEvt::DialFrontCw), BtnStyle::Subtle, true);
-    add(dx + 694, 262, 76, 30, "-", BtnKind::Emu(HuiEvt::DialRearCcw), BtnStyle::Subtle, true);
-    add(dx + 776, 262, 76, 30, "+", BtnKind::Emu(HuiEvt::DialRearCw), BtnStyle::Subtle, true);
+    // RIGHT REAR GRIP
+    add(dx + 694, 212, 76, 30, "-", None, BtnKind::Emu(HuiEvt::DialFrontCcw), BtnStyle::CamSubtle, true);
+    add(dx + 776, 212, 76, 30, "+", None, BtnKind::Emu(HuiEvt::DialFrontCw), BtnStyle::CamSubtle, true);
+    add(dx + 694, 267, 76, 30, "-", None, BtnKind::Emu(HuiEvt::DialRearCcw), BtnStyle::CamSubtle, true);
+    add(dx + 776, 267, 76, 30, "+", None, BtnKind::Emu(HuiEvt::DialRearCw), BtnStyle::CamSubtle, true);
 
-    add(dx + 694, 315, 76, 33, "AF-ON", BtnKind::CamAfOn, BtnStyle::Default, true);
-    add(dx + 776, 315, 76, 33, "AEL", BtnKind::CamAel, BtnStyle::Default, true);
-    add(dx + 694, 354, 76, 33, "Fn", BtnKind::Emu(HuiEvt::BtnFn), BtnStyle::Default, true);
-    add(dx + 776, 354, 76, 33, "DISP", BtnKind::Emu(HuiEvt::BtnDisp), BtnStyle::Default, true);
+    add(dx + 694, 320, 76, 33, "AF-ON", None, BtnKind::CamAfOn, BtnStyle::CamKey, true);
+    add(dx + 776, 320, 76, 33, "AEL", None, BtnKind::CamAel, BtnStyle::CamKey, true);
+    add(dx + 694, 359, 76, 33, "Fn", None, BtnKind::Emu(HuiEvt::BtnFn), BtnStyle::CamKey, true);
+    add(dx + 776, 359, 76, 33, "DISP", None, BtnKind::Emu(HuiEvt::BtnDisp), BtnStyle::CamKey, true);
 
-    // Physical 3x3 Control Wheel / D-Pad Cross
-    add(dx + 749, 411, 48, 36, "^", BtnKind::CamWheel(0), BtnStyle::Default, true);
-    add(dx + 695, 452, 48, 36, "<", BtnKind::CamWheel(3), BtnStyle::Default, true);
-    add(dx + 749, 452, 48, 36, "OK", BtnKind::Emu(HuiEvt::BtnCenter), BtnStyle::MenuKey, true);
-    add(dx + 803, 452, 48, 36, ">", BtnKind::CamWheel(1), BtnStyle::Default, true);
-    add(dx + 749, 493, 48, 36, "v", BtnKind::CamWheel(2), BtnStyle::Default, true);
+    // 3x3 Cross D-Pad
+    add(dx + 749, 416, 48, 36, "^", None, BtnKind::CamWheel(0), BtnStyle::CamKey, true);
+    add(dx + 695, 457, 48, 36, "<", None, BtnKind::CamWheel(3), BtnStyle::CamKey, true);
+    add(dx + 749, 457, 48, 36, "OK", None, BtnKind::Emu(HuiEvt::BtnCenter), BtnStyle::CamMenu, true);
+    add(dx + 803, 457, 48, 36, ">", None, BtnKind::CamWheel(1), BtnStyle::CamKey, true);
+    add(dx + 749, 498, 48, 36, "v", None, BtnKind::CamWheel(2), BtnStyle::CamKey, true);
 
-    // Lower Rear Buttons
-    add(dx + 694, 554, 76, 34, "PLAY", BtnKind::CamPlay, BtnStyle::Default, true);
-    add(dx + 776, 554, 76, 34, "C4", BtnKind::CamC(4), BtnStyle::Default, true);
-    add(dx + 694, 595, 158, 34, "BACK", BtnKind::Emu(HuiEvt::BtnTrash), BtnStyle::Subtle, true);
+    // Lower Rear
+    add(dx + 694, 559, 76, 34, "Play", None, BtnKind::CamPlay, BtnStyle::CamKey, true);
+    add(dx + 776, 559, 76, 34, "C4", None, BtnKind::CamC(4), BtnStyle::CamKey, true);
+    add(dx + 694, 600, 158, 34, "Back", None, BtnKind::Emu(HuiEvt::BtnTrash), BtnStyle::CamSubtle, true);
 
     btns
 }
@@ -285,7 +300,6 @@ fn fill_solid(hdc: HDC, l: i32, t: i32, r: i32, b: i32, col: COLORREF) {
     }
 }
 
-/// Sharp 0px VoidSony rectangle with 1px solid border (no rounded corners).
 fn draw_sharp_box(hdc: HDC, r: RECT, fill: COLORREF, border: COLORREF) {
     unsafe {
         let br = CreateSolidBrush(fill);
@@ -329,22 +343,22 @@ fn is_button_active(st: &WinState, kind: BtnKind) -> bool {
 fn button_label(st: &WinState, btn: &UiButton) -> String {
     match btn.kind {
         BtnKind::ToggleDrawer => {
-            if st.drawer_open { "< EMULATOR".into() } else { "EMULATOR >".into() }
+            if st.drawer_open { "Hide Emulator".into() } else { "Emulator".into() }
         }
         BtnKind::CamMode => match st.emu.shoot_mode() {
-            0 => "MODE · P".into(),
-            1 => "MODE · A".into(),
-            2 => "MODE · S".into(),
-            3 => "MODE · M".into(),
-            _ => "MODE · MR".into(),
+            0 => "Mode: P".into(),
+            1 => "Mode: A".into(),
+            2 => "Mode: S".into(),
+            3 => "Mode: M".into(),
+            _ => "Mode: MR".into(),
         },
         BtnKind::CamStillMov => match st.emu.still_movie_pos() {
-            0 => "STILL".into(),
-            1 => "MOVIE".into(),
+            0 => "Still".into(),
+            1 => "Movie".into(),
             _ => "S&Q".into(),
         },
         BtnKind::CamPower => {
-            if st.emu.is_power_on() { "PWR ON".into() } else { "PWR OFF".into() }
+            if st.emu.is_power_on() { "Power On".into() } else { "Power Off".into() }
         }
         _ => btn.label.clone(),
     }
@@ -356,208 +370,122 @@ fn paint_window(hwnd: HWND, st: &mut WinState) {
         let hdc = BeginPaint(hwnd, &mut ps);
 
         let cur_w = if st.drawer_open { INSTALLER_W + DRAWER_W } else { INSTALLER_W };
-        fill_solid(hdc, 0, 0, cur_w, CLIENT_H, c(C_VOID));
+        fill_solid(hdc, 0, 0, cur_w, CLIENT_H, c(C_BG));
 
-        // Top Command Bar (y = 0..44)
-        fill_solid(hdc, 0, 0, INSTALLER_W, 44, c(C_CHROME));
-        fill_solid(hdc, 0, 44, INSTALLER_W, 45, c(C_HAIRLINE));
-        draw_text(
-            hdc,
-            RECT { left: 20, top: 8, right: 150, bottom: 36 },
-            "VOIDSONY",
-            c(C_INK_PRIMARY),
-            st.font_brand,
-            DT_LEFT.0,
-        );
-        draw_text(
-            hdc,
-            RECT { left: 136, top: 12, right: 220, bottom: 34 },
-            concat!("v", env!("CARGO_PKG_VERSION")),
-            c(C_INK_TERTIARY),
-            st.font_mono,
-            DT_LEFT.0,
-        );
+        // Title Bar (y = 0..46)
+        fill_solid(hdc, 0, 0, INSTALLER_W, 46, c(C_CHROME));
+        fill_solid(hdc, 0, 46, INSTALLER_W, 47, c(C_SEAM));
+        draw_text(hdc, RECT { left: PAD_X, top: 8, right: 120, bottom: 38 }, "VoidSony", c(C_INK_1), st.font_brand, DT_LEFT.0);
+        draw_text(hdc, RECT { left: 102, top: 11, right: 180, bottom: 37 }, env!("CARGO_PKG_VERSION"), c(C_INK_3), st.font_mono, DT_LEFT.0);
 
-        // Live USB Telemetry Strip (y = 45..80)
+        // Live USB Status Strip (y = 47..88)
         let snap = st.bridge.snapshot();
         let wrong_mode = !snap.usb.connected && snap.usb.summary.contains("USB Mode");
-        let (usb_txt, usb_col, bar_col) = if snap.usb.connected {
-            (format!("● {}", snap.usb.summary.to_uppercase()), c(C_GREEN), c(C_GREEN))
+        let (left_txt, right_txt, left_col, right_col, dot_col) = if snap.usb.connected {
+            let cam_name = snap
+                .usb
+                .detected_body_id
+                .and_then(|id| find_body(id).ok())
+                .map(|b| format!("{} connected", b.name))
+                .unwrap_or_else(|| "Sony camera connected".into());
+            let mode_str = if snap.usb.summary.contains("Service") { "Service Mode · Ready" } else { "USB Mass Storage · Ready" };
+            (cam_name, mode_str, c(C_INK_1), c(C_SAGE), c(C_SAGE))
         } else if wrong_mode {
-            (format!("▲ {}", snap.usb.summary), c(C_AMBER), c(C_AMBER))
+            ("Camera found in wrong USB mode".into(), "Switch to Mass Storage", c(C_WARM), c(C_WARM), c(C_WARM))
         } else {
-            ("○ CONNECT CAMERA VIA USB (MASS STORAGE)".into(), c(C_INK_TERTIARY), c(C_HAIRLINE))
+            ("No camera connected".into(), "USB Mass Storage", c(C_INK_2), c(C_INK_3), c(C_INK_4))
         };
-        fill_solid(hdc, 0, 45, 3, 80, bar_col);
-        draw_text(
-            hdc,
-            RECT { left: 18, top: 45, right: INSTALLER_W - 18, bottom: 80 },
-            &usb_txt,
-            usb_col,
-            st.font_mono_bold,
-            DT_LEFT.0,
-        );
-        fill_solid(hdc, 0, 80, INSTALLER_W, 81, c(C_HAIRLINE));
+        fill_solid(hdc, PAD_X, 64, PAD_X + 6, 70, dot_col);
+        draw_text(hdc, RECT { left: PAD_X + 14, top: 47, right: PAD_X + 260, bottom: 88 }, &left_txt, left_col, st.font_medium, DT_LEFT.0);
+        draw_text(hdc, RECT { left: PAD_X + 260, top: 47, right: PAD_X + COL_W, bottom: 88 }, right_txt, right_col, st.font_caption, DT_RIGHT.0);
+        fill_solid(hdc, 0, 88, INSTALLER_W, 89, c(C_SEAM));
 
-        // Section 01: ASD-STE100 Swiss Checklist (y = 81..266)
-        draw_text(
-            hdc,
-            RECT { left: 20, top: 92, right: 240, bottom: 108 },
-            "01 / HOW TO INSTALL",
-            c(C_ACCENT),
-            st.font_micro,
-            DT_LEFT.0,
-        );
-        draw_text(
-            hdc,
-            RECT { left: 240, top: 92, right: 460, bottom: 108 },
-            "RAM-ONLY · ZERO FLASH",
-            c(C_INK_TERTIARY),
-            st.font_micro,
-            DT_RIGHT.0,
-        );
-        let ste_steps: [(&str, &str, &str); 5] = [
-            ("01", "Check version", "Confirm Ver. 4.00 in Setup -> Version."),
-            ("02", "Set USB mode", "Select USB Connection Mode -> Mass Storage."),
-            ("03", "Connect camera", "Set STILL mode. Plug in the USB cable."),
-            ("04", "Check & install", "Select camera below. Click Check, then Install."),
-            ("05", "Use or remove", "MENU = VoidSony · Hold = Sony · Battery 10s."),
+        // Setup Steps (ASD-STE100, y = 89..286)
+        draw_text(hdc, RECT { left: PAD_X, top: 102, right: 200, bottom: 120 }, "Setup", c(C_INK_3), st.font_caption, DT_LEFT.0);
+        draw_text(hdc, RECT { left: 200, top: 102, right: PAD_X + COL_W, bottom: 120 }, "RAM-only · Zero flash writes", c(C_INK_3), st.font_caption, DT_RIGHT.0);
+        let ste_steps = [
+            ("1", "Confirm firmware Ver. 4.00 in Setup -> Version."),
+            ("2", "Set USB Connection Mode to Mass Storage."),
+            ("3", "Switch camera to STILL and connect USB."),
+            ("4", "Select your camera below, then click Check or Install."),
+            ("5", "Unplug USB. Press MENU for VoidSony, or pull battery 10 s."),
         ];
-        for (i, (num, title, desc)) in ste_steps.iter().enumerate() {
-            let y = 116 + (i as i32) * 28;
-            draw_text(hdc, RECT { left: 20, top: y, right: 46, bottom: y + 20 }, num, c(C_ACCENT), st.font_mono_bold, DT_LEFT.0);
-            draw_text(hdc, RECT { left: 48, top: y, right: 160, bottom: y + 20 }, title, c(C_INK_PRIMARY), st.font_bold, DT_LEFT.0);
-            draw_text(hdc, RECT { left: 162, top: y, right: 464, bottom: y + 20 }, desc, c(C_INK_SECOND), st.font_ui, DT_LEFT.0);
+        for (i, (num, line)) in ste_steps.iter().enumerate() {
+            let y = 128 + (i as i32) * 29;
+            draw_text(hdc, RECT { left: PAD_X, top: y, right: PAD_X + 18, bottom: y + 20 }, num, c(C_BLUE), st.font_mono_bold, DT_LEFT.0);
+            draw_text(hdc, RECT { left: PAD_X + 22, top: y, right: PAD_X + COL_W, bottom: y + 20 }, line, c(C_INK_2), st.font_ui, DT_LEFT.0);
         }
-        fill_solid(hdc, 0, 266, INSTALLER_W, 267, c(C_HAIRLINE));
+        fill_solid(hdc, 0, 286, INSTALLER_W, 287, c(C_SEAM));
 
-        // Section 02: Select Camera Body (y = 267..368)
-        draw_text(
-            hdc,
-            RECT { left: 20, top: 277, right: 260, bottom: 293 },
-            "02 / SELECT CAMERA",
-            c(C_INK_TERTIARY),
-            st.font_micro,
-            DT_LEFT.0,
-        );
+        // Camera Body Section (y = 287..408)
+        draw_text(hdc, RECT { left: PAD_X, top: 300, right: 200, bottom: 318 }, "Camera", c(C_INK_3), st.font_caption, DT_LEFT.0);
+        // Hairline backing for flush 3-cell segmented control
+        fill_solid(hdc, PAD_X, 324, PAD_X + COL_W, 374, c(C_BORDER));
+
         if let Ok(body) = find_body(st.selected_body) {
             let (badge, col) = match body.status {
-                "recon_verified" | "hardware_verified" => {
-                    ("● Verified on physical camera · Firmware 4.00 · RAM-only", c(C_GREEN))
-                }
-                "emulated" => (
-                    "● Emulated only (Firmware 4.00) — click Check Camera first",
-                    c(C_AMBER),
-                ),
-                _ => ("● Experimental · Firmware 4.00", c(C_INK_SECOND)),
+                "recon_verified" | "hardware_verified" => ("Verified on physical camera · Firmware 4.00 · RAM-only", c(C_SAGE)),
+                "emulated" => ("Emulated only (Firmware 4.00) — run Check Camera first", c(C_WARM)),
+                _ => ("Experimental · Firmware 4.00", c(C_INK_2)),
             };
-            draw_text(
-                hdc,
-                RECT { left: 20, top: 344, right: 460, bottom: 362 },
-                badge,
-                col,
-                st.font_ui,
-                DT_LEFT.0,
-            );
+            draw_text(hdc, RECT { left: PAD_X, top: 380, right: PAD_X + COL_W, bottom: 398 }, badge, col, st.font_caption, DT_LEFT.0);
         }
-        fill_solid(hdc, 0, 368, INSTALLER_W, 369, c(C_HAIRLINE));
+        fill_solid(hdc, 0, 408, INSTALLER_W, 409, c(C_SEAM));
 
-        // Section 03: Load to Camera RAM (y = 369..496)
-        draw_text(
-            hdc,
-            RECT { left: 20, top: 379, right: 260, bottom: 395 },
-            "03 / LOAD TO CAMERA RAM",
-            c(C_INK_TERTIARY),
-            st.font_micro,
-            DT_LEFT.0,
-        );
-        fill_solid(hdc, 0, 496, INSTALLER_W, 497, c(C_HAIRLINE));
+        // Hairline backing for unified 3-cell secondary action strip
+        fill_solid(hdc, PAD_X, 476, PAD_X + COL_W, 510, c(C_BORDER));
+        fill_solid(hdc, 0, 526, INSTALLER_W, 527, c(C_SEAM));
 
-        // Activity Log header + Live status
-        draw_text(
-            hdc,
-            RECT { left: 20, top: 506, right: 200, bottom: 520 },
-            "ACTIVITY LOG",
-            c(C_INK_TERTIARY),
-            st.font_micro,
-            DT_LEFT.0,
-        );
+        // Flush Full-Bleed Activity Log Drawer (y = 527..740)
+        fill_solid(hdc, 0, 527, INSTALLER_W, CLIENT_H, c(C_CHROME));
+        draw_text(hdc, RECT { left: PAD_X, top: 536, right: 200, bottom: 554 }, "Activity", c(C_INK_3), st.font_caption, DT_LEFT.0);
         let st_col = match snap.status_ok {
-            Some(true) => c(C_GREEN),
+            Some(true) => c(C_SAGE),
             Some(false) => c(C_RED),
-            None if snap.running => c(C_AMBER),
-            None => c(C_INK_SECOND),
+            None if snap.running => c(C_WARM),
+            None => c(C_INK_2),
         };
-        draw_text(
-            hdc,
-            RECT { left: 20, top: 523, right: 460, bottom: 543 },
-            &snap.status_line,
-            st_col,
-            st.font_bold,
-            DT_LEFT.0,
-        );
-        // Sharp 1px frame around console EDIT well
-        draw_sharp_box(
-            hdc,
-            RECT { left: 19, top: 547, right: 461, bottom: 711 },
-            c(C_CHROME),
-            c(C_HAIRLINE),
-        );
+        draw_text(hdc, RECT { left: PAD_X, top: 555, right: PAD_X + COL_W, bottom: 575 }, &snap.status_line, st_col, st.font_ui, DT_LEFT.0);
+        fill_solid(hdc, PAD_X, 582, PAD_X + COL_W, 583, c(C_SEAM));
 
         // =====================================================================
-        // RIGHT DRAWER: Matte Graphite Camera Body + Recessed LCD Monitor
+        // RIGHT DRAWER: Camera-Body Simulator + Recessed Optical Monitor
         // =====================================================================
         if st.drawer_open {
             let dx = DRAWER_X;
             fill_solid(hdc, dx + 1, 0, dx + DRAWER_W, CLIENT_H, c(C_CHASSIS));
-            // Vertical 1px separator
-            fill_solid(hdc, dx, 0, dx + 1, CLIENT_H, c(C_HAIRLINE));
+            fill_solid(hdc, dx, 0, dx + 1, CLIENT_H, c(C_SEAM));
 
-            // Drawer Header Bar (y = 0..44)
-            fill_solid(hdc, dx + 1, 0, dx + DRAWER_W, 44, c(C_CHROME));
-            fill_solid(hdc, dx + 1, 44, dx + DRAWER_W, 45, c(C_HAIRLINE));
-            draw_text(
-                hdc,
-                RECT { left: dx + 16, top: 10, right: dx + 190, bottom: 34 },
-                "CAMERA SIMULATOR",
-                c(C_INK_PRIMARY),
-                st.font_micro,
-                DT_LEFT.0,
-            );
-            draw_text(
-                hdc,
-                RECT { left: dx + 186, top: 10, right: dx + 360, bottom: 34 },
-                "640x480 LIVE C99",
-                c(C_INK_TERTIARY),
-                st.font_mono,
-                DT_LEFT.0,
-            );
+            // Drawer Header Bar (y = 0..46)
+            fill_solid(hdc, dx + 1, 0, dx + DRAWER_W, 46, c(C_CHROME));
+            fill_solid(hdc, dx + 1, 46, dx + DRAWER_W, 47, c(C_SEAM));
+            draw_text(hdc, RECT { left: dx + 18, top: 10, right: dx + 165, bottom: 36 }, "Camera Simulator", c(C_INK_1), st.font_medium, DT_LEFT.0);
+            draw_text(hdc, RECT { left: dx + 150, top: 12, right: dx + 320, bottom: 36 }, "640x480 Live C99", c(C_INK_3), st.font_mono, DT_LEFT.0);
 
-            // Top Plate Deck (y = 45..166) with 3 hardware zones
-            fill_solid(hdc, dx + 1, 45, dx + DRAWER_W, 166, c(C_TOPDECK));
-            fill_solid(hdc, dx + 1, 166, dx + DRAWER_W, 167, c(C_HAIRLINE));
-            fill_solid(hdc, dx + 290, 52, dx + 291, 156, c(C_HAIRLINE));
-            fill_solid(hdc, dx + 564, 52, dx + 565, 156, c(C_HAIRLINE));
+            // Top Plate (y = 47..170)
+            fill_solid(hdc, dx + 1, 47, dx + DRAWER_W, 170, c(C_CHASSIS_DECK));
+            fill_solid(hdc, dx + 1, 170, dx + DRAWER_W, 171, c(C_SEAM));
+            fill_solid(hdc, dx + 290, 56, dx + 291, 158, c(C_SEAM));
+            fill_solid(hdc, dx + 564, 56, dx + 565, 158, c(C_SEAM));
 
-            draw_text(hdc, RECT { left: dx + 16, top: 53, right: dx + 278, bottom: 68 }, "LEFT SHOULDER DIALS", c(C_INK_TERTIARY), st.font_micro, DT_LEFT.0);
-            draw_text(hdc, RECT { left: dx + 302, top: 53, right: dx + 552, bottom: 68 }, "TOP CENTER · EVF", c(C_INK_TERTIARY), st.font_micro, DT_LEFT.0);
-            draw_text(hdc, RECT { left: dx + 576, top: 53, right: dx + 862, bottom: 68 }, "SHUTTER & EXPOSURE", c(C_ACCENT), st.font_micro, DT_LEFT.0);
+            draw_text(hdc, RECT { left: dx + 18, top: 55, right: dx + 278, bottom: 72 }, "Left Dials", c(C_INK_3), st.font_caption, DT_LEFT.0);
+            draw_text(hdc, RECT { left: dx + 302, top: 55, right: dx + 552, bottom: 72 }, "Top Center · EVF", c(C_INK_3), st.font_caption, DT_LEFT.0);
+            draw_text(hdc, RECT { left: dx + 576, top: 55, right: dx + 862, bottom: 72 }, "Shutter & Exposure", c(C_BLUE), st.font_caption, DT_LEFT.0);
 
-            // Deeply Recessed Physical Camera LCD Monitor Bezel (dx+16..dx+672, y = 178..680)
+            // Recessed Physical LCD Monitor Bezel (dx+16..dx+672, y = 184..688)
             draw_sharp_box(
                 hdc,
-                RECT { left: dx + 16, top: 178, right: dx + 672, bottom: 680 },
+                RECT { left: dx + 16, top: 184, right: dx + 672, bottom: 688 },
                 c(C_BEZEL),
                 c(C_BEZEL_OUTER),
             );
-            draw_text(hdc, RECT { left: dx + 24, top: 180, right: dx + 280, bottom: 193 }, "CAMERA LCD · 640x480", rgb(106, 116, 142), st.font_mono, DT_LEFT.0);
-            draw_text(hdc, RECT { left: dx + 424, top: 180, right: dx + 664, bottom: 193 }, "TOUCH SCREEN", rgb(86, 94, 116), st.font_mono, DT_RIGHT.0);
+            draw_text(hdc, RECT { left: dx + 24, top: 186, right: dx + 260, bottom: 201 }, "Camera Display · 640x480", c(C_INK_3), st.font_caption, DT_LEFT.0);
+            draw_text(hdc, RECT { left: dx + 444, top: 186, right: dx + 664, bottom: 201 }, "Interactive Touch Screen", c(C_INK_4), st.font_caption, DT_RIGHT.0);
 
-            // Inner 1px optical rim + Live 640x480 C99 Framebuffer
             draw_sharp_box(
                 hdc,
                 RECT { left: LCD_X - 1, top: LCD_Y - 1, right: LCD_X + LCD_W + 1, bottom: LCD_Y + LCD_H + 1 },
-                c(C_VOID),
+                rgb(0, 0, 0),
                 c(C_BEZEL_INNER),
             );
             let pixels = st.emu.render_bgra();
@@ -589,36 +517,35 @@ fn paint_window(hwnd: HWND, st: &mut WinState) {
                 SRCCOPY,
             );
 
-            // Right Rear Grip Chassis (x = dx+684..dx+862, y = 178..680)
+            // Right Rear Grip
             draw_sharp_box(
                 hdc,
-                RECT { left: dx + 684, top: 178, right: dx + 862, bottom: 680 },
-                c(C_TOPDECK),
-                c(C_HAIRLINE),
+                RECT { left: dx + 684, top: 184, right: dx + 862, bottom: 688 },
+                c(C_CHASSIS_DECK),
+                c(C_SEAM),
             );
-            draw_text(hdc, RECT { left: dx + 694, top: 188, right: dx + 852, bottom: 202 }, "FRONT DIAL", c(C_INK_TERTIARY), st.font_micro, DT_CENTER.0);
-            draw_text(hdc, RECT { left: dx + 694, top: 244, right: dx + 852, bottom: 258 }, "REAR DIAL", c(C_INK_TERTIARY), st.font_micro, DT_CENTER.0);
-            fill_solid(hdc, dx + 692, 304, dx + 854, 305, c(C_HAIRLINE));
-            fill_solid(hdc, dx + 692, 399, dx + 854, 400, c(C_HAIRLINE));
-            fill_solid(hdc, dx + 692, 542, dx + 854, 543, c(C_HAIRLINE));
-            draw_text(hdc, RECT { left: dx + 690, top: 644, right: dx + 856, bottom: 660 }, "SCROLL FRONT · SHIFT REAR", c(C_INK_TERTIARY), st.font_mono, DT_CENTER.0);
+            draw_text(hdc, RECT { left: dx + 694, top: 194, right: dx + 852, bottom: 209 }, "Front Dial", c(C_INK_3), st.font_caption, DT_CENTER.0);
+            draw_text(hdc, RECT { left: dx + 694, top: 249, right: dx + 852, bottom: 264 }, "Rear Dial", c(C_INK_3), st.font_caption, DT_CENTER.0);
+            fill_solid(hdc, dx + 692, 309, dx + 854, 310, c(C_SEAM));
+            fill_solid(hdc, dx + 692, 404, dx + 854, 405, c(C_SEAM));
+            fill_solid(hdc, dx + 692, 547, dx + 854, 548, c(C_SEAM));
+            draw_text(hdc, RECT { left: dx + 690, top: 650, right: dx + 856, bottom: 666 }, "Scroll Front · Shift Rear", c(C_INK_4), st.font_caption, DT_CENTER.0);
 
-            // Bottom Telemetry Bar (y = 690..728)
-            fill_solid(hdc, dx + 1, 690, dx + DRAWER_W, CLIENT_H, c(C_CHROME));
-            fill_solid(hdc, dx + 1, 690, dx + DRAWER_W, 691, c(C_HAIRLINE));
-            draw_text(hdc, RECT { left: dx + 16, top: 700, right: dx + 70, bottom: 718 }, "EVENT", c(C_ACCENT), st.font_micro, DT_LEFT.0);
-            draw_text(hdc, RECT { left: dx + 74, top: 700, right: dx + 375, bottom: 718 }, &st.emu_hint, c(C_INK_SECOND), st.font_mono, DT_LEFT.0);
+            // Bottom Telemetry Bar (y = 700..740)
+            fill_solid(hdc, dx + 1, 700, dx + DRAWER_W, CLIENT_H, c(C_CHROME));
+            fill_solid(hdc, dx + 1, 700, dx + DRAWER_W, 701, c(C_SEAM));
+            draw_text(hdc, RECT { left: dx + 18, top: 706, right: dx + 365, bottom: 734 }, &st.emu_hint, c(C_INK_2), st.font_mono, DT_LEFT.0);
             draw_text(
                 hdc,
-                RECT { left: dx + 384, top: 700, right: dx + DRAWER_W - 16, bottom: 718 },
+                RECT { left: dx + 370, top: 706, right: dx + DRAWER_W - 18, bottom: 734 },
                 "M Menu · Space Shutter · Arrows D-Pad · [ ] Front · - = Rear · 1-5 C · V Play",
-                c(C_INK_TERTIARY),
-                st.font_mono,
+                c(C_INK_4),
+                st.font_caption,
                 DT_RIGHT.0,
             );
         }
 
-        // Render all sharp 0px buttons with hover + press + surgical burnt-orange accent bars
+        // Render all sharp 0px buttons
         for (idx, btn) in st.buttons.iter().enumerate() {
             if btn.in_drawer && !st.drawer_open {
                 continue;
@@ -627,47 +554,74 @@ fn paint_window(hwnd: HWND, st: &mut WinState) {
             let hovered = st.hover_idx == Some(idx);
             let pressed = st.pressed_idx == Some(idx);
 
-            let (fill, border, fg, bar_col): (COLORREF, COLORREF, COLORREF, Option<COLORREF>) =
-                match (btn.style, active, pressed, hovered) {
-                    (BtnStyle::Primary, _, true, _) => (c(C_ACCENT_CTA_PRESS), c(C_ACCENT_HOVER), c(C_INK_PRIMARY), Some(c(C_ACCENT_HOVER))),
-                    (BtnStyle::Primary, _, false, true) => (c(C_ACCENT_CTA_HOVER), c(C_ACCENT), c(C_INK_PRIMARY), Some(c(C_ACCENT))),
-                    (BtnStyle::Primary, _, false, false) => (c(C_ACCENT_CTA_BG), c(C_ACCENT_SOFT), c(C_INK_PRIMARY), Some(c(C_ACCENT))),
-                    (BtnStyle::Danger, true, _, _) => (c(C_RED_ACTIVE), c(C_RED), c(C_INK_PRIMARY), Some(rgb(244, 146, 146))),
-                    (BtnStyle::Danger, false, true, _) => (rgb(66, 22, 24), c(C_RED), rgb(248, 196, 196), None),
-                    (BtnStyle::Danger, false, false, true) => (rgb(48, 18, 20), c(C_RED), rgb(242, 174, 174), None),
-                    (BtnStyle::Danger, false, false, false) => (c(C_RED_WASH), c(C_RED_EDGE), rgb(226, 136, 136), None),
-                    (BtnStyle::Green, true, _, _) => (rgb(18, 52, 42), c(C_GREEN), c(C_INK_PRIMARY), Some(c(C_GREEN))),
-                    (BtnStyle::Green, false, true, _) => (rgb(16, 42, 34), c(C_GREEN), rgb(194, 242, 224), None),
-                    (BtnStyle::Green, false, false, true) => (rgb(20, 48, 39), c(C_GREEN), rgb(212, 248, 234), None),
-                    (BtnStyle::Green, false, false, false) => (c(C_GREEN_WASH), c(C_GREEN_EDGE), c(C_GREEN), None),
-                    (BtnStyle::MenuKey, _, true, _) => (c(C_PRESS), c(C_INK_PRIMARY), c(C_INK_PRIMARY), Some(c(C_ACCENT))),
-                    (BtnStyle::MenuKey, _, false, true) => (c(C_LIFT), c(C_ACCENT), c(C_INK_PRIMARY), Some(c(C_ACCENT))),
-                    (BtnStyle::MenuKey, _, false, false) => (rgb(22, 24, 34), c(C_EDGE_BRIGHT), c(C_INK_PRIMARY), Some(c(C_ACCENT))),
-                    (_, true, true, _) => (rgb(28, 40, 64), c(C_ACCENT_HOVER), c(C_INK_PRIMARY), Some(c(C_ACCENT))),
-                    (_, true, false, true) => (rgb(22, 33, 52), c(C_ACCENT), c(C_INK_PRIMARY), Some(c(C_ACCENT))),
-                    (_, true, false, false) => (c(C_ACCENT_WASH), c(C_ACCENT_SOFT), c(C_INK_PRIMARY), Some(c(C_ACCENT))),
-                    (BtnStyle::Default, false, true, _) => (c(C_PRESS), c(C_EDGE_PRESS), c(C_INK_PRIMARY), None),
-                    (BtnStyle::Default, false, false, true) => (c(C_LIFT), c(C_EDGE_BRIGHT), c(C_INK_PRIMARY), None),
-                    (BtnStyle::Default, false, false, false) => (c(C_CARBON), rgb(38, 42, 56), rgb(226, 228, 236), None),
-                    (BtnStyle::Subtle, false, true, _) => (c(C_LIFT), c(C_EDGE_BRIGHT), c(C_INK_PRIMARY), None),
-                    (BtnStyle::Subtle, false, false, true) => (rgb(22, 24, 33), rgb(52, 58, 74), c(C_INK_PRIMARY), None),
-                    (BtnStyle::Subtle, false, false, false) => (rgb(11, 12, 17), rgb(32, 36, 48), c(C_INK_SECOND), None),
-                };
-            draw_sharp_box(hdc, btn.rect, fill, border);
+            let (fill, border, fg, sub_fg, bar_col): (
+                Option<COLORREF>,
+                Option<COLORREF>,
+                COLORREF,
+                COLORREF,
+                Option<COLORREF>,
+            ) = match (btn.style, active, pressed, hovered) {
+                (BtnStyle::Ghost, true, true, _) => (Some(c(C_PRESS)), None, c(C_INK_1), c(C_INK_2), Some(c(C_BLUE))),
+                (BtnStyle::Ghost, true, false, true) => (Some(c(C_BLUE_SEL_BG)), None, c(C_INK_1), c(C_INK_2), Some(c(C_BLUE))),
+                (BtnStyle::Ghost, true, false, false) => (Some(c(C_BLUE_SEL_BG)), None, c(C_BLUE), c(C_INK_2), Some(c(C_BLUE))),
+                (BtnStyle::Ghost, false, true, _) => (Some(c(C_PRESS)), None, c(C_INK_1), c(C_INK_2), None),
+                (BtnStyle::Ghost, false, false, true) => (Some(c(C_HOVER)), None, c(C_INK_1), c(C_INK_2), None),
+                (BtnStyle::Ghost, false, false, false) => (None, None, c(C_INK_2), c(C_INK_3), None),
+
+                (BtnStyle::Primary, _, true, _) => (Some(c(C_BLUE_BTN_PRESS)), Some(c(C_BLUE_BTN_EDGE)), c(C_INK_1), c(C_INK_2), None),
+                (BtnStyle::Primary, _, false, true) => (Some(c(C_BLUE_BTN_HOVER)), Some(c(C_BLUE)), rgb(255, 255, 255), c(C_INK_2), None),
+                (BtnStyle::Primary, _, false, false) => (Some(c(C_BLUE_BTN)), Some(c(C_BLUE_BTN_EDGE)), c(C_INK_1), c(C_INK_2), None),
+
+                (BtnStyle::Segment, true, true, _) => (Some(rgb(24, 34, 54)), None, c(C_INK_1), c(C_BLUE), Some(c(C_BLUE))),
+                (BtnStyle::Segment, true, false, true) => (Some(rgb(21, 30, 48)), None, c(C_INK_1), c(C_BLUE), Some(c(C_BLUE))),
+                (BtnStyle::Segment, true, false, false) => (Some(c(C_BLUE_SEL_BG)), None, c(C_INK_1), rgb(148, 174, 224), Some(c(C_BLUE))),
+                (BtnStyle::Segment, false, true, _) => (Some(c(C_PRESS)), None, c(C_INK_1), c(C_INK_2), None),
+                (BtnStyle::Segment, false, false, true) => (Some(c(C_HOVER)), None, c(C_INK_1), c(C_INK_2), None),
+                (BtnStyle::Segment, false, false, false) => (Some(c(C_SURFACE)), None, c(C_INK_2), c(C_INK_3), None),
+
+                (BtnStyle::CamDanger, true, _, _) => (Some(c(C_RED_ACTIVE)), Some(c(C_RED)), c(C_INK_1), c(C_INK_2), None),
+                (BtnStyle::CamDanger, false, true, _) => (Some(rgb(64, 24, 26)), Some(c(C_RED)), rgb(248, 196, 196), c(C_INK_2), None),
+                (BtnStyle::CamDanger, false, false, true) => (Some(rgb(48, 20, 22)), Some(c(C_RED_EDGE)), rgb(240, 170, 170), c(C_INK_2), None),
+                (BtnStyle::CamDanger, false, false, false) => (Some(c(C_RED_BG)), Some(c(C_RED_EDGE)), rgb(218, 134, 134), c(C_INK_3), None),
+
+                (BtnStyle::CamMenu, _, true, _) => (Some(c(C_PRESS)), Some(c(C_BLUE)), c(C_INK_1), c(C_INK_2), Some(c(C_BLUE))),
+                (BtnStyle::CamMenu, _, false, true) => (Some(c(C_HOVER)), Some(c(C_BLUE_SEL_EDGE)), c(C_INK_1), c(C_INK_2), Some(c(C_BLUE))),
+                (BtnStyle::CamMenu, _, false, false) => (Some(rgb(20, 23, 32)), Some(c(C_BORDER_HOVER)), c(C_INK_1), c(C_INK_2), Some(c(C_BLUE))),
+
+                (BtnStyle::CamKey | BtnStyle::CamSubtle, true, _, _) => (Some(c(C_BLUE_SEL_BG)), Some(c(C_BLUE_SEL_EDGE)), c(C_INK_1), c(C_INK_2), Some(c(C_BLUE))),
+                (BtnStyle::CamKey, false, true, _) => (Some(c(C_PRESS)), Some(c(C_BORDER_HOVER)), c(C_INK_1), c(C_INK_2), None),
+                (BtnStyle::CamKey, false, false, true) => (Some(c(C_HOVER)), Some(c(C_BORDER_HOVER)), c(C_INK_1), c(C_INK_2), None),
+                (BtnStyle::CamKey, false, false, false) => (Some(c(C_SURFACE)), Some(c(C_BORDER)), rgb(218, 222, 234), c(C_INK_3), None),
+                (BtnStyle::CamSubtle, false, true, _) => (Some(c(C_HOVER)), Some(c(C_BORDER_HOVER)), c(C_INK_1), c(C_INK_2), None),
+                (BtnStyle::CamSubtle, false, false, true) => (Some(rgb(19, 22, 30)), Some(rgb(50, 56, 74)), c(C_INK_1), c(C_INK_2), None),
+                (BtnStyle::CamSubtle, false, false, false) => (Some(rgb(11, 13, 19)), Some(c(C_SEAM)), c(C_INK_2), c(C_INK_3), None),
+            };
+
+            if let Some(bg_c) = fill {
+                if let Some(br_c) = border {
+                    draw_sharp_box(hdc, btn.rect, bg_c, br_c);
+                } else {
+                    fill_solid(hdc, btn.rect.left, btn.rect.top, btn.rect.right, btn.rect.bottom, bg_c);
+                }
+            }
             if let Some(bc) = bar_col {
                 fill_solid(hdc, btn.rect.left, btn.rect.bottom - 2, btn.rect.right, btn.rect.bottom, bc);
             }
+
             let lbl = button_label(st, btn);
-            let f = if matches!(btn.kind, BtnKind::Act(Action::Install)) {
-                st.font_cta
-            } else if btn.in_drawer {
-                st.font_cam
-            } else if active || matches!(btn.style, BtnStyle::Primary | BtnStyle::MenuKey) {
-                st.font_bold
+            if let Some(sub) = &btn.subtitle {
+                let top_r = RECT { left: btn.rect.left, top: btn.rect.top + 6, right: btn.rect.right, bottom: btn.rect.top + 26 };
+                let bot_r = RECT { left: btn.rect.left, top: btn.rect.top + 26, right: btn.rect.right, bottom: btn.rect.bottom - 4 };
+                draw_text(hdc, top_r, &lbl, fg, st.font_medium, DT_CENTER.0);
+                draw_text(hdc, bot_r, sub, sub_fg, st.font_mono, DT_CENTER.0);
             } else {
-                st.font_cam
-            };
-            draw_text(hdc, btn.rect, &lbl, fg, f, DT_CENTER.0);
+                let f = match btn.style {
+                    BtnStyle::Primary => st.font_cta,
+                    BtnStyle::Segment | BtnStyle::CamKey | BtnStyle::CamMenu => st.font_medium,
+                    _ => st.font_ui,
+                };
+                draw_text(hdc, btn.rect, &lbl, fg, f, DT_CENTER.0);
+            }
         }
 
         let _ = EndPaint(hwnd, &ps);
@@ -979,7 +933,7 @@ unsafe extern "system" fn wnd_proc(
         }
         WM_CTLCOLORSTATIC => {
             let hdc = HDC(wparam.0 as *mut _);
-            SetTextColor(hdc, rgb(200, 200, 200));
+            SetTextColor(hdc, rgb(184, 190, 206));
             SetBkMode(hdc, TRANSPARENT);
             let mut br = HBRUSH::default();
             STATE.with(|cell| {
@@ -1041,10 +995,9 @@ pub fn run_app() {
         let q = CLEARTYPE_QUALITY.0 as u32;
         let font_brand = CreateFontW(-17, 0, 0, 0, 600, 0, 0, 0, 0, 0, 0, q, 0, PCWSTR(segoe.as_ptr()));
         let font_cta = CreateFontW(-15, 0, 0, 0, 600, 0, 0, 0, 0, 0, 0, q, 0, PCWSTR(segoe.as_ptr()));
-        let font_bold = CreateFontW(-13, 0, 0, 0, 600, 0, 0, 0, 0, 0, 0, q, 0, PCWSTR(segoe.as_ptr()));
-        let font_ui = CreateFontW(-13, 0, 0, 0, 400, 0, 0, 0, 0, 0, 0, q, 0, PCWSTR(segoe.as_ptr()));
-        let font_micro = CreateFontW(-11, 0, 0, 0, 600, 0, 0, 0, 0, 0, 0, q, 0, PCWSTR(segoe.as_ptr()));
-        let font_cam = CreateFontW(-12, 0, 0, 0, 600, 0, 0, 0, 0, 0, 0, q, 0, PCWSTR(segoe.as_ptr()));
+        let font_medium = CreateFontW(-14, 0, 0, 0, 600, 0, 0, 0, 0, 0, 0, q, 0, PCWSTR(segoe.as_ptr()));
+        let font_ui = CreateFontW(-14, 0, 0, 0, 400, 0, 0, 0, 0, 0, 0, q, 0, PCWSTR(segoe.as_ptr()));
+        let font_caption = CreateFontW(-12, 0, 0, 0, 400, 0, 0, 0, 0, 0, 0, q, 0, PCWSTR(segoe.as_ptr()));
         let font_mono = CreateFontW(-12, 0, 0, 0, 400, 0, 0, 0, 0, 0, 0, q, 0, PCWSTR(consolas.as_ptr()));
         let font_mono_bold = CreateFontW(-12, 0, 0, 0, 700, 0, 0, 0, 0, 0, 0, q, 0, PCWSTR(consolas.as_ptr()));
 
@@ -1059,10 +1012,10 @@ pub fn run_app() {
                 | windows::Win32::UI::WindowsAndMessaging::WINDOW_STYLE(
                     (ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL) as u32,
                 ),
-            20,
-            548,
-            440,
-            162,
+            PAD_X,
+            590,
+            COL_W,
+            138,
             hwnd,
             None,
             hinst,
@@ -1097,10 +1050,9 @@ pub fn run_app() {
                 log_brush,
                 font_brand,
                 font_cta,
-                font_bold,
+                font_medium,
                 font_ui,
-                font_micro,
-                font_cam,
+                font_caption,
                 font_mono,
                 font_mono_bold,
                 last_log_count: 0,
