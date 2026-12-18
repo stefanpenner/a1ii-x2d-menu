@@ -112,22 +112,23 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
+          cat <<EOF > release_notes.md
+          Prebuilt standalone VoidSony CLI binaries (macOS Apple Silicon & Intel, Linux x86_64 & arm64, Windows x86_64) with SHA-256 verification.
+
+          Install on macOS / Linux:
+          \`\`\`sh
+          curl -fsSL https://iamstef.net/void-sony/install.sh | sh
+          \`\`\`
+
+          Install on Windows (PowerShell):
+          \`\`\`powershell
+          irm https://iamstef.net/void-sony/install.ps1 | iex
+          \`\`\`
+
+          Strictly RAM-only for Sony α1 II (ILCE-1M2, Ver. 4.00). Zero flash writes; a 10-second battery pull always restores stock.
+          EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" artifacts/* --clobber
           else
-            gh release create "$TAG" artifacts/* \
-              --title "VoidSony $TAG" \
-              --notes "Prebuilt standalone VoidSony CLI binaries (macOS Apple Silicon & Intel, Linux x86_64 & arm64, Windows x86_64) with SHA-256 verification.
-
-Install on macOS / Linux:
-\`\`\`sh
-curl -fsSL https://iamstef.net/void-sony/install.sh | sh
-\`\`\`
-
-Install on Windows (PowerShell):
-\`\`\`powershell
-irm https://iamstef.net/void-sony/install.ps1 | iex
-\`\`\`
-
-Strictly RAM-only for Sony α1 II (ILCE-1M2, Ver. 4.00). Zero flash writes; a 10-second battery pull always restores stock."
+            gh release create "$TAG" artifacts/* --title "VoidSony $TAG" --notes-file release_notes.md
           fi
