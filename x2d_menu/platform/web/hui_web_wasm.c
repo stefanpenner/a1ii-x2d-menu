@@ -59,6 +59,8 @@ static int              g_c5_boost_ticks = 0;
 static uint32_t         g_shot_count = 0;
 static hui_shoot_mode_t g_last_still_mode = HUI_MODE_M;
 static int              g_still_movie_pos = 0; /* 0=STILL, 1=MOVIE, 2=S&Q */
+static int              g_mode_dial_tla = 0;   /* 0=M, 1=PAS, 2=MR */
+static int32_t          g_tla_snap[17];
 static char             g_last_shot_meta[96];
 
 /* Last backend log message (null-terminated ASCII) */
@@ -385,6 +387,7 @@ WASM_EXPORT void hui_web_init(void) {
     g_shot_count = 0;
     g_last_still_mode = HUI_MODE_M;
     g_still_movie_pos = 0;
+    g_mode_dial_tla = 0;
     g_last_shot_meta[0] = '\0';
     g_last_log[0] = '\0';
     g_log_seq = 0;
@@ -405,6 +408,47 @@ WASM_EXPORT int hui_web_is_playback(void) { return g_playback ? 1 : 0; }
 WASM_EXPORT int hui_web_shoot_mode(void) { return (int)g_st.cam.shoot_mode; }
 WASM_EXPORT int hui_web_still_movie_pos(void) { return g_still_movie_pos; }
 WASM_EXPORT uint32_t hui_web_shot_count(void) { return g_shot_count; }
+
+/*
+ * Export abstracted TLA+ state tuple matching x2d_menu/tla/A1II_HUI.tla
+ * for automated TLC trace-refinement verification.
+ */
+WASM_EXPORT const int32_t *hui_web_tla_state_ptr(void) {
+    bool any_drag = g_st.dragging_scale || g_st.dragging_wb_pad || g_st.dragging_l3_fader;
+    int ui_scr = 0; /* NONE */
+    if (g_st.overlay_open) {
+        switch (g_st.modal) {
+            case HUI_MODAL_NONE:           ui_scr = 1; break; /* L1 */
+            case HUI_MODAL_HUB:            ui_scr = 2; break; /* HUB */
+            case HUI_MODAL_PICKER_SCALE:
+            case HUI_MODAL_PICKER_OPTIONS:
+            case HUI_MODAL_STORAGE_RO:     ui_scr = 3; break; /* L2 */
+            case HUI_MODAL_L3_SHEET:
+                ui_scr = (g_st.l3_return_modal == HUI_MODAL_NONE) ? 4 : 5; /* L3_FROM_L1 : L3_FROM_L2 */
+                break;
+            case HUI_MODAL_FIND:           ui_scr = 6; break; /* FIND */
+            case HUI_MODAL_PROFILES:       ui_scr = 7; break; /* PROFILES */
+        }
+    }
+    g_tla_snap[0]  = g_power_on ? 1 : 0;
+    g_tla_snap[1]  = g_still_movie_pos;
+    g_tla_snap[2]  = g_mode_dial_tla;
+    g_tla_snap[3]  = !g_power_on ? 0 : g_recording ? 2 : g_playback ? 3 : 1;
+    g_tla_snap[4]  = 0; /* shutter UP at rest */
+    g_tla_snap[5]  = (g_af_lock_ticks > 0) ? 1 : 0;
+    g_tla_snap[6]  = g_ae_lock ? 1 : 0;
+    g_tla_snap[7]  = (g_st.cam.shutter_type_idx != 1) ? 1 : 0;
+    g_tla_snap[8]  = g_st.cam.precapture_on ? 1 : 0;
+    g_tla_snap[9]  = (g_st.cam.video_res_idx == 2) ? 1 : 0;
+    g_tla_snap[10] = (g_st.cam.video_fps_idx >= 3) ? 1 : 0;
+    g_tla_snap[11] = g_st.overlay_open ? 1 : 0;
+    g_tla_snap[12] = g_swap_frozen ? 1 : 0;
+    g_tla_snap[13] = ui_scr;
+    g_tla_snap[14] = g_st.direct_from_l0 ? 1 : 0;
+    g_tla_snap[15] = any_drag ? 1 : 0;
+    g_tla_snap[16] = g_st.speed_edit_active ? 1 : 0;
+    return g_tla_snap;
+}
 
 /*
  * Runtime check of every safety invariant from x2d_menu/tla/A1II_HUI.tla.
@@ -736,6 +780,7 @@ WASM_EXPORT void hui_web_set_mode_dial(int mode) {
     g_playback = false;
     if (mode >= 0 && mode <= 3) {
         g_last_still_mode = (hui_shoot_mode_t)mode;
+        g_mode_dial_tla = (mode == 0) ? 0 : 1;
         if (g_still_movie_pos == 0) {
             g_st.cam.shoot_mode = g_last_still_mode;
         }
@@ -747,6 +792,7 @@ WASM_EXPORT void hui_web_set_mode_dial(int mode) {
         g_st.dirty = true;
     } else if (mode >= 4 && mode <= 7) {
         int idx = mode - 4;
+        g_mode_dial_tla = 2;
         hui_apply_profile(&g_st, idx);
         g_still_movie_pos = (g_st.cam.shoot_mode == HUI_MODE_MOVIE) ? 1 : 0;
         const hui_profile_info_t *pi = hui_profile_info(idx);

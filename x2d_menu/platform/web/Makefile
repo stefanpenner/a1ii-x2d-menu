@@ -32,8 +32,15 @@ $(OUT_WASM): hui_web_wasm.c $(CORE_SRCS) ../../core/*.h
 	$(ZIG) cc $(CFLAGS) hui_web_wasm.c $(CORE_SRCS) $(LDFLAGS) -o $(OUT_WASM)
 	@ls -lh $(OUT_WASM)
 
-tla:
-	cd ../../tla && tlc A1II_HUI.tla && tlc -c A1II_HUI_HW.cfg A1II_HUI.tla
+tla: $(OUT_WASM)
+	cd ../../tla && tlc A1II_HUI.tla
+	cd ../../tla && tlc -c A1II_HUI_HW.cfg A1II_HUI.tla
+	cd ../../tla && tlc A1II_HUI_Simple.tla
+	cd ../../tla && tlc -c A1II_OverlayConcurrency_Fixed.cfg A1II_OverlayConcurrency.tla
+	@echo "Verifying buggy concurrency model produces a TLC counterexample..."
+	@cd ../../tla && ! tlc -c A1II_OverlayConcurrency_Buggy.cfg A1II_OverlayConcurrency.tla >/dev/null
+	@echo "✓ Buggy concurrency model rejected by TLC as expected"
+	node trace_refine.mjs
 
 test: $(OUT_WASM)
 	node test_invariants.mjs
