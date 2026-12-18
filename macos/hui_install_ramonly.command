@@ -40,7 +40,7 @@ if [ "$AUTO" -eq 0 ]; then
 fi
 echo "Do NOT switch the camera off or unplug USB until it says it has finished."
 echo "macOS asks for your password: taking the camera over from its own USB driver needs admin rights."
-sudo /bin/bash -c 'trap : INT; private=$1; shift; "$@"; status=$?
+sudo ${A1M2_FW_APPFW:+A1M2_FW_APPFW="$A1M2_FW_APPFW"} /bin/bash -c 'trap : INT; private=$1; shift; "$@"; status=$?
   [ -d "$private" ] && chown -R "$SUDO_UID:$SUDO_GID" "$private"; exit $status' \
   run "$PRIVATE" "$PY" -B "$SCRIPT" install --go --writes-memory --firmware-shown "$FWV" "${EXTRA[@]}"
 rc=$?

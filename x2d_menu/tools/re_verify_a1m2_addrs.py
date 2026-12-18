@@ -6,13 +6,14 @@ Usage:
   /Users/stef/src/ArcaneLantern/a1ii-work/venv/bin/python x2d_menu/tools/re_verify_a1m2_addrs.py
 """
 import hashlib
+import os
 import struct
 import sys
 from pathlib import Path
 from elftools.elf.elffile import ELFFile
 
-FW_BASE = Path("/Users/stef/src/ArcaneLantern/a1ii-work/extracted/a1m2_400/firmware.tar_unpacked/0700_part_image/dev/nflasha15_unpacked/lib")
-APPFW_P = FW_BASE / "appFw.so"
+APPFW_P = Path(os.environ.get("A1M2_FW_APPFW", "/Users/stef/src/ArcaneLantern/a1ii-work/extracted/a1m2_400/firmware.tar_unpacked/0700_part_image/dev/nflasha15_unpacked/lib/appFw.so"))
+FW_BASE = APPFW_P.parent
 LIBOBJ_P = FW_BASE / "libObj.so"
 
 SEG1_DELTA = 0x10000
@@ -193,6 +194,8 @@ def main() -> int:
         ("VDF_SET_OSD_ALPHA",        0x0319BE3C, (0xA9BD7BFD, 0x910003FD, 0xF9000BF3, 0xAA0103F3)),
         ("VDF_SET_PANEL_COLOR",      0x0319CC68, (0xA9BD7BFD, 0x528401A2, 0x910003FD, 0xF9000BF3)),
         ("VDF_SET_PANEL_COLOR_TEMP", 0x0319BF2C, (0xB9400002, 0x7100145F, 0x54000061, 0xB900003F)),
+        ("OSD_SENDER_GET_INST",      0x0167E1B0, (0xA9BD7BFD, 0x910003FD, 0xA90153F3, 0xB0021ED3)),
+        ("OSD_SENDER_HIDE_CP",       0x0167E564, (0xA9BE7BFD, 0x910003FD, 0xF9000BF3, 0xAA0003F3)),
     ]
     for name, va, want in appfw_setters:
         got = struct.unpack_from("<4I", appfw, va)

@@ -31,7 +31,7 @@ if [ "$AUTO" -eq 0 ]; then
 fi
 echo "The results go to windows/camera_private (newest CT6_ folder)."
 echo "macOS asks for your password: taking the camera over from its own USB driver needs admin rights."
-sudo /bin/bash -c 'trap : INT; private=$1; shift; "$@"; status=$?
+sudo ${A1M2_FW_APPFW:+A1M2_FW_APPFW="$A1M2_FW_APPFW"} /bin/bash -c 'trap : INT; private=$1; shift; "$@"; status=$?
   [ -d "$private" ] && chown -R "$SUDO_UID:$SUDO_GID" "$private"; exit $status' run "$PRIVATE" "$PY" -B "$SCRIPT" --go --firmware-shown "$FWV" "${EXTRA[@]}"
 rc=$?
 [ "$AUTO" -eq 1 ] && exit "$rc"

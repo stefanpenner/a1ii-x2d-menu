@@ -13,10 +13,10 @@ It is written in standalone C99 with no dynamic allocation and shares the same `
 ## Status & Safety
 
 - **RAM-only over USB.** Nothing is written to camera flash, no start-up loader is installed, and card formatting is not implemented. Pulling the battery for 10 seconds restores stock firmware. See [AGENTS.md](AGENTS.md) for the repo's camera safety rules.
-- **Live camera bridge (RAM-only, offline-verified).** Wired for live telemetry (battery, aperture/lens range, shutter, WB Kelvin, LCD brightness, 256-bin Y histogram), shooting controls, hardware VDF Night Red & OSD alpha overlay (auto-restored on close), and precision focus/multi-shot APIs — with zero `Backup_write*` or flash reachability.
+- **Live camera bridge (RAM-only).** Wired for live telemetry (aperture/lens range, shutter, WB Kelvin, LCD brightness, 256-bin Y histogram), coalesced shooting controls, CP live-view OSD hiding, VDF OSD alpha overlay (auto-restored on close), and precision focus/multi-shot APIs — with zero `Backup_write*` or flash reachability.
 - **What has run on hardware vs. emulation:**
-  - **Ran on a physical α1 II (Ver. 4.00):** the read-only recon probe and OSD snapshot, which confirmed the `640×480` 16-bit `RGBA4444` OSD plane (`VERDICT READY`).
-  - **Emulated / tested offline only:** the current overlay build (including all live reads/writes and VDF calls) passes static firmware checks, TLA+ proofs, C unit tests, Unicorn ARM64 emulation, and simulated USB sessions, and **has not been run on physical hardware yet**.
+  - **Ran on a physical α1 II (Ver. 4.00):** the read-only recon probe, OSD snapshot (`640×480` 16-bit `RGBA4444`, `VERDICT READY`), read-only live state probe (`31/31` accessors, `37/37` setters), and the RAM-only HUI overlay.
+  - **Emulated / verified offline before every USB run:** static firmware checks, TLA+ proofs, 639 C unit tests, 13 Unicorn ARM64 emulation suites, simulated USB sessions, and 20/20 mutation checks.
 
 ## Try It in Your Browser or on macOS
 
@@ -40,7 +40,6 @@ make -C x2d_menu/platform/mac_sim all
 | `I` | Cycle live-view HUD (Full / Minimal / Clean) |
 | `S` `A` `E` `W` | Quick-edit Shutter / Aperture / EV / WB in live view |
 | `G` / `R` | Open Find / Custom Profiles (`MR1`–`MR4`) |
-| `T` | Cycle color theme |
 | `M` / `Esc` | Toggle menu / unwind back to live view |
 | `P` | Save screenshot (`PNG`) |
 

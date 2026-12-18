@@ -90,7 +90,8 @@ static void test_ranges_and_clamping(void) {
             id == HUI_SET_PROFILES_MR ||
             id == HUI_SET_CONTROLS_DIALS ||
             id == HUI_SET_CONNECTIVITY ||
-            id == HUI_SET_CAMERA_SAFETY) {
+            id == HUI_SET_CAMERA_SAFETY ||
+            id == HUI_SET_THEME) {
             ASSERT_TRUE(!hui_setting_set(&st, (hui_setting_id_t)id, 1));
             continue;
         }
@@ -518,27 +519,38 @@ static void test_themes_and_render_smoke(void) {
     hui_state_t st;
     hui_state_init(&st, NULL);
 
+    /* Obsidian Void is the sole default theme; UI Theme option removed from all menus */
     const hui_theme_colors_t *p0 = hui_theme_palette(HUI_THEME_OBSIDIAN);
     const hui_theme_colors_t *p1 = hui_theme_palette(HUI_THEME_SUNLIGHT);
     const hui_theme_colors_t *p2 = hui_theme_palette(HUI_THEME_NIGHT_RED);
     ASSERT_EQ((int)p0->bg_canvas, (int)0xFF000000u);
     ASSERT_EQ((int)p0->bg_chrome, (int)0xFF000000u);
+    ASSERT_EQ((int)p0->surface,   (int)0xFF000000u);
     ASSERT_TRUE(col_is_rgba4444_exact(p0->bg_canvas));
     ASSERT_TRUE(col_is_rgba4444_exact(p0->surface));
     ASSERT_TRUE(col_is_rgba4444_exact(p0->surface_focus));
     ASSERT_TRUE(col_is_rgba4444_exact(p0->accent));
     ASSERT_TRUE(col_is_rgba4444_exact(p0->text_second));
-    ASSERT_TRUE(p0->surface != p1->surface);
-    ASSERT_TRUE(p2->is_night_red);
+    ASSERT_TRUE(p0 == p1 && p0 == p2);
     ASSERT_TRUE(!p0->is_night_red);
+    ASSERT_EQ(hui_setting_count(HUI_SET_THEME), 1);
 
-    for (int th = 0; th < HUI_THEME_COUNT; ++th) {
-        hui_setting_set(&st, HUI_SET_THEME, th);
-        for (int t = 0; t < HUI_TAB_COUNT; ++t) {
-            hui_switch_tab(&st, (hui_tab_t)t);
-            hui_render(&st, fb);
-            ASSERT_EQ((int)(fb[0] >> 24), 0xFF);
-        }
+    hui_l3_item_t disp_items[HUI_MAX_L3_ROWS];
+    int dcnt = hui_l3_sheet_get_items(&st, HUI_L3_DISPLAY_PRO, disp_items, HUI_MAX_L3_ROWS);
+    ASSERT_TRUE(dcnt >= 4);
+    for (int i = 0; i < dcnt; ++i) {
+        ASSERT_TRUE(disp_items[i].setting_id != HUI_SET_THEME);
+    }
+    hui_inline_ctrl_t b_inl[HUI_MAX_INLINE];
+    int bcnt = hui_setting_get_inline_ctrls(HUI_SET_BRIGHTNESS, b_inl, HUI_MAX_INLINE);
+    for (int i = 0; i < bcnt; ++i) {
+        ASSERT_TRUE(b_inl[i].setting_id != HUI_SET_THEME);
+    }
+
+    for (int t = 0; t < HUI_TAB_COUNT; ++t) {
+        hui_switch_tab(&st, (hui_tab_t)t);
+        hui_render(&st, fb);
+        ASSERT_EQ((int)(fb[0] >> 24), 0xFF);
     }
 
     /* Smoke render Hub, EV Histogram, WB Temp + Tint Pad, Storage RO, L3 Paginated Table, L0 HUD + Speed-Edit */
@@ -616,6 +628,62 @@ static void test_themes_and_render_smoke(void) {
     ASSERT_EQ((int)(fb[HUI_WIDTH * (rb.y + rb.h / 2) + (rb.x + rb.w / 2)] >> 24), 0xFF);
 }
 
+static void test_scale_major_tick_snap_and_aperture_bounds(void) {
+    hui_state_t st;
+    hui_state_init(&st, NULL);
+
+    /* Canonical full f-stops are major ticks: f/1.4(1), f/2.0(4), f/2.8(7), f/4.0(10), ... */
+    ASSERT_TRUE(!hui_setting_is_major_tick(HUI_SET_APERTURE, 0)); /* f/1.2 */
+    ASSERT_TRUE(hui_setting_is_major_tick(HUI_SET_APERTURE, 1));  /* f/1.4 */
+    ASSERT_TRUE(!hui_setting_is_major_tick(HUI_SET_APERTURE, 2)); /* f/1.6 */
+    ASSERT_TRUE(!hui_setting_is_major_tick(HUI_SET_APERTURE, 3)); /* f/1.8 */
+    ASSERT_TRUE(hui_setting_is_major_tick(HUI_SET_APERTURE, 4));  /* f/2.0 */
+    ASSERT_TRUE(hui_setting_is_major_tick(HUI_SET_APERTURE, 7));  /* f/2.8 */
+    ASSERT_TRUE(hui_setting_is_major_tick(HUI_SET_APERTURE, 10)); /* f/4.0 */
+    ASSERT_TRUE(hui_setting_is_major_tick(HUI_SET_APERTURE, 22)); /* f/16 */
+
+    /* Simulate f/1.4 - f/16 lens starting at f/2.0 (idx=4) */
+    st.cam.lens_f_min_idx = 1;
+    st.cam.lens_f_max_idx = 22;
+    hui_setting_set(&st, HUI_SET_APERTURE, 4);
+    hui_open_setting_modal(&st, HUI_SET_APERTURE);
+    hui_rect_t trk = hui_layout_picker_scale_track();
+    int cx = trk.x + trk.w / 2;
+    int cy = trk.y + trk.h / 2;
+
+    /* Strong magnetic detent holds on f/2.0 at -24px (76% of 36px = 27px),
+     * clicks to minor f/2.2 at -36px, and snaps early to major f/2.8 at -84px (within 27px of 108px) */
+    hui_event_t dn = {HUI_EVT_TOUCH_DOWN, cx, cy};
+    hui_handle_event(&st, dn);
+    hui_event_t m1 = {HUI_EVT_TOUCH_MOVE, cx - 24, cy};
+    hui_handle_event(&st, m1);
+    ASSERT_EQ(st.cam.aperture_idx, 4); /* still magnetically held on f/2.0 */
+
+    hui_event_t m2 = {HUI_EVT_TOUCH_MOVE, cx - 36, cy};
+    hui_handle_event(&st, m2);
+    ASSERT_EQ(st.cam.aperture_idx, 5); /* minor f/2.2 reachable */
+
+    hui_event_t m3 = {HUI_EVT_TOUCH_MOVE, cx - 84, cy};
+    hui_handle_event(&st, m3);
+    ASSERT_EQ(st.cam.aperture_idx, 7); /* snapped into full stop f/2.8 */
+
+    /* Drag far right past f/1.4 min bound -> clamps cleanly at f/1.4 with zero overshoot dead-zone */
+    hui_event_t m4 = {HUI_EVT_TOUCH_MOVE, cx + 400, cy};
+    hui_handle_event(&st, m4);
+    ASSERT_EQ(st.cam.aperture_idx, 1);
+    ASSERT_EQ(st.drag_px_accum, 0);
+
+    /* Reversing left by 108px immediately moves 1 full stop from f/1.4 -> f/2.0 (no dead-zone!) */
+    hui_event_t m5 = {HUI_EVT_TOUCH_MOVE, (cx + 400) - 108, cy};
+    hui_handle_event(&st, m5);
+    ASSERT_EQ(st.cam.aperture_idx, 4);
+
+    hui_event_t up = {HUI_EVT_TOUCH_UP, (cx + 400) - 108, cy};
+    hui_handle_event(&st, up);
+    ASSERT_TRUE(!st.dragging_scale);
+    ASSERT_EQ(st.drag_px_accum, 0);
+}
+
 int main(void) {
     test_ranges_and_clamping();
     test_l0_modes_speed_edit_and_unwind();
@@ -624,6 +692,7 @@ int main(void) {
     test_still_movie_profiles_wb_conflicts_find_ro();
     test_32in_hci_ergonomics_and_bounds();
     test_themes_and_render_smoke();
+    test_scale_major_tick_snap_and_aperture_bounds();
 
     printf("HUI Optical Monolith Unit Tests: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail == 0 ? 0 : 1;

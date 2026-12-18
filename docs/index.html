@@ -91,6 +91,17 @@
       border-bottom-color: var(--accent);
     }
 
+    .header-links {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .header-links .install-link {
+      color: #ff9c6e;
+      font-weight: 500;
+    }
+
     /* Camera housing */
     .camera-shell {
       width: 100%;
@@ -634,6 +645,185 @@
     .w-right { grid-column: 3; grid-row: 2; }
     .w-down  { grid-column: 2; grid-row: 3; }
 
+    /* Install guide card */
+    .install-card {
+      width: 100%;
+      max-width: 1000px;
+      margin-top: 16px;
+      background: linear-gradient(180deg, #16181e 0%, #121419 100%);
+      border: 1px solid #262932;
+      border-radius: 14px;
+      padding: 18px 20px;
+      color: var(--text);
+      -webkit-user-select: text;
+      user-select: text;
+    }
+
+    .install-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+
+    .install-head h2 {
+      margin: 0;
+      font-size: 0.98rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .install-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .badge {
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #1b1e26;
+      border: 1px solid #2e3340;
+      color: var(--muted);
+    }
+
+    .badge.safe {
+      background: #11241a;
+      border-color: rgba(76, 217, 139, 0.45);
+      color: var(--green);
+    }
+
+    .badge.warn {
+      background: #241910;
+      border-color: rgba(242, 101, 34, 0.45);
+      color: #ff9c6e;
+    }
+
+    .install-lead {
+      margin: 0 0 14px;
+      color: var(--muted);
+      font-size: 0.84rem;
+      line-height: 1.55;
+    }
+
+    .install-steps {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .install-step {
+      background: var(--well);
+      border: 1px solid #23262e;
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .step-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.84rem;
+      font-weight: 600;
+    }
+
+    .step-num {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: rgba(242, 101, 34, 0.16);
+      border: 1px solid rgba(242, 101, 34, 0.55);
+      color: #ff9c6e;
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: none;
+    }
+
+    .install-step p {
+      margin: 0;
+      font-size: 0.78rem;
+      line-height: 1.5;
+      color: var(--muted);
+    }
+
+    .install-step a {
+      color: #ff9c6e;
+      text-decoration: none;
+      border-bottom: 1px solid rgba(242, 101, 34, 0.35);
+    }
+
+    .install-step a:hover { border-bottom-color: var(--accent); }
+
+    .code-wrap {
+      position: relative;
+      background: #060709;
+      border: 1px solid #22252e;
+      border-radius: 7px;
+      padding: 9px 54px 9px 10px;
+      overflow-x: auto;
+    }
+
+    .code-wrap pre {
+      margin: 0;
+      font-family: var(--mono);
+      font-size: 0.73rem;
+      line-height: 1.55;
+      color: #dfe3ec;
+      white-space: pre;
+    }
+
+    .copy-btn {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      background: #1b1e26;
+      color: var(--muted);
+      border: 1px solid #303543;
+      border-radius: 5px;
+      padding: 3px 7px;
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      cursor: pointer;
+    }
+
+    .copy-btn:hover { color: var(--text); background: #262a35; }
+    .copy-btn.copied { color: var(--green); border-color: rgba(76, 217, 139, 0.55); }
+
+    .install-foot {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid #21242c;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+
+    .install-foot a {
+      color: var(--text);
+      text-decoration: none;
+      border-bottom: 1px solid #3c4252;
+    }
+
+    .install-foot a:hover { border-bottom-color: var(--accent); }
+
     /* Shortcuts & notes */
     .footer-notes {
       width: 100%;
@@ -691,6 +881,9 @@
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
+      .install-steps {
+        grid-template-columns: minmax(0, 1fr);
+      }
     }
 
     @media (max-width: 560px) {
@@ -727,7 +920,10 @@
     <div>
       <h1>Sony α1 II — X2D-Style Menu<span class="subtitle">Full Body WebAssembly Emulator</span></h1>
     </div>
-    <a href="https://github.com/stefanpenner/a1ii-x2d-menu" target="_blank" rel="noopener">GitHub Repo &rarr;</a>
+    <nav class="header-links" aria-label="Links">
+      <a class="install-link" href="#install">Install on α1 II</a>
+      <a href="https://github.com/stefanpenner/a1ii-x2d-menu" target="_blank" rel="noopener">GitHub Repo &rarr;</a>
+    </nav>
   </header>
 
   <main class="camera-shell">
@@ -789,7 +985,7 @@
       <section class="screen-col">
         <div class="lcd-bezel">
           <canvas id="lcd" width="640" height="480" aria-label="Sony A1 II 640x480 Touchscreen"></canvas>
-          <div id="loading" class="loading-overlay">Loading hui_menu.wasm?v=038fc38f1cf6…</div>
+          <div id="loading" class="loading-overlay">Loading hui_menu.wasm?v=95d7f334ac8d…</div>
         </div>
 
         <div class="status-strip">
@@ -874,6 +1070,65 @@
     </div>
   </main>
 
+  <section class="install-card" id="install" aria-label="Install on a physical Sony A1 II">
+    <div class="install-head">
+      <h2>Try It on Your Sony α1 II (RAM-Only over USB)</h2>
+      <div class="install-badges">
+        <span class="badge warn">ILCE-1M2 · Ver. 4.00 only</span>
+        <span class="badge safe">Zero flash writes</span>
+        <span class="badge safe">10 s battery pull = stock</span>
+      </div>
+    </div>
+    <p class="install-lead">
+      The camera build runs strictly in volatile RAM over USB — nothing is written to flash, no start-up loader is installed, and pulling the battery for 10 seconds restores 100% stock Sony firmware. Before touching USB, the launcher verifies every binary by SHA-256 and emulates it against your own unpacked Ver. 4.00 <code>appFw.so</code>.
+    </p>
+    <ol class="install-steps">
+      <li class="install-step">
+        <div class="step-title"><span class="step-num">1</span>Prepare your α1 II</div>
+        <p>
+          Confirm <strong>Ver. 4.00</strong> in Sony Menu &rarr; Setup &rarr; Version. Put the switch in <strong>STILL</strong> (P/A/S/M), set <strong>USB Connection Mode &rarr; Mass Storage (MSC)</strong>, use a charged battery, and connect USB-C to your Mac.
+        </p>
+      </li>
+      <li class="install-step">
+        <div class="step-title"><span class="step-num">2</span>Clone &amp; set up Python (macOS)</div>
+        <p>Requires Python 3.9+ and macOS admin password (for USB driver takeover):</p>
+        <div class="code-wrap">
+          <button type="button" class="copy-btn">Copy</button>
+          <pre><code>git clone https://github.com/stefanpenner/a1ii-x2d-menu.git
+cd a1ii-x2d-menu
+./macos/setup.command
+macos/.venv/bin/pip install unicorn pyelftools</code></pre>
+        </div>
+      </li>
+      <li class="install-step">
+        <div class="step-title"><span class="step-num">3</span>Point to your Ver. 4.00 <code>appFw.so</code></div>
+        <p>
+          No Sony firmware is distributed here. Unpack Sony's official α1 II Ver. 4.00 <code>BODYDATA.DAT</code> with <a href="https://github.com/DavidBuchanan314/fwtool.py" target="_blank" rel="noopener">fwtool.py</a> and point the safety gate at its <code>appFw.so</code>:
+        </p>
+        <div class="code-wrap">
+          <button type="button" class="copy-btn">Copy</button>
+          <pre><code>export A1M2_FW_APPFW="/path/to/nflasha15_unpacked/lib/appFw.so"</code></pre>
+        </div>
+      </li>
+      <li class="install-step">
+        <div class="step-title"><span class="step-num">4</span>Load into RAM (and revert anytime)</div>
+        <p>
+          Run the optional read-only check first, then load into RAM. Unplug USB, short-press <strong>MENU</strong> for HUI, or long-press <strong>MENU</strong> for Stock Sony Menu:
+        </p>
+        <div class="code-wrap">
+          <button type="button" class="copy-btn">Copy</button>
+          <pre><code>./macos/hui_recon_readonly.command   # read-only check
+./macos/hui_install_ramonly.command  # load into RAM
+./macos/hui_putback_ramonly.command  # revert over USB</code></pre>
+        </div>
+      </li>
+    </ol>
+    <div class="install-foot">
+      <span>Unofficial experimental software — not affiliated with Sony or Hasselblad. Use at your own risk.</span>
+      <a href="https://github.com/stefanpenner/a1ii-x2d-menu/blob/main/x2d_menu/docs/A1II_FIRST_TRY.md" target="_blank" rel="noopener">Full safety &amp; cold-boot guide &rarr;</a>
+    </div>
+  </section>
+
   <section class="footer-notes">
     <details>
       <summary>Keyboard shortcuts &amp; button notes</summary>
@@ -888,7 +1143,7 @@
         <div class="kbd-item"><span>Jump to tabs 1–5</span><span><kbd>1</kbd>–<kbd>5</kbd></span></div>
         <div class="kbd-item"><span>DISP / Fn / Playback</span><span><kbd>I</kbd> / <kbd>F</kbd> / <kbd>V</kbd></span></div>
         <div class="kbd-item"><span>Live View Quick-Edit</span><span><kbd>S</kbd> <kbd>A</kbd> <kbd>E</kbd> <kbd>W</kbd></span></div>
-        <div class="kbd-item"><span>Find / Profiles / Theme</span><span><kbd>G</kbd> / <kbd>R</kbd> / <kbd>T</kbd></span></div>
+        <div class="kbd-item"><span>Find / Profiles</span><span><kbd>G</kbd> / <kbd>R</kbd></span></div>
         <div class="kbd-item"><span>Save 640×480 PNG</span><span><kbd>P</kbd></span></div>
       </div>
     </details>
@@ -921,13 +1176,13 @@
 
       let wasm;
       try {
-        const resp = await fetch("./hui_menu.wasm?v=038fc38f1cf6", { cache: "no-cache" });
+        const resp = await fetch("./hui_menu.wasm?v=95d7f334ac8d", { cache: "no-cache" });
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const bytes = await resp.arrayBuffer();
         const mod = await WebAssembly.instantiate(bytes, {});
         wasm = mod.instance.exports;
       } catch (err) {
-        loadingEl.textContent = `Failed to load hui_menu.wasm?v=038fc38f1cf6 (${err.message}). Serve this folder over HTTP.`;
+        loadingEl.textContent = `Failed to load hui_menu.wasm?v=95d7f334ac8d (${err.message}). Serve this folder over HTTP.`;
         return;
       }
 
@@ -1425,7 +1680,6 @@
         else if (k >= "1" && k <= "5") wasm.hui_web_jump_tab(Number(k) - 1);
         else if (k === "g" || k === "G") wasm.hui_web_open_find();
         else if (k === "r" || k === "R") wasm.hui_web_open_profiles();
-        else if (k === "t" || k === "T") wasm.hui_web_cycle_theme();
         else if (k === "p" || k === "P") downloadPng();
         else if (!wasm.hui_web_is_open() && (k === "s" || k === "S")) wasm.hui_web_event(EVT.SPEED_S);
         else if (!wasm.hui_web_is_open() && (k === "a" || k === "A")) wasm.hui_web_event(EVT.SPEED_A);
@@ -1437,6 +1691,21 @@
           e.preventDefault();
           present();
         }
+      });
+      // Copy buttons on install code blocks
+      document.querySelectorAll(".copy-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const code = btn.parentElement.querySelector("code")?.textContent || "";
+          try {
+            await navigator.clipboard.writeText(code);
+            btn.textContent = "Copied";
+            btn.classList.add("copied");
+            setTimeout(() => {
+              btn.textContent = "Copy";
+              btn.classList.remove("copied");
+            }, 1500);
+          } catch (_) {}
+        });
       });
     })();
   </script>

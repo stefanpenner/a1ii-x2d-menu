@@ -913,7 +913,9 @@ static void render_hub_modal(hui_surface_t *s, const hui_state_t *st, const hui_
             hui_str_cat(line1, (int)sizeof(line1), tmp);
             hui_setting_format_value(st, HUI_SET_PICTURE_PROFILE, line2, (int)sizeof(line2));
         } else {
-            hui_setting_format_index(HUI_SET_THEME, st->cam.theme_idx, line1, (int)sizeof(line1));
+            hui_str_copy(line1, (int)sizeof(line1), "LCD ");
+            hui_setting_format_index(HUI_SET_BRIGHTNESS, st->cam.brightness_idx, tmp, (int)sizeof(tmp));
+            hui_str_cat(line1, (int)sizeof(line1), tmp);
             hui_str_cat(line1, (int)sizeof(line1), " · ");
             hui_int_to_str(st->cam.battery_pct, tmp, (int)sizeof(tmp));
             hui_str_cat(line1, (int)sizeof(line1), tmp);
@@ -988,9 +990,15 @@ static void render_scale_ruler(hui_surface_t *s, const hui_state_t *st,
     }
 
     int count = hui_setting_count(scale_id);
+    int min_i = 0, max_i = count - 1;
+    if (scale_id == HUI_SET_APERTURE &&
+        st->cam.lens_f_min_idx >= 0 && st->cam.lens_f_max_idx < count &&
+        st->cam.lens_f_min_idx <= st->cam.lens_f_max_idx) {
+        min_i = st->cam.lens_f_min_idx;
+        max_i = st->cam.lens_f_max_idx;
+    }
     int cur_val = hui_setting_get(st, scale_id);
     int step_px = hui_layout_scale_step_px(scale_id);
-    int stride = hui_setting_major_stride(scale_id);
     int center_x = track.x + track.w / 2;
     int sub_px = st->dragging_scale ? st->drag_px_accum : 0;
 
@@ -1003,15 +1011,12 @@ static void render_scale_ruler(hui_surface_t *s, const hui_state_t *st,
     int min_lbl_gap = 72;
     int last_lbl_x = -9999;
 
-    for (int i = 0; i < count; ++i) {
+    for (int i = min_i; i <= max_i; ++i) {
         int tx = center_x + (i - cur_val) * step_px + sub_px;
         if (tx < track.x - 44 || tx > track.x + track.w + 44) continue;
 
         bool is_cur = (i == cur_val);
-        bool is_major = (i % stride == 0) || (i == 0) || (i == count - 1);
-        if (scale_id == HUI_SET_ISO) {
-            is_major = (i == 0) || (i >= 4 && (i - 4) % 3 == 0);
-        }
+        bool is_major = hui_setting_is_major_tick(scale_id, i) || (i == min_i) || (i == max_i);
 
         bool is_base_iso = (scale_id == HUI_SET_ISO &&
                             st->cam.picture_prof_idx == 1 &&
@@ -1288,7 +1293,7 @@ static void render_picker_options(hui_surface_t *s, const hui_state_t *st, const
     hui_option_item_t items[10];
     int count = hui_setting_get_options(setting, items, 10);
     int cur = hui_setting_get(st, setting);
-    bool is_sun = (st->cam.theme_idx == HUI_THEME_SUNLIGHT);
+    bool is_sun = false;
 
     for (int i = 0; i < count; ++i) {
         hui_rect_t r = hui_layout_picker_option_card(i, count, has_inline);

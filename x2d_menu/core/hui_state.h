@@ -197,6 +197,7 @@ int  hui_setting_get_options(hui_setting_id_t id, hui_option_item_t *out_items, 
 int  hui_setting_get_presets(hui_setting_id_t id, hui_preset_item_t *out_presets, int max_presets);
 int  hui_setting_get_inline_ctrls(hui_setting_id_t id, hui_inline_ctrl_t *out_ctrls, int max_ctrls);
 int  hui_setting_major_stride(hui_setting_id_t id);
+bool hui_setting_is_major_tick(hui_setting_id_t id, int idx);
 
 const char *hui_l3_sheet_title(hui_l3_sheet_t sheet);
 const char *hui_l3_sheet_breadcrumb(hui_l3_sheet_t sheet);

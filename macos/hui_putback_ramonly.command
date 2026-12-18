@@ -29,7 +29,7 @@ if [ "$AUTO" -eq 0 ]; then
   FWV="${INPUT_FW:-4.00}"
 fi
 echo "macOS asks for your password: taking the camera over from its own USB driver needs admin rights."
-sudo /bin/bash -c 'trap : INT; private=$1; shift; "$@"; status=$?
+sudo ${A1M2_FW_APPFW:+A1M2_FW_APPFW="$A1M2_FW_APPFW"} /bin/bash -c 'trap : INT; private=$1; shift; "$@"; status=$?
   [ -d "$private" ] && chown -R "$SUDO_UID:$SUDO_GID" "$private"; exit $status' \
   run "$PRIVATE" "$PY" -B "$SCRIPT" putback --go --writes-memory --firmware-shown "$FWV" "${EXTRA[@]}"
 rc=$?

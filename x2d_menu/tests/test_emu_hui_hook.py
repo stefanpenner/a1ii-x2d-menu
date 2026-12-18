@@ -27,6 +27,7 @@ Cases verified:
 """
 import hashlib
 import io
+import os
 import struct
 import sys
 from pathlib import Path
@@ -40,7 +41,7 @@ A1M2_DIR = REPO_ROOT / "x2d_menu" / "platform" / "a1m2"
 INSTALL_SO = A1M2_DIR / "libJit_a1m2_hui_install.so"
 PUTBACK_SO = A1M2_DIR / "libJit_a1m2_hui_putback.so"
 OVERLAY_SO = A1M2_DIR / "libHuiOverlay.so"
-FW_APPFW = Path("/Users/stef/src/ArcaneLantern/a1ii-work/extracted/a1m2_400/firmware.tar_unpacked/0700_part_image/dev/nflasha15_unpacked/lib/appFw.so")
+FW_APPFW = Path(os.environ.get("A1M2_FW_APPFW", "/Users/stef/src/ArcaneLantern/a1ii-work/extracted/a1m2_400/firmware.tar_unpacked/0700_part_image/dev/nflasha15_unpacked/lib/appFw.so"))
 
 HOOK_VA = 0x01D22164
 BACK_VA = 0x01D22168
@@ -692,9 +693,9 @@ def test_overlay_live_camera_bridge(ov_bytes: bytes, appfw_bytes: bytes):
                 val = stub_addrs.get(sname, OV_BASE + syms.get(sname, 0))
                 mu.mem_write(OV_BASE + r["r_offset"], struct.pack("<Q", val))
 
-    # Map real appFw.so pages for guards, pure accessors, and live model_api/VDF setters + model_data BSS
+    # Map real appFw.so pages for guards, pure accessors, and live model_api/VDF/CP-OSD setters + model_data BSS
     app_pages = sorted({
-        ISO_VA & ~0xFFF, 0x0268E000, 0x02693000, 0x0269D000, 0x026C3000, 0x026C8000,
+        ISO_VA & ~0xFFF, 0x0167E000, 0x0268E000, 0x02693000, 0x0269D000, 0x026C3000, 0x026C8000,
         0x02394000, 0x02397000, 0x0239E000, 0x0239F000, 0x023B1000, 0x023D2000, 0x02402000, 0x0241E000,
         0x0246F000, 0x0247D000, 0x0247E000, 0x02490000, 0x024B2000, 0x024C7000, 0x024CC000, 0x024CF000,
         0x024DB000, 0x024E8000, 0x024FC000, 0x02594000,
@@ -768,6 +769,8 @@ def test_overlay_live_camera_bridge(ov_bytes: bytes, appfw_bytes: bytes):
         APP_BASE + 0x0319CC68: "vdf_panel_color",
         APP_BASE + 0x0319BF2C: "vdf_panel_temp",
     }
+    cp_osd_calls = []
+    OSD_SENDER_OBJ = DATA_VA + 0x400
 
     def s32(v):
         v &= 0xFFFFFFFF
@@ -804,6 +807,12 @@ def test_overlay_live_camera_bridge(ov_bytes: bytes, appfw_bytes: bytes):
             val = struct.unpack("<I", bytes(m.mem_read(x0, 4)))[0] if nm == "vdf_panel_temp" else bytes(m.mem_read(x0, 1))[0]
             m.mem_write(x1, struct.pack("<I", 0))
             vdf_calls.append((nm, val))
+            ret(0)
+        elif addr == APP_BASE + 0x0167E1B0:  # osd_transfer_sender::get_instance
+            ret(OSD_SENDER_OBJ)
+        elif addr == APP_BASE + 0x0167E564:  # osd_transfer_sender::hideCpWidget
+            assert m.reg_read(A.UC_ARM64_REG_X0) == OSD_SENDER_OBJ, "Bad osd_transfer_sender singleton"
+            cp_osd_calls.append(s32(m.reg_read(A.UC_ARM64_REG_X1)))
             ret(0)
         elif addr == OBJ_BASE + 0x0F5314:  # GRM_screenGetOnBitmap
             m.mem_write(m.reg_read(A.UC_ARM64_REG_X0), struct.pack("<Q", BMP_VA)); ret(0)
@@ -852,6 +861,7 @@ def test_overlay_live_camera_bridge(ov_bytes: bytes, appfw_bytes: bytes):
         else:
             m.reg_write(A.UC_ARM64_REG_X0, (-1) & 0xFFFFFFFFFFFFFFFF)
 
+    mu.hook_add(U.UC_HOOK_CODE, on_code, None, APP_BASE + 0x0167E000, APP_BASE + 0x0167F000)
     mu.hook_add(U.UC_HOOK_CODE, on_code, None, APP_BASE + 0x02394000, APP_BASE + 0x02595000)
     mu.hook_add(U.UC_HOOK_CODE, on_code, None, APP_BASE + 0x0319B000, APP_BASE + 0x0319D000)
     mu.hook_add(U.UC_HOOK_CODE, on_code, None, OBJ_BASE + 0x0F4000, OBJ_BASE + 0x0F6000)
@@ -874,19 +884,31 @@ def test_overlay_live_camera_bridge(ov_bytes: bytes, appfw_bytes: bytes):
         return call("hui_a1m2_on_input_event", [EV_VA])
 
     call("hui_a1m2_init", [APP_BASE])
-    # Open HUI -> runs real 5-insn appFw.so pure accessors for system_mode, f_number, shutter, wb_temp, lcd_bright!
+    # Open HUI -> runs real 5-insn appFw.so pure accessors & hides CP live-view widgets!
     assert send_ev(0x0201000F) == 1
     assert not api_calls, f"Opening HUI must not invoke setters: {api_calls}"
+    assert cp_osd_calls == [1], f"Opening HUI must hide CP widgets: {cp_osd_calls}"
 
     # Tile 0 (Shutter): Front dial CW -> shut_drive(+1, 0)
     assert send_ev(0x02050002) == 1
     assert api_calls == [("shut_drive", 1, 0)], f"Unexpected Shutter calls: {api_calls}"
 
-    # Tile 1 (Aperture): RIGHT -> Front dial CW -> iris_drive(+1)
+    # Tile 1 (Aperture): RIGHT -> Front dial CW -> iris_drive(+1), then open L2 and test coalesced touch drag!
     api_calls.clear()
     assert send_ev(0x02010009) == 1  # RIGHT -> tile 1 (Aperture)
-    assert send_ev(0x02050002) == 1  # FRONT_DIAL_CW -> Aperture +1
+    assert send_ev(0x02050002) == 1  # FRONT_DIAL_CW -> Aperture +1 (f/2.8 -> f/3.2, idx 7 -> 8)
     assert api_calls == [("iris_drive", 1)], f"Unexpected Aperture calls: {api_calls}"
+    # Open L2 Aperture sheet, drag left 2 full stops (idx 8 -> 13 = f/5.6): ZERO iris_drive mid-drag, ONE coalesced on TOUCH_UP!
+    api_calls.clear()
+    assert send_ev(0x0201000C) == 1  # ENTER -> L2 Aperture
+    call("hui_a1m2_on_touch", [0, 320, 260, 1])  # PRESS center of ruler
+    call("hui_a1m2_on_touch", [0, 280, 260, 2])  # MOVE -40px
+    call("hui_a1m2_on_touch", [0, 220, 260, 2])  # MOVE -100px
+    call("hui_a1m2_on_touch", [0, 140, 260, 2])  # MOVE -180px (5 steps -> idx 13 = f/5.6 major stop)
+    assert not api_calls, f"Aperture drag must NOT hammer iris_drive mid-drag: {api_calls}"
+    call("hui_a1m2_on_touch", [0, 140, 260, 0])  # RELEASE -> ONE coalesced iris_drive(+5)!
+    assert api_calls == [("iris_drive", 5)], f"Expected single coalesced iris_drive(+5), got: {api_calls}"
+    assert send_ev(0x02030000) == 1  # DELETE -> back to L1 tile 1 (Aperture)
 
     # Tile 2 (ISO): RIGHT -> open L2 (ENTER) -> step ISO +1 then -1
     api_calls.clear()
@@ -920,7 +942,7 @@ def test_overlay_live_camera_bridge(ov_bytes: bytes, appfw_bytes: bytes):
         call("hui_a1m2_on_touch", [0, x, y, 0])
 
     # Jump to SYSTEM tab (C4 = 0x02150009), open L2 Brightness (ENTER), step LCD brightness (+1),
-    # then tap More/Pro (512, 28) -> L3 Display Pro (row 0 = UI Theme, row 1 = Live-View Overlay!)
+    # then tap More/Pro (512, 28) -> L3 Display Pro (row 0 = Live-View Overlay; UI Theme removed!)
     api_calls.clear()
     assert send_ev(0x02150009) == 1  # C4 -> SYSTEM tab (tile 0 = Brightness)
     assert send_ev(0x0201000C) == 1  # ENTER -> L2 Brightness
@@ -928,22 +950,21 @@ def test_overlay_live_camera_bridge(ov_bytes: bytes, appfw_bytes: bytes):
     assert api_calls == [("inc_lcd_bright",)], f"Unexpected LCD brightness calls: {api_calls}"
     tap(512, 28)                     # Tap top-right More/Pro button -> L3 Display Pro!
     vdf_calls.clear()
-    assert send_ev(0x0201000C) == 1  # ENTER on row 0 (UI Theme: Obsidian -> Sunlight)
-    assert send_ev(0x0201000C) == 1  # ENTER on row 0 (UI Theme: Sunlight -> Night Red -> triggers VDF HW Night Red!)
-    assert ("vdf_panel_temp", 0) in vdf_calls and ("vdf_panel_color", 1) in vdf_calls, f"Night Red VDF not called: {vdf_calls}"
-    vdf_calls.clear()
-    assert send_ev(0x02010003) == 1  # DOWN -> row 1 (Live-View Overlay: 100% -> 80%!)
-    assert send_ev(0x0201000C) == 1  # ENTER -> triggers VDF_SET_OSD_ALPHA(80)!
+    assert send_ev(0x0201000C) == 1  # ENTER on row 0 (Live-View Overlay: 100% -> 80% -> VDF_SET_OSD_ALPHA(80)!)
     assert vdf_calls == [("vdf_osd_alpha", 80)], f"OSD alpha VDF not called: {vdf_calls}"
-    # Close HUI (MENU) -> MUST automatically restore OSD alpha=100 & neutral panel temp=2, tint=8!
+    # Close HUI (MENU) -> MUST automatically restore CP widgets + OSD alpha=100!
     vdf_calls.clear()
+    cp_osd_calls.clear()
     assert send_ev(0x0201000F) == 1
-    assert ("vdf_osd_alpha", 100) in vdf_calls and ("vdf_panel_temp", 2) in vdf_calls and ("vdf_panel_color", 8) in vdf_calls, f"Close did not restore stock VDF: {vdf_calls}"
+    assert cp_osd_calls == [0], f"Closing HUI must restore CP widgets: {cp_osd_calls}"
+    assert vdf_calls == [("vdf_osd_alpha", 100)], f"Close did not restore stock OSD alpha: {vdf_calls}"
 
-    # Re-open HUI -> MUST re-apply active Night Red + 80% OSD Alpha automatically!
+    # Re-open HUI -> MUST re-hide CP widgets + re-apply 80% OSD Alpha automatically!
     vdf_calls.clear()
+    cp_osd_calls.clear()
     assert send_ev(0x0201000F) == 1  # MENU open
-    assert ("vdf_panel_temp", 0) in vdf_calls and ("vdf_panel_color", 1) in vdf_calls and ("vdf_osd_alpha", 80) in vdf_calls, f"Re-open did not re-apply VDF: {vdf_calls}"
+    assert cp_osd_calls == [1], f"Re-opening HUI must re-hide CP widgets: {cp_osd_calls}"
+    assert vdf_calls == [("vdf_osd_alpha", 80)], f"Re-open did not re-apply OSD alpha: {vdf_calls}"
 
     # Jump to FOCUS tab (C1 = 0x02150000), tile 4 (Peaking -> L2 -> tap More/Pro -> L3 MF Assists, row 0 = Cine Focus Pull!)
     assert send_ev(0x02150000) == 1  # C1 -> FOCUS tab
@@ -963,10 +984,12 @@ def test_overlay_live_camera_bridge(ov_bytes: bytes, appfw_bytes: bytes):
         ("start_focus_brk", 1),
     ], f"Unexpected Cine Focus Pull calls: {api_calls}"
 
-    # Shutdown while open -> MUST restore stock VDF (OSD alpha=100, neutral temp=2, tint=8)!
+    # Shutdown while open -> MUST restore CP widgets + stock VDF (OSD alpha=100)!
     vdf_calls.clear()
+    cp_osd_calls.clear()
     call("hui_a1m2_shutdown", [])
-    assert ("vdf_osd_alpha", 100) in vdf_calls and ("vdf_panel_temp", 2) in vdf_calls and ("vdf_panel_color", 8) in vdf_calls, f"Shutdown did not restore stock VDF: {vdf_calls}"
+    assert cp_osd_calls == [0], f"Shutdown must restore CP widgets: {cp_osd_calls}"
+    assert vdf_calls == [("vdf_osd_alpha", 100)], f"Shutdown did not restore stock OSD alpha: {vdf_calls}"
 
 
 def main() -> int:

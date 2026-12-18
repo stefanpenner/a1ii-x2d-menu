@@ -286,6 +286,16 @@
 #define A1M2_APPFW_VDF_SET_PANEL_COLOR        0x0319CC68UL  /* (const int8_t *tint_1_16, int32_t *err; 8=neutral) */
 #define A1M2_APPFW_VDF_SET_PANEL_COLOR_TEMP   0x0319BF2CUL  /* (const uint32_t *step_0_4, int32_t *err; 2=neutral) */
 
+/* Coprocessor (RT-core) OSD widget visibility IPC (osd_transfer_sender) [VERIFIED_IN_ELF]
+ * Sends RAM-only OSAL IPC (MpOsdTransSetMpOsdData) identical to Sony's 827 full-screen presenters:
+ * hideCpWidget(sender, 1) hides live-view CP widgets (shutter/aperture/ISO strip); 0 restores them. */
+#define A1M2_APPFW_OSD_SENDER_GET_INST        0x0167E1B0UL  /* void *osd_transfer_sender::get_instance(void) */
+#define A1M2_APPFW_OSD_SENDER_HIDE_CP         0x0167E564UL  /* void osd_transfer_sender::hideCpWidget(void *, int) */
+#define A1M2_GUARD_OSD_SENDER_INST_W0         0xA9BD7BFDU
+#define A1M2_GUARD_OSD_SENDER_INST_W1         0x910003FDU
+#define A1M2_GUARD_OSD_SENDER_HIDE_W0         0xA9BE7BFDU
+#define A1M2_GUARD_OSD_SENDER_HIDE_W1         0x910003FDU
+
 #define A1M2_GUARD_VDF_OSD_ALPHA_W0           0xA9BD7BFDU
 #define A1M2_GUARD_VDF_OSD_ALPHA_W1           0x910003FDU
 #define A1M2_GUARD_VDF_PANEL_COL_W0           0xA9BD7BFDU

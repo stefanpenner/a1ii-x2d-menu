@@ -162,12 +162,6 @@ static bool handle_touch_inline_ctrls(hui_state_t *st, hui_setting_id_t parent_i
             if (sid == HUI_SET_PRECAPTURE_ON && st->cam.precapture_on) {
                 hui_setting_set(st, HUI_SET_SHUTTER_TYPE, 2);
                 hui_show_toast(st, "Pre-Capture Active (Electronic Shutter)");
-            } else if (sid == HUI_SET_THEME) {
-                char ts[32], msg[64];
-                hui_setting_format_index(HUI_SET_THEME, st->cam.theme_idx, ts, (int)sizeof(ts));
-                hui_str_copy(msg, (int)sizeof(msg), "Theme: ");
-                hui_str_cat(msg, (int)sizeof(msg), ts);
-                hui_show_toast(st, msg);
             }
             return true;
         }
@@ -198,6 +192,45 @@ static int div_round_nearest(int num, int den) {
     if (den <= 0) return 0;
     int half = den / 2;
     return (num >= 0) ? ((num + half) / den) : -(((-num) + half) / den);
+}
+
+static void scale_bounds(const hui_state_t *st, hui_setting_id_t scale_id, int *out_min, int *out_max) {
+    int cnt = hui_setting_count(scale_id);
+    int lo = 0, hi = (cnt > 0) ? (cnt - 1) : 0;
+    if (scale_id == HUI_SET_APERTURE &&
+        st->cam.lens_f_min_idx >= 0 && st->cam.lens_f_max_idx < cnt &&
+        st->cam.lens_f_min_idx <= st->cam.lens_f_max_idx) {
+        lo = st->cam.lens_f_min_idx;
+        hi = st->cam.lens_f_max_idx;
+    }
+    *out_min = lo;
+    *out_max = hi;
+}
+
+/* Pure deterministic 1:1 finger-position mapping with stronger magnetic detents on big ticks.
+ * Major ticks capture +/-76% of step_px (2x wider than minor ticks), strictly monotonic, zero inertia. */
+static int scale_snap_target(hui_setting_id_t scale_id, int pos_px, int step_px,
+                             int min_idx, int max_idx) {
+    int raw = div_round_nearest(pos_px, step_px);
+    int target = hui_clampi(raw, min_idx, max_idx);
+    if (hui_setting_major_stride(scale_id) > 1 && !hui_setting_is_major_tick(scale_id, target)) {
+        int snap_r = (step_px * 76) / 100;
+        int best = target;
+        int best_d = snap_r + 1;
+        for (int dir = -1; dir <= 1; dir += 2) {
+            int nb = target + dir;
+            if (nb >= min_idx && nb <= max_idx && hui_setting_is_major_tick(scale_id, nb)) {
+                int d = pos_px - nb * step_px;
+                if (d < 0) d = -d;
+                if (d <= snap_r && d < best_d) {
+                    best_d = d;
+                    best = nb;
+                }
+            }
+        }
+        target = best;
+    }
+    return target;
 }
 
 static void handle_touch_scale_picker(hui_state_t *st, hui_event_t ev) {
@@ -314,22 +347,42 @@ static void handle_touch_scale_picker(hui_state_t *st, hui_event_t ev) {
         }
         if (st->dragging_scale) {
             int dx = ev.x - st->drag_start_x;
-            if (!st->drag_moved && (dx >= 10 || dx <= -10)) {
+            if (!st->drag_moved && (dx >= 6 || dx <= -6)) {
                 st->drag_moved = true;
             }
             if (!st->drag_moved) return;
 
             int step_px = hui_layout_scale_step_px(scale_id);
-            int delta_steps = div_round_nearest(-dx, step_px);
-            int rem_px = dx + delta_steps * step_px;
-            int max_idx = hui_setting_count(scale_id) - 1;
-            int target = hui_clampi(st->drag_start_val + delta_steps, 0, max_idx);
+            int min_idx = 0, max_idx = 0;
+            scale_bounds(st, scale_id, &min_idx, &max_idx);
+
+            /* Continuous ruler coordinate matching 1:1 finger drag (drag left -> higher index) */
+            int pos_px = st->drag_start_val * step_px - dx;
+            int min_px = min_idx * step_px;
+            int max_px = max_idx * step_px;
+            if (pos_px < min_px) {
+                pos_px = min_px;
+                st->drag_start_x = ev.x + (min_idx - st->drag_start_val) * step_px;
+            } else if (pos_px > max_px) {
+                pos_px = max_px;
+                st->drag_start_x = ev.x + (max_idx - st->drag_start_val) * step_px;
+            }
+
+            int target = scale_snap_target(scale_id, pos_px, step_px, min_idx, max_idx);
             int old_val = hui_setting_get(st, scale_id);
             if (target != old_val) {
                 hui_setting_set(st, scale_id, target);
             }
-            if ((target == 0 && rem_px > 0) || (target == max_idx && rem_px < 0)) {
+
+            int raw_rem = target * step_px - pos_px;
+            int rem_px;
+            if ((target == min_idx && raw_rem > 0) || (target == max_idx && raw_rem < 0)) {
                 rem_px = 0;
+            } else if (hui_setting_major_stride(scale_id) > 1 && hui_setting_is_major_tick(scale_id, target)) {
+                /* Tactile major-tick detent: needle hugs the big tick until you pull out of its notch */
+                rem_px = (raw_rem * 3) / 8;
+            } else {
+                rem_px = (raw_rem * 3) / 4;
             }
             if (st->drag_px_accum != rem_px) {
                 st->drag_px_accum = rem_px;
@@ -337,21 +390,26 @@ static void handle_touch_scale_picker(hui_state_t *st, hui_event_t ev) {
             }
         }
     } else if (ev.type == HUI_EVT_TOUCH_UP) {
-        if (st->dragging_scale && !st->drag_moved) {
-            hui_rect_t trk = is_wb ? hui_layout_wb_scale_track() : hui_layout_picker_scale_track();
-            int center_x = trk.x + trk.w / 2;
-            int step_px  = hui_layout_scale_step_px(scale_id);
-            int tap_steps = div_round_nearest(st->drag_start_x - center_x, step_px);
-            if (tap_steps != 0) {
-                hui_setting_step(st, scale_id, tap_steps);
-            }
-        }
+        bool was_tap = (st->dragging_scale && !st->drag_moved);
         if (st->dragging_scale || st->dragging_wb_pad) {
             st->dragging_scale  = false;
             st->dragging_wb_pad = false;
             st->drag_moved      = false;
             st->drag_px_accum   = 0;
             st->dirty = true;
+        }
+        if (was_tap) {
+            hui_rect_t trk = is_wb ? hui_layout_wb_scale_track() : hui_layout_picker_scale_track();
+            int center_x = trk.x + trk.w / 2;
+            int step_px  = hui_layout_scale_step_px(scale_id);
+            int min_idx = 0, max_idx = 0;
+            scale_bounds(st, scale_id, &min_idx, &max_idx);
+            int cur_val = hui_setting_get(st, scale_id);
+            int tap_pos_px = cur_val * step_px + (st->drag_start_x - center_x);
+            int target = scale_snap_target(scale_id, tap_pos_px, step_px, min_idx, max_idx);
+            if (target != cur_val) {
+                hui_setting_set(st, scale_id, target);
+            }
         }
     }
 }
@@ -425,13 +483,6 @@ static void activate_l3_item_step(hui_state_t *st, const hui_l3_item_t *item, in
             hui_setting_cycle(st, item->setting_id);
         } else {
             hui_setting_step(st, item->setting_id, delta);
-        }
-        if (item->setting_id == HUI_SET_THEME) {
-            char ts[32], msg[64];
-            hui_setting_format_index(HUI_SET_THEME, st->cam.theme_idx, ts, (int)sizeof(ts));
-            hui_str_copy(msg, (int)sizeof(msg), "Theme: ");
-            hui_str_cat(msg, (int)sizeof(msg), ts);
-            hui_show_toast(st, msg);
         }
     }
 }
@@ -537,13 +588,6 @@ static void handle_touch_l3_sheet(hui_state_t *st, hui_event_t ev) {
             int seg_idx = ((ev.x - ctrl.x) * opt_cnt) / ctrl.w;
             seg_idx = hui_clampi(seg_idx, 0, opt_cnt - 1);
             hui_setting_set(st, sid, seg_idx);
-            if (sid == HUI_SET_THEME) {
-                char ts[32], msg[64];
-                hui_setting_format_index(HUI_SET_THEME, st->cam.theme_idx, ts, (int)sizeof(ts));
-                hui_str_copy(msg, (int)sizeof(msg), "Theme: ");
-                hui_str_cat(msg, (int)sizeof(msg), ts);
-                hui_show_toast(st, msg);
-            }
             return;
         }
 

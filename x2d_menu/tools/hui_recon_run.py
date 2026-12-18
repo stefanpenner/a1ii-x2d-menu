@@ -13,6 +13,7 @@ SAFETY (AGENTS.md):
 import argparse
 import hashlib
 import io
+import os
 import platform
 import struct
 import sys
@@ -25,7 +26,7 @@ import unicorn.arm64_const as A
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROBE_SO = REPO_ROOT / "x2d_menu" / "probe" / "libJit_a1m2_hui_recon.so"
-FW_APPFW = Path("/Users/stef/src/ArcaneLantern/a1ii-work/extracted/a1m2_400/firmware.tar_unpacked/0700_part_image/dev/nflasha15_unpacked/lib/appFw.so")
+FW_APPFW = Path(os.environ.get("A1M2_FW_APPFW", "/Users/stef/src/ArcaneLantern/a1ii-work/extracted/a1m2_400/firmware.tar_unpacked/0700_part_image/dev/nflasha15_unpacked/lib/appFw.so"))
 APPFW_SHA256 = "d04cc70b41382a147ef5c67d7e86ba706d66526aee17619767b07cbb416b77ca"
 
 FORBIDDEN_STRINGS = (

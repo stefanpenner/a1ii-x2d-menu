@@ -65,6 +65,8 @@ typedef void     (*pfn_grm_present)(void *grm, int swap, void *rect);
 typedef uint32_t *(*pfn_sysmode_acc)(void);
 typedef uint32_t  (*pfn_u32_void)(void);
 typedef uint32_t  (*pfn_u32_u32)(uint32_t);
+typedef void     *(*pfn_void_ptr_void)(void);
+typedef void      (*pfn_osd_hide_cp)(void *sender, int32_t mode);
 #if HUI_ENABLE_LIVE_WRITES
 typedef void      (*pfn_api_void)(void *api);
 typedef void      (*pfn_api_i32)(void *api, int32_t val);
@@ -782,7 +784,7 @@ static void a1m2_sync_from_camera(void *ctx, hui_camera_state_t *out)
         if (guard_match2(rt->appfw_base, A1M2_APPFW_ACC_BATTERY,
                          A1M2_GUARD_BATTERY_ACC_W0, A1M2_GUARD_BATTERY_ACC_W1)) {
             uint32_t *pbat = ((pfn_sysmode_acc)(rt->appfw_base + A1M2_APPFW_ACC_BATTERY))();
-            if (pbat && *pbat <= 100u) out->battery_pct = (int)(*pbat);
+            if (pbat && *pbat > 0u && *pbat <= 100u) out->battery_pct = (int)(*pbat);
         }
         if (guard_match2(rt->appfw_base, A1M2_APPFW_ACC_F_NUMBER,
                          A1M2_GUARD_F_NUMBER_ACC_W0, A1M2_GUARD_F_NUMBER_ACC_W1)) {
@@ -844,27 +846,26 @@ static void a1m2_sync_from_camera(void *ctx, hui_camera_state_t *out)
     }
 }
 
-#if HUI_ENABLE_LIVE_WRITES
-static bool    g_vdf_night_red = false;
-static uint8_t g_vdf_osd_alpha = 100u;
+static bool g_cp_osd_hidden = false;
 
-static void a1m2_set_vdf_night_red(const a1m2_runtime_t *rt, bool on)
+static void a1m2_set_cp_osd_hidden(const a1m2_runtime_t *rt, bool hide)
 {
     if (!rt || !rt->appfw_base || !rt->appfw_guards_ok || !rt->grm_present) return;
-    if (g_vdf_night_red == on) return;
-    int32_t err = 0;
-    if (guard_match2(rt->appfw_base, A1M2_APPFW_VDF_SET_PANEL_COLOR_TEMP,
-                     A1M2_GUARD_VDF_PANEL_TEMP_W0, A1M2_GUARD_VDF_PANEL_TEMP_W1)) {
-        uint32_t step = on ? 0u : 2u; /* 0 = warmest (-2), 2 = stock neutral */
-        ((pfn_vdf_call)(rt->appfw_base + A1M2_APPFW_VDF_SET_PANEL_COLOR_TEMP))(&step, &err);
+    if (g_cp_osd_hidden == hide) return;
+    if (guard_match2(rt->appfw_base, A1M2_APPFW_OSD_SENDER_GET_INST,
+                     A1M2_GUARD_OSD_SENDER_INST_W0, A1M2_GUARD_OSD_SENDER_INST_W1) &&
+        guard_match2(rt->appfw_base, A1M2_APPFW_OSD_SENDER_HIDE_CP,
+                     A1M2_GUARD_OSD_SENDER_HIDE_W0, A1M2_GUARD_OSD_SENDER_HIDE_W1)) {
+        void *sender = ((pfn_void_ptr_void)(rt->appfw_base + A1M2_APPFW_OSD_SENDER_GET_INST))();
+        if (sender) {
+            ((pfn_osd_hide_cp)(rt->appfw_base + A1M2_APPFW_OSD_SENDER_HIDE_CP))(sender, hide ? 1 : 0);
+            g_cp_osd_hidden = hide;
+        }
     }
-    if (guard_match2(rt->appfw_base, A1M2_APPFW_VDF_SET_PANEL_COLOR,
-                     A1M2_GUARD_VDF_PANEL_COL_W0, A1M2_GUARD_VDF_PANEL_COL_W1)) {
-        int8_t tint = on ? 1 : 8; /* 1 = reddest hardware tint, 8 = stock neutral */
-        ((pfn_vdf_call)(rt->appfw_base + A1M2_APPFW_VDF_SET_PANEL_COLOR))(&tint, &err);
-    }
-    g_vdf_night_red = on;
 }
+
+#if HUI_ENABLE_LIVE_WRITES
+static uint8_t g_vdf_osd_alpha = 100u;
 
 static void a1m2_set_vdf_osd_alpha(const a1m2_runtime_t *rt, uint8_t pct)
 {
@@ -902,6 +903,150 @@ static const step_api_t k_step_apis[] = {
     { HUI_SET_FOCUS_AREA,    A1M2_APPFW_API_AF_AREA_NEXT,       A1M2_APPFW_API_AF_AREA_PREV },
     { HUI_SET_CREATIVE_LOOK, A1M2_APPFW_API_CREATIVE_LOOK_NEXT, A1M2_APPFW_API_CREATIVE_LOOK_PREV },
 };
+
+/* Coalesced hardware dispatch during touch-scale drags: prevents flooding lens motor (iris_drive)
+ * and UIThread on every TOUCH_MOVE, sending ONE clean delta on TOUCH_UP. */
+static bool             g_drag_hw_pending = false;
+static hui_setting_id_t g_drag_hw_sid     = HUI_SET_SHUTTER;
+static int              g_drag_hw_base    = 0;
+static int              g_drag_hw_target  = 0;
+
+static void a1m2_dispatch_setting_hw(const a1m2_runtime_t *rt, hui_setting_id_t setting_id,
+                                     int cur, int value)
+{
+    if (!rt || !rt->appfw_base || !rt->appfw_guards_ok || !rt->grm_present) return;
+    uint64_t base = rt->appfw_base;
+    void *api_obj = (void *)(base + A1M2_APPFW_MODEL_API_SINGLETON);
+    int delta = value - cur;
+    if (delta > 64) delta = 64;
+    if (delta < -64) delta = -64;
+
+    /* Table-driven next(+N) / prev(-N) steppers: ISO, EV, WB Mode, Focus Area, Creative Look */
+    for (size_t i = 0; i < sizeof(k_step_apis) / sizeof(k_step_apis[0]); ++i) {
+        if (setting_id == (hui_setting_id_t)k_step_apis[i].sid) {
+            if (delta != 0) {
+                int rem = delta;
+                while (rem != 0) {
+                    int chunk = (rem > 12) ? 12 : ((rem < -12) ? -12 : rem);
+                    call_api1(base, (chunk > 0) ? k_step_apis[i].next_va : k_step_apis[i].prev_va,
+                              &api_obj, chunk);
+                    rem -= chunk;
+                }
+            } else if (setting_id == HUI_SET_WHITE_BALANCE) {
+                int ab = g_hui.cam.wb_shift_ab, gm = g_hui.cam.wb_shift_gm;
+                if (ab >= -14 && ab <= 14) call_api1(base, A1M2_APPFW_API_SET_WB_AB, &api_obj, ab * 500);
+                if (gm >= -14 && gm <= 14) call_api1(base, A1M2_APPFW_API_SET_WB_GM, &api_obj, gm * 500);
+            }
+            return;
+        }
+    }
+
+    switch (setting_id) {
+        case HUI_SET_SHUTTER:
+            if (delta && guard_match2(base, A1M2_APPFW_API_SET_SHUT_DRIVE, A1M2_GUARD_API2_W0, A1M2_GUARD_API2_W1)) {
+                int rem = delta;
+                while (rem != 0) {
+                    int chunk = (rem > 12) ? 12 : ((rem < -12) ? -12 : rem);
+                    ((pfn_api_i32_i32)(base + A1M2_APPFW_API_SET_SHUT_DRIVE))(&api_obj, chunk, 0);
+                    rem -= chunk;
+                }
+            }
+            break;
+        case HUI_SET_APERTURE:
+            if (delta) {
+                int rem = delta;
+                while (rem != 0) {
+                    int chunk = (rem > 12) ? 12 : ((rem < -12) ? -12 : rem);
+                    call_api1(base, A1M2_APPFW_API_SET_IRIS_DRIVE, &api_obj, chunk);
+                    rem -= chunk;
+                }
+            }
+            break;
+        case HUI_SET_WB_KELVIN:
+            if (value >= 0 && value <= 74) {
+                call_api1(base, A1M2_APPFW_API_SET_WB_TEMP, &api_obj, 2500 + value * 100);
+            }
+            break;
+        case HUI_SET_SILENT_MODE:
+            if (delta) call_api0(base, A1M2_APPFW_API_TOGGLE_SILENT, &api_obj);
+            break;
+        case HUI_SET_STEADYSHOT:
+            if (delta) {
+                call_api0(base, (g_hui.cam.shoot_mode == HUI_MODE_MOVIE)
+                                ? A1M2_APPFW_API_TOGGLE_STEADY_MOVIE
+                                : A1M2_APPFW_API_TOGGLE_STEADY_STILL, &api_obj);
+            }
+            break;
+        case HUI_SET_PEAKING_LEVEL:
+            if ((cur == 0) != (value == 0)) call_api0(base, A1M2_APPFW_API_TOGGLE_PEAKING, &api_obj);
+            break;
+        case HUI_SET_FOCUS_PULL:
+            if (value == 0)      call_api0(base, A1M2_APPFW_API_CANCEL_FOCUS_BRACKET, &api_obj);
+            else if (value == 1) call_api1(base, A1M2_APPFW_API_SET_PRESET_FOCUS, &api_obj, 0);
+            else if (value == 2) call_api1(base, A1M2_APPFW_API_LOAD_PRESET_FOCUS, &api_obj, 0);
+            else if (value == 3) call_api1(base, A1M2_APPFW_API_SET_NORM_ABS_FOCUS, &api_obj, 0xFFFF);
+            else if (value == 4) call_api1(base, A1M2_APPFW_API_START_FOCUS_BRACKET, &api_obj, 1);
+            break;
+        case HUI_SET_MF_ASSIST:
+            call_api0(base, value ? A1M2_APPFW_API_FOCUS_MAG_X3X6 : A1M2_APPFW_API_FOCUS_MAG_OFF, &api_obj);
+            break;
+        case HUI_SET_MULTISHOT_MODE:
+            if (value == 0) {
+                call_api0(base, A1M2_APPFW_API_CANCEL_FOCUS_BRACKET, &api_obj);
+                call_api1(base, A1M2_APPFW_API_SET_PX_SHIFT, &api_obj, 0);
+                call_api1(base, A1M2_APPFW_API_SET_COMPRAW_NR_MODE, &api_obj, 0);
+                call_api1(base, A1M2_APPFW_API_SET_COMPRAW_HDR_MODE, &api_obj, 0);
+            } else if (value == 1) {
+                call_api1(base, A1M2_APPFW_API_SET_COMPRAW_HDR_MODE, &api_obj, 1);
+            } else if (value == 2) {
+                call_api1(base, A1M2_APPFW_API_START_FOCUS_BRACKET, &api_obj, 1);
+            } else if (value == 3) {
+                call_api1(base, A1M2_APPFW_API_SET_PX_SHIFT, &api_obj, g_hui.cam.pixel_shift_idx ? 2 : 1);
+            } else if (value == 4) {
+                call_api1(base, A1M2_APPFW_API_SET_COMPRAW_NR_MODE, &api_obj, 1);
+                call_api1(base, A1M2_APPFW_API_SET_COMPRAW_NR_NUM, &api_obj, g_hui.cam.comp_nr_frames_idx);
+            }
+            break;
+        case HUI_SET_PIXEL_SHIFT_MODE:
+            call_api1(base, A1M2_APPFW_API_SET_PX_SHIFT, &api_obj, value ? 2 : 1);
+            break;
+        case HUI_SET_COMP_NR_FRAMES:
+            call_api1(base, A1M2_APPFW_API_SET_COMPRAW_NR_NUM, &api_obj, value);
+            break;
+        case HUI_SET_C5_SPEED_BOOST:
+            call_api1(base, A1M2_APPFW_API_HOLD_SPOT_BOOST, &api_obj, value ? 1 : 0);
+            break;
+        case HUI_SET_OSD_ALPHA: {
+            static const uint8_t k_pct[3] = { 100u, 80u, 65u };
+            a1m2_set_vdf_osd_alpha(rt, (value >= 0 && value < 3) ? k_pct[value] : 100u);
+            break;
+        }
+        case HUI_SET_BRIGHTNESS:
+            if (value >= 0 && value <= 4 &&
+                guard_match2(base, A1M2_APPFW_ACC_LCD_BRIGHT, A1M2_GUARD_LCD_BRIGHT_ACC_W0, A1M2_GUARD_LCD_BRIGHT_ACC_W1) &&
+                guard_match2(base, A1M2_APPFW_INC_LCD_BRIGHT, A1M2_GUARD_INC_LCD_BRIGHT_W0, A1M2_GUARD_INC_LCD_BRIGHT_W1) &&
+                guard_match2(base, A1M2_APPFW_DEC_LCD_BRIGHT, A1M2_GUARD_DEC_LCD_BRIGHT_W0, A1M2_GUARD_DEC_LCD_BRIGHT_W1)) {
+                uint32_t *pbr = ((pfn_sysmode_acc)(base + A1M2_APPFW_ACC_LCD_BRIGHT))();
+                if (pbr && *pbr <= 4u) {
+                    int bcur = (int)(*pbr);
+                    for (int s = 0; s < 4 && bcur < value; ++s, ++bcur) ((pfn_api_void)(base + A1M2_APPFW_INC_LCD_BRIGHT))(NULL);
+                    for (int s = 0; s < 4 && bcur > value; ++s, --bcur) ((pfn_api_void)(base + A1M2_APPFW_DEC_LCD_BRIGHT))(NULL);
+                }
+            }
+            break;
+        default:
+            break;
+    }
+}
+
+static void a1m2_flush_drag_hw(const a1m2_runtime_t *rt)
+{
+    if (!g_drag_hw_pending) return;
+    g_drag_hw_pending = false;
+    if (g_drag_hw_target != g_drag_hw_base) {
+        a1m2_dispatch_setting_hw(rt, g_drag_hw_sid, g_drag_hw_base, g_drag_hw_target);
+    }
+}
 #endif
 
 static bool a1m2_apply_setting(void *ctx, hui_setting_id_t setting_id, int value)
@@ -915,114 +1060,18 @@ static bool a1m2_apply_setting(void *ctx, hui_setting_id_t setting_id, int value
 #if HUI_ENABLE_LIVE_WRITES
     /* Verified zero-Backup_write* public model_api RAM setters (all 6-hop BFS audited). */
     if (rt->appfw_base && rt->appfw_guards_ok && rt->grm_present) {
-        uint64_t base = rt->appfw_base;
-        void *api_obj = (void *)(base + A1M2_APPFW_MODEL_API_SINGLETON);
         int cur = hui_setting_get(&g_hui, setting_id);
-        int delta = value - cur;
-        if (delta > 12) delta = 12;
-        if (delta < -12) delta = -12;
-
-        /* Table-driven next(+N) / prev(-N) steppers: ISO, EV, WB Mode, Focus Area, Creative Look */
-        for (size_t i = 0; i < sizeof(k_step_apis) / sizeof(k_step_apis[0]); ++i) {
-            if (setting_id == (hui_setting_id_t)k_step_apis[i].sid) {
-                if (delta > 0) call_api1(base, k_step_apis[i].next_va, &api_obj, delta);
-                else if (delta < 0) call_api1(base, k_step_apis[i].prev_va, &api_obj, delta);
-                else if (setting_id == HUI_SET_WHITE_BALANCE) {
-                    int ab = g_hui.cam.wb_shift_ab, gm = g_hui.cam.wb_shift_gm;
-                    if (ab >= -14 && ab <= 14) call_api1(base, A1M2_APPFW_API_SET_WB_AB, &api_obj, ab * 500);
-                    if (gm >= -14 && gm <= 14) call_api1(base, A1M2_APPFW_API_SET_WB_GM, &api_obj, gm * 500);
-                }
-                return true;
+        if (g_hui.dragging_scale && setting_id != HUI_SET_WHITE_BALANCE) {
+            if (!g_drag_hw_pending || g_drag_hw_sid != setting_id) {
+                if (g_drag_hw_pending) a1m2_flush_drag_hw(rt);
+                g_drag_hw_pending = true;
+                g_drag_hw_sid     = setting_id;
+                g_drag_hw_base    = cur;
             }
+            g_drag_hw_target = value;
+            return true;
         }
-
-        switch (setting_id) {
-            case HUI_SET_SHUTTER:
-                if (delta && guard_match2(base, A1M2_APPFW_API_SET_SHUT_DRIVE, A1M2_GUARD_API2_W0, A1M2_GUARD_API2_W1)) {
-                    ((pfn_api_i32_i32)(base + A1M2_APPFW_API_SET_SHUT_DRIVE))(&api_obj, delta, 0);
-                }
-                break;
-            case HUI_SET_APERTURE:
-                if (delta) call_api1(base, A1M2_APPFW_API_SET_IRIS_DRIVE, &api_obj, delta);
-                break;
-            case HUI_SET_WB_KELVIN:
-                if (value >= 0 && value <= 74) {
-                    call_api1(base, A1M2_APPFW_API_SET_WB_TEMP, &api_obj, 2500 + value * 100);
-                }
-                break;
-            case HUI_SET_SILENT_MODE:
-                if (delta) call_api0(base, A1M2_APPFW_API_TOGGLE_SILENT, &api_obj);
-                break;
-            case HUI_SET_STEADYSHOT:
-                if (delta) {
-                    call_api0(base, (g_hui.cam.shoot_mode == HUI_MODE_MOVIE)
-                                    ? A1M2_APPFW_API_TOGGLE_STEADY_MOVIE
-                                    : A1M2_APPFW_API_TOGGLE_STEADY_STILL, &api_obj);
-                }
-                break;
-            case HUI_SET_PEAKING_LEVEL:
-                if ((cur == 0) != (value == 0)) call_api0(base, A1M2_APPFW_API_TOGGLE_PEAKING, &api_obj);
-                break;
-            case HUI_SET_FOCUS_PULL:
-                if (value == 0)      call_api0(base, A1M2_APPFW_API_CANCEL_FOCUS_BRACKET, &api_obj);
-                else if (value == 1) call_api1(base, A1M2_APPFW_API_SET_PRESET_FOCUS, &api_obj, 0);
-                else if (value == 2) call_api1(base, A1M2_APPFW_API_LOAD_PRESET_FOCUS, &api_obj, 0);
-                else if (value == 3) call_api1(base, A1M2_APPFW_API_SET_NORM_ABS_FOCUS, &api_obj, 0xFFFF);
-                else if (value == 4) call_api1(base, A1M2_APPFW_API_START_FOCUS_BRACKET, &api_obj, 1);
-                break;
-            case HUI_SET_MF_ASSIST:
-                call_api0(base, value ? A1M2_APPFW_API_FOCUS_MAG_X3X6 : A1M2_APPFW_API_FOCUS_MAG_OFF, &api_obj);
-                break;
-            case HUI_SET_MULTISHOT_MODE:
-                if (value == 0) {
-                    call_api0(base, A1M2_APPFW_API_CANCEL_FOCUS_BRACKET, &api_obj);
-                    call_api1(base, A1M2_APPFW_API_SET_PX_SHIFT, &api_obj, 0);
-                    call_api1(base, A1M2_APPFW_API_SET_COMPRAW_NR_MODE, &api_obj, 0);
-                    call_api1(base, A1M2_APPFW_API_SET_COMPRAW_HDR_MODE, &api_obj, 0);
-                } else if (value == 1) {
-                    call_api1(base, A1M2_APPFW_API_SET_COMPRAW_HDR_MODE, &api_obj, 1);
-                } else if (value == 2) {
-                    call_api1(base, A1M2_APPFW_API_START_FOCUS_BRACKET, &api_obj, 1);
-                } else if (value == 3) {
-                    call_api1(base, A1M2_APPFW_API_SET_PX_SHIFT, &api_obj, g_hui.cam.pixel_shift_idx ? 2 : 1);
-                } else if (value == 4) {
-                    call_api1(base, A1M2_APPFW_API_SET_COMPRAW_NR_MODE, &api_obj, 1);
-                    call_api1(base, A1M2_APPFW_API_SET_COMPRAW_NR_NUM, &api_obj, g_hui.cam.comp_nr_frames_idx);
-                }
-                break;
-            case HUI_SET_PIXEL_SHIFT_MODE:
-                call_api1(base, A1M2_APPFW_API_SET_PX_SHIFT, &api_obj, value ? 2 : 1);
-                break;
-            case HUI_SET_COMP_NR_FRAMES:
-                call_api1(base, A1M2_APPFW_API_SET_COMPRAW_NR_NUM, &api_obj, value);
-                break;
-            case HUI_SET_C5_SPEED_BOOST:
-                call_api1(base, A1M2_APPFW_API_HOLD_SPOT_BOOST, &api_obj, value ? 1 : 0);
-                break;
-            case HUI_SET_THEME:
-                a1m2_set_vdf_night_red(rt, value == HUI_THEME_NIGHT_RED);
-                break;
-            case HUI_SET_OSD_ALPHA: {
-                static const uint8_t k_pct[3] = { 100u, 80u, 65u };
-                a1m2_set_vdf_osd_alpha(rt, (value >= 0 && value < 3) ? k_pct[value] : 100u);
-                break;
-            }
-            case HUI_SET_BRIGHTNESS:
-                if (value >= 0 && value <= 4 &&
-                    guard_match2(base, A1M2_APPFW_ACC_LCD_BRIGHT, A1M2_GUARD_LCD_BRIGHT_ACC_W0, A1M2_GUARD_LCD_BRIGHT_ACC_W1) &&
-                    guard_match2(base, A1M2_APPFW_INC_LCD_BRIGHT, A1M2_GUARD_INC_LCD_BRIGHT_W0, A1M2_GUARD_INC_LCD_BRIGHT_W1) &&
-                    guard_match2(base, A1M2_APPFW_DEC_LCD_BRIGHT, A1M2_GUARD_DEC_LCD_BRIGHT_W0, A1M2_GUARD_DEC_LCD_BRIGHT_W1)) {
-                    uint32_t *pbr = ((pfn_sysmode_acc)(base + A1M2_APPFW_ACC_LCD_BRIGHT))();
-                    if (pbr && *pbr <= 4u) {
-                        int bcur = (int)(*pbr);
-                        for (int s = 0; s < 4 && bcur < value; ++s, ++bcur) ((pfn_api_void)(base + A1M2_APPFW_INC_LCD_BRIGHT))(NULL);
-                        for (int s = 0; s < 4 && bcur > value; ++s, --bcur) ((pfn_api_void)(base + A1M2_APPFW_DEC_LCD_BRIGHT))(NULL);
-                    }
-                }
-                break;
-            default:
-                break;
-        }
+        a1m2_dispatch_setting_hw(rt, setting_id, cur, value);
     }
 #else
     (void)value;
@@ -1035,25 +1084,26 @@ static void a1m2_on_overlay_toggle(void *ctx, bool open)
     a1m2_runtime_t *rt = (a1m2_runtime_t *)ctx;
     if (!rt) return;
     if (open) {
-        /* Freeze Sony's double-buffer swap so live-view HUD redraws stay in the back buffer */
+        /* Freeze Sony's double-buffer swap and hide RT-coprocessor live-view CP widgets */
         g_osd16_valid = false;
         g_snap.valid  = false;
         a1m2_set_swap_freeze(rt, 1);
+        a1m2_set_cp_osd_hidden(rt, true);
 #if HUI_ENABLE_LIVE_WRITES
-        if (g_hui.cam.theme_idx == HUI_THEME_NIGHT_RED) a1m2_set_vdf_night_red(rt, true);
         if (g_hui.cam.osd_alpha_idx > 0) {
             static const uint8_t k_pct[3] = { 100u, 80u, 65u };
             a1m2_set_vdf_osd_alpha(rt, k_pct[g_hui.cam.osd_alpha_idx < 3 ? g_hui.cam.osd_alpha_idx : 0]);
         }
 #endif
     } else {
-        /* Unfreeze Sony's double-buffer swap, restore stock VDF panel/alpha, clear overlay */
+        /* Unfreeze Sony's double-buffer swap, restore CP widgets & stock VDF, clear overlay */
         hui_rect_t full = {0, 0, HUI_WIDTH, HUI_HEIGHT};
         g_osd16_valid = false;
         g_snap.valid  = false;
+        a1m2_set_cp_osd_hidden(rt, false);
 #if HUI_ENABLE_LIVE_WRITES
+        g_drag_hw_pending = false;
         a1m2_set_vdf_osd_alpha(rt, 100u);
-        a1m2_set_vdf_night_red(rt, false);
 #endif
         a1m2_set_swap_freeze(rt, 0);
         a1m2_blit_fb(rt, NULL, full);
@@ -1312,9 +1362,10 @@ void hui_a1m2_shutdown(void)
     if (g_rt.initialized && g_hui.fsm_screen != HUI_FSM_NONE) {
         hui_fsm_apply(&g_hui, HUI_FSM_EV_CAMERA_PRIORITY);
     }
+    a1m2_set_cp_osd_hidden(&g_rt, false);
 #if HUI_ENABLE_LIVE_WRITES
+    g_drag_hw_pending = false;
     a1m2_set_vdf_osd_alpha(&g_rt, 100u);
-    a1m2_set_vdf_night_red(&g_rt, false);
 #endif
     g_hui_owned_key    = 0;
     g_hui_owned_touch  = false;
@@ -1583,11 +1634,18 @@ void hui_a1m2_on_touch(int finger, int raw_x, int raw_y, int action)
     bool consumed = hui_handle_event(&g_hui, ev);
     if (consumed && g_hui.overlay_open && g_hui.dirty) {
         uint64_t now = hui_now_ms();
-        if (action != 2 || now == 0 || (now - g_last_drag_blit_ms) >= 16ULL) {
+        /* Post-blit timestamp prevents queued TOUCH_MOVE backlog from piling up after finger stops */
+        if (action != 2 || now == 0 || (now - g_last_drag_blit_ms) >= 20ULL) {
             a1m2_render_and_blit(&g_rt, &g_hui);
-            g_last_drag_blit_ms = now;
+            g_last_drag_blit_ms = hui_now_ms();
         }
     }
+#if HUI_ENABLE_LIVE_WRITES
+    /* Commit ONE coalesced hardware command (e.g. iris_drive) right when drag finishes */
+    if (!g_hui.dragging_scale && g_drag_hw_pending) {
+        a1m2_flush_drag_hw(&g_rt);
+    }
+#endif
 
 #if HUI_ENABLE_TRACE
     trace_str("touch a="); trace_int(action);
