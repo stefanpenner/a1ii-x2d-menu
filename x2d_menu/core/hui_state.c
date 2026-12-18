@@ -597,6 +597,7 @@ void hui_state_init(hui_state_t *st, const hui_camera_backend_t *backend) {
     uint8_t *p = (uint8_t *)st;
     for (size_t i = 0; i < sizeof(*st); ++i) p[i] = 0;
 
+    st->fsm_screen         = HUI_FSM_GRID;
     st->overlay_open       = true;
     st->dirty              = true;
     st->direct_from_l0     = false;
@@ -627,25 +628,83 @@ void hui_state_sync_from_backend(hui_state_t *st) {
     }
 }
 
-void hui_state_set_overlay(hui_state_t *st, bool open) {
-    if (st->overlay_open == open) return;
-    st->overlay_open = open;
-    if (!open) {
-        st->modal = HUI_MODAL_NONE;
-        st->l3_sheet = HUI_L3_NONE;
-        st->direct_from_l0 = false;
-        st->dragging_scale = false;
-        st->dragging_wb_pad = false;
-        st->dragging_l3_fader = false;
-        st->pressed_tile = -1;
-    } else {
+bool hui_state_is_dragging(const hui_state_t *st) {
+    if (!st) return false;
+    return st->dragging_scale || st->dragging_wb_pad || st->dragging_l3_fader;
+}
+
+static void clear_all_drags(hui_state_t *st) {
+    st->dragging_scale    = false;
+    st->dragging_wb_pad   = false;
+    st->dragging_l3_fader = false;
+    st->l3_drag_row       = -1;
+    st->drag_px_accum     = 0;
+}
+
+static void clear_sheet_fields(hui_state_t *st) {
+    st->modal           = HUI_MODAL_NONE;
+    st->l3_sheet        = HUI_L3_NONE;
+    st->l3_return_modal = HUI_MODAL_NONE;
+    st->l3_page         = 0;
+    st->wb_tint_view    = false;
+    st->direct_from_l0  = false;
+    st->pressed_tile    = -1;
+    clear_all_drags(st);
+}
+
+/*
+ * Execute a transition directly from the TLC-verified lookup table in hui_fsm_gen.h.
+ * Every screen open/close, unwind, drag clear, and camera-priority override flows here.
+ */
+bool hui_fsm_apply(hui_state_t *st, hui_fsm_event_t ev) {
+    if (!st) return false;
+    bool was_open = (st->fsm_screen != HUI_FSM_NONE);
+    hui_fsm_screen_t prev_scr = st->fsm_screen;
+    hui_fsm_transition_t tr = hui_fsm_step(st->fsm_screen, hui_state_is_dragging(st), ev);
+
+    st->fsm_screen   = (hui_fsm_screen_t)tr.next_screen;
+    st->overlay_open = (st->fsm_screen != HUI_FSM_NONE);
+    st->direct_from_l0 = false;
+
+    if (st->fsm_screen == HUI_FSM_NONE) {
+        clear_sheet_fields(st);
         st->speed_edit_active = false;
-        st->speed_edit_ticks = 0;
-        hui_state_sync_from_backend(st);
+        st->speed_edit_ticks  = 0;
+    } else if (st->fsm_screen == HUI_FSM_GRID) {
+        clear_sheet_fields(st);
+        st->speed_edit_active = false;
+        st->speed_edit_ticks  = 0;
+    } else {
+        /* HUI_FSM_SHEET */
+        st->speed_edit_active = false;
+        st->speed_edit_ticks  = 0;
+        if (!tr.next_dragging) {
+            clear_all_drags(st);
+        }
     }
-    st->dirty = true;
-    if (st->backend.on_overlay_toggle) {
-        st->backend.on_overlay_toggle(st->backend.ctx, open);
+
+    if (prev_scr != st->fsm_screen || tr.consume) {
+        st->dirty = true;
+    }
+
+    if (was_open != st->overlay_open) {
+        if (st->overlay_open) {
+            hui_state_sync_from_backend(st);
+        }
+        if (st->backend.on_overlay_toggle) {
+            st->backend.on_overlay_toggle(st->backend.ctx, st->overlay_open);
+        }
+    }
+    return tr.consume != 0;
+}
+
+void hui_state_set_overlay(hui_state_t *st, bool open) {
+    if (!st) return;
+    if (st->overlay_open == open && ((st->fsm_screen != HUI_FSM_NONE) == open)) return;
+    if (open) {
+        hui_fsm_apply(st, HUI_FSM_EV_MENU);
+    } else {
+        hui_fsm_apply(st, HUI_FSM_EV_EXIT_STOCK);
     }
 }
 
@@ -668,18 +727,18 @@ void hui_tick_toast(hui_state_t *st) {
 }
 
 void hui_trigger_speed_edit(hui_state_t *st, hui_setting_id_t id) {
-    if (!st) return;
-    st->speed_edit_active  = true;
-    st->speed_edit_setting = id;
-    st->speed_edit_ticks   = 110; /* ~1.8s auto-dismiss */
-    st->dirty = true;
+    /* TLA+ HUI_UI_FSM: Live View is passive (no interactive L0 Speed-Edit drag plate). */
+    (void)st;
+    (void)id;
 }
 
 void hui_dismiss_speed_edit(hui_state_t *st) {
-    if (!st || !st->speed_edit_active) return;
+    if (!st) return;
     st->speed_edit_active = false;
     st->speed_edit_ticks  = 0;
-    st->dirty = true;
+    if (st->fsm_screen != HUI_FSM_SHEET) {
+        clear_all_drags(st);
+    }
 }
 
 void hui_tick_timers(hui_state_t *st) {
@@ -688,6 +747,9 @@ void hui_tick_timers(hui_state_t *st) {
     st->speed_edit_ticks--;
     if (st->speed_edit_ticks == 0) {
         st->speed_edit_active = false;
+        if (st->fsm_screen != HUI_FSM_SHEET) {
+            clear_all_drags(st);
+        }
         st->dirty = true;
     }
 }

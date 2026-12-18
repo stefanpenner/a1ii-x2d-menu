@@ -131,90 +131,80 @@ static void test_l0_modes_speed_edit_and_unwind(void) {
     hui_camera_backend_t b = make_backend(&m);
     hui_state_t st;
     hui_state_init(&st, &b);
+    ASSERT_EQ(st.fsm_screen, HUI_FSM_GRID);
 
     /* Close to L0 Live View */
     hui_event_t menu = {HUI_EVT_BTN_MENU, 0, 0};
     ASSERT_TRUE(hui_handle_event(&st, menu));
     ASSERT_TRUE(!st.overlay_open);
+    ASSERT_EQ(st.fsm_screen, HUI_FSM_NONE);
     ASSERT_EQ(st.l0_mode, HUI_L0_FULL);
 
-    /* Center live-view touch & D-pad UP must pass through untouched */
+    /* Closed gate (HUI_UI_FSM.tla ClosedGateStrict): live-view touch, D-pad, dials pass to Sony */
     hui_event_t mid_touch = {HUI_EVT_TOUCH_DOWN, 512, 340};
     hui_event_t btn_up    = {HUI_EVT_BTN_UP, 0, 0};
+    hui_event_t dial_cw   = {HUI_EVT_DIAL_FRONT_CW, 0, 0};
     ASSERT_TRUE(!hui_handle_event(&st, mid_touch));
     ASSERT_TRUE(!hui_handle_event(&st, btn_up));
+    int orig_sh = st.cam.shutter_idx;
+    ASSERT_TRUE(!hui_handle_event(&st, dial_cw));
+    ASSERT_EQ(st.cam.shutter_idx, orig_sh + 1);
+    ASSERT_TRUE(!st.speed_edit_active);
+    ASSERT_TRUE(!st.overlay_open);
 
-    /* Cycle L0 HUD Mode: Full -> Minimal -> Clean -> Full */
+    /* Passive L0 HUD cycle: Full -> Minimal -> Clean -> Full (returns false, never steals Sony DISP) */
     hui_event_t disp = {HUI_EVT_BTN_DISP, 0, 0};
-    ASSERT_TRUE(hui_handle_event(&st, disp));
+    ASSERT_TRUE(!hui_handle_event(&st, disp));
     ASSERT_EQ(st.l0_mode, HUI_L0_MINIMAL);
-    ASSERT_TRUE(hui_handle_event(&st, disp));
+    ASSERT_TRUE(!hui_handle_event(&st, disp));
     ASSERT_EQ(st.l0_mode, HUI_L0_CLEAN);
-    /* In CLEAN mode even top/bottom touches pass through to Touch-AF */
-    hui_event_t top_t = {HUI_EVT_TOUCH_DOWN, 40, 15};
-    ASSERT_TRUE(!hui_handle_event(&st, top_t));
-    ASSERT_TRUE(hui_handle_event(&st, disp));
+    ASSERT_TRUE(!hui_handle_event(&st, disp));
     ASSERT_EQ(st.l0_mode, HUI_L0_FULL);
 
-    /* Zero-Chrome Speed-Edit Plate via E trigger + Front Dial + Vernier Touch + Auto-dismiss */
-    int orig_ev = st.cam.ev_idx;
-    hui_event_t sp_ev = {HUI_EVT_SPEED_EV, 0, 0};
-    ASSERT_TRUE(hui_handle_event(&st, sp_ev));
-    ASSERT_TRUE(st.speed_edit_active);
-    ASSERT_EQ(st.speed_edit_setting, HUI_SET_EV_COMP);
-    ASSERT_TRUE(!st.overlay_open);
-
-    hui_event_t dial_cw = {HUI_EVT_DIAL_FRONT_CW, 0, 0};
-    ASSERT_TRUE(hui_handle_event(&st, dial_cw));
-    ASSERT_EQ(st.cam.ev_idx, orig_ev + 1);
-
-    /* Drag Speed-Edit vernier fader to right edge (+5.0 EV) */
-    hui_rect_t fr = hui_layout_l0_speed_fader();
-    hui_event_t fd_dn = {HUI_EVT_TOUCH_DOWN, fr.x + fr.w - 4, fr.y + 8};
-    hui_event_t fd_up = {HUI_EVT_TOUCH_UP,   fr.x + fr.w - 4, fr.y + 8};
-    ASSERT_TRUE(hui_handle_event(&st, fd_dn));
-    ASSERT_TRUE(hui_handle_event(&st, fd_up));
-    ASSERT_EQ(st.cam.ev_idx, 30);
-
-    /* Esc / Trash dismisses Speed-Edit Plate immediately */
-    hui_event_t esc = {HUI_EVT_BTN_TRASH, 0, 0};
-    ASSERT_TRUE(hui_handle_event(&st, esc));
-    ASSERT_TRUE(!st.speed_edit_active);
-
-    /* Dial turn in Clean mode pops Speed-Edit Plate and auto-dismisses on timer */
-    st.l0_mode = HUI_L0_CLEAN;
-    int orig_sh = st.cam.shutter_idx;
-    ASSERT_TRUE(hui_handle_event(&st, dial_cw));
-    ASSERT_TRUE(st.speed_edit_active);
-    ASSERT_EQ(st.speed_edit_setting, HUI_SET_SHUTTER);
-    ASSERT_EQ(st.cam.shutter_idx, orig_sh + 1);
-    for (int t = 0; t < 150; ++t) hui_tick_timers(&st);
-    ASSERT_TRUE(!st.speed_edit_active);
-
-    /* Restore Full mode and tap L0 bottom Shutter cell -> direct L2 -> DONE -> back to L0 */
-    st.l0_mode = HUI_L0_FULL;
-    hui_rect_t sh_pill = hui_layout_l0_ribbon_pill(0);
-    hui_event_t tap_sh = {HUI_EVT_TOUCH_DOWN, sh_pill.x + 20, sh_pill.y + 20};
-    ASSERT_TRUE(hui_handle_event(&st, tap_sh));
+    /* Tap MENU pill in L0 HUD -> opens GRID (no direct_from_l0) */
+    hui_rect_t menu_pill = hui_layout_l0_ribbon_pill(6);
+    hui_event_t tap_menu = {HUI_EVT_TOUCH_DOWN, menu_pill.x + 10, menu_pill.y + 10};
+    ASSERT_TRUE(hui_handle_event(&st, tap_menu));
     ASSERT_TRUE(st.overlay_open);
-    ASSERT_TRUE(st.direct_from_l0);
-    ASSERT_EQ(st.modal, HUI_MODAL_PICKER_SCALE);
-    ASSERT_EQ(st.picker_setting, HUI_SET_SHUTTER);
+    ASSERT_EQ(st.fsm_screen, HUI_FSM_GRID);
+    ASSERT_TRUE(!st.direct_from_l0);
 
-    /* Deterministic Esc unwind chain from L3 -> L2 -> L1 -> L0 */
-    hui_state_set_overlay(&st, true);
+    /* Strict 2-level unwind (HUI_UI_FSM.tla BoundedUnwind & MaxDepthTwo): SHEET -> GRID -> NONE */
+    hui_event_t esc = {HUI_EVT_BTN_TRASH, 0, 0};
     hui_switch_tab(&st, HUI_TAB_FOCUS);
     hui_open_setting_modal(&st, HUI_SET_SUBJECT_REC);
+    ASSERT_EQ(st.fsm_screen, HUI_FSM_SHEET);
     hui_open_l3_sheet(&st, HUI_L3_AUTO_SUBJECT_POOL, true);
     ASSERT_EQ(st.modal, HUI_MODAL_L3_SHEET);
+    ASSERT_EQ(st.fsm_screen, HUI_FSM_SHEET);
 
-    ASSERT_TRUE(hui_handle_event(&st, esc)); /* L3 -> L2 */
-    ASSERT_EQ(st.modal, HUI_MODAL_PICKER_OPTIONS);
-    ASSERT_TRUE(hui_handle_event(&st, esc)); /* L2 -> L1 */
+    ASSERT_TRUE(hui_handle_event(&st, esc)); /* SHEET -> GRID (1 press!) */
+    ASSERT_EQ(st.fsm_screen, HUI_FSM_GRID);
     ASSERT_EQ(st.modal, HUI_MODAL_NONE);
     ASSERT_TRUE(st.overlay_open);
-    ASSERT_TRUE(hui_handle_event(&st, esc)); /* L1 -> L0 */
+
+    ASSERT_TRUE(hui_handle_event(&st, esc)); /* GRID -> NONE (2nd press!) */
+    ASSERT_EQ(st.fsm_screen, HUI_FSM_NONE);
     ASSERT_TRUE(!st.overlay_open);
+
+    /* Same-tab C-button jump from SHEET returns to GRID and marks dirty */
+    ASSERT_TRUE(hui_handle_event(&st, menu));
+    hui_switch_tab(&st, HUI_TAB_FOCUS);
+    hui_open_setting_modal(&st, HUI_SET_SUBJECT_REC);
+    st.dirty = false;
+    hui_switch_tab(&st, HUI_TAB_FOCUS);
+    ASSERT_EQ(st.fsm_screen, HUI_FSM_GRID);
+    ASSERT_EQ(st.modal, HUI_MODAL_NONE);
+    ASSERT_TRUE(st.dirty);
+
+    /* Camera-priority event from active SHEET drag closes immediately & passes through (consume=0) */
+    hui_open_setting_modal(&st, HUI_SET_ISO);
+    st.dragging_scale = true;
+    ASSERT_TRUE(!hui_fsm_apply(&st, HUI_FSM_EV_CAMERA_PRIORITY));
+    ASSERT_EQ(st.fsm_screen, HUI_FSM_NONE);
+    ASSERT_TRUE(!st.overlay_open);
+    ASSERT_TRUE(!hui_state_is_dragging(&st));
+    ASSERT_TRUE(hui_fsm_invariants_ok(st.fsm_screen, hui_state_is_dragging(&st), st.overlay_open, st.overlay_open));
 }
 
 static void test_histogram_shifts_with_ev(void) {
@@ -569,10 +559,10 @@ static void test_themes_and_render_smoke(void) {
     hui_render(&st, fb);
     ASSERT_EQ((int)fb[0], 0);
     st.l0_mode = HUI_L0_FULL;
-    hui_trigger_speed_edit(&st, HUI_SET_EV_COMP);
     hui_render_l0_hud(&st, fb);
-    hui_rect_t sp = hui_layout_l0_speed_plate();
-    ASSERT_EQ((int)(fb[HUI_WIDTH * (sp.y + sp.h / 2) + (sp.x + sp.w / 2)] >> 24), 0xFF);
+    ASSERT_TRUE(!st.speed_edit_active);
+    hui_rect_t rb = hui_layout_l0_ribbon_pill(0);
+    ASSERT_EQ((int)(fb[HUI_WIDTH * (rb.y + rb.h / 2) + (rb.x + rb.w / 2)] >> 24), 0xFF);
 }
 
 int main(void) {

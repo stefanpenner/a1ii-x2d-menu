@@ -33,6 +33,7 @@ $(OUT_WASM): hui_web_wasm.c $(CORE_SRCS) ../../core/*.h
 	@ls -lh $(OUT_WASM)
 
 tla: $(OUT_WASM)
+	cd ../../tla && tlc HUI_UI_FSM.tla
 	cd ../../tla && tlc A1II_HUI.tla
 	cd ../../tla && tlc -c A1II_HUI_HW.cfg A1II_HUI.tla
 	cd ../../tla && tlc A1II_HUI_Simple.tla

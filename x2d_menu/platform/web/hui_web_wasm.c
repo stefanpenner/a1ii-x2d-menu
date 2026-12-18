@@ -120,13 +120,7 @@ static void format_exposure_summary(const hui_state_t *st, char *out, int cap) {
 }
 
 static void close_overlay_and_speed_edit(void) {
-    if (g_st.overlay_open) {
-        hui_state_set_overlay(&g_st, false);
-    }
-    hui_dismiss_speed_edit(&g_st);
-    g_st.dragging_scale = false;
-    g_st.dragging_wb_pad = false;
-    g_st.dragging_l3_fader = false;
+    hui_fsm_apply(&g_st, HUI_FSM_EV_CAMERA_PRIORITY);
 }
 
 /* ---- Simulated Live View, Playback & Power-Off Renderers ---- */
@@ -408,28 +402,16 @@ WASM_EXPORT int hui_web_is_playback(void) { return g_playback ? 1 : 0; }
 WASM_EXPORT int hui_web_shoot_mode(void) { return (int)g_st.cam.shoot_mode; }
 WASM_EXPORT int hui_web_still_movie_pos(void) { return g_still_movie_pos; }
 WASM_EXPORT uint32_t hui_web_shot_count(void) { return g_shot_count; }
+WASM_EXPORT int hui_web_fsm_state(void) {
+    return (int)hui_fsm_encode(g_st.fsm_screen, hui_state_is_dragging(&g_st));
+}
 
 /*
- * Export abstracted TLA+ state tuple matching x2d_menu/tla/A1II_HUI.tla
- * for automated TLC trace-refinement verification.
+ * Export abstracted TLA+ state tuple matching x2d_menu/tla/A1II_HUI_Simple.tla
+ * & x2d_menu/tla/HUI_UI_FSM.tla for automated TLC trace-refinement verification.
  */
 WASM_EXPORT const int32_t *hui_web_tla_state_ptr(void) {
-    bool any_drag = g_st.dragging_scale || g_st.dragging_wb_pad || g_st.dragging_l3_fader;
-    int ui_scr = 0; /* NONE */
-    if (g_st.overlay_open) {
-        switch (g_st.modal) {
-            case HUI_MODAL_NONE:           ui_scr = 1; break; /* L1 */
-            case HUI_MODAL_HUB:            ui_scr = 2; break; /* HUB */
-            case HUI_MODAL_PICKER_SCALE:
-            case HUI_MODAL_PICKER_OPTIONS:
-            case HUI_MODAL_STORAGE_RO:     ui_scr = 3; break; /* L2 */
-            case HUI_MODAL_L3_SHEET:
-                ui_scr = (g_st.l3_return_modal == HUI_MODAL_NONE) ? 4 : 5; /* L3_FROM_L1 : L3_FROM_L2 */
-                break;
-            case HUI_MODAL_FIND:           ui_scr = 6; break; /* FIND */
-            case HUI_MODAL_PROFILES:       ui_scr = 7; break; /* PROFILES */
-        }
-    }
+    bool any_drag = hui_state_is_dragging(&g_st);
     g_tla_snap[0]  = g_power_on ? 1 : 0;
     g_tla_snap[1]  = g_still_movie_pos;
     g_tla_snap[2]  = g_mode_dial_tla;
@@ -441,74 +423,58 @@ WASM_EXPORT const int32_t *hui_web_tla_state_ptr(void) {
     g_tla_snap[8]  = g_st.cam.precapture_on ? 1 : 0;
     g_tla_snap[9]  = (g_st.cam.video_res_idx == 2) ? 1 : 0;
     g_tla_snap[10] = (g_st.cam.video_fps_idx >= 3) ? 1 : 0;
-    g_tla_snap[11] = g_st.overlay_open ? 1 : 0;
+    g_tla_snap[11] = (g_st.fsm_screen != HUI_FSM_NONE) ? 1 : 0;
     g_tla_snap[12] = g_swap_frozen ? 1 : 0;
-    g_tla_snap[13] = ui_scr;
-    g_tla_snap[14] = g_st.direct_from_l0 ? 1 : 0;
+    g_tla_snap[13] = (int)g_st.fsm_screen; /* 0=NONE, 1=GRID, 2=SHEET */
+    g_tla_snap[14] = 0; /* direct_l0 eliminated */
     g_tla_snap[15] = any_drag ? 1 : 0;
-    g_tla_snap[16] = g_st.speed_edit_active ? 1 : 0;
+    g_tla_snap[16] = 0; /* speed_edit eliminated */
     return g_tla_snap;
 }
 
 /*
- * Runtime check of every safety invariant from x2d_menu/tla/A1II_HUI.tla.
+ * Runtime check of every safety invariant from HUI_UI_FSM.tla & A1II_HUI_Simple.tla.
  * Returns 0 if all invariants hold, or a non-zero invariant bitmask on violation.
  */
 WASM_EXPORT uint32_t hui_web_check_invariants(void) {
     uint32_t fail = 0;
-    bool any_drag = g_st.dragging_scale || g_st.dragging_wb_pad || g_st.dragging_l3_fader;
+    bool any_drag = hui_state_is_dragging(&g_st);
 
+    /* 0. Generated TLA+ FSM invariants (DragOnlyInSheet, OverlayMatchesScreen, SwapMatchesOpen) */
+    if (!hui_fsm_invariants_ok(g_st.fsm_screen, any_drag, g_st.overlay_open, g_swap_frozen)) {
+        fail |= (1u << 0);
+    }
     /* 1. PowerOffNoResidue */
     if (!g_power_on) {
-        if (g_recording || g_playback || g_st.overlay_open || g_swap_frozen ||
+        if (g_recording || g_playback || g_st.fsm_screen != HUI_FSM_NONE || g_swap_frozen ||
             g_ae_lock || g_af_lock_ticks > 0 || any_drag || g_st.speed_edit_active) {
-            fail |= (1u << 0);
+            fail |= (1u << 1);
         }
     }
-    /* 2. SwapFreezeMatchesOverlay */
-    if (g_swap_frozen != g_st.overlay_open) {
-        fail |= (1u << 1);
-    }
-    /* 3. RecordingConsistent */
+    /* 2. RecordingConsistent */
     if (g_recording) {
         if (!g_power_on || g_still_movie_pos == 0 || g_playback ||
-            g_st.overlay_open || g_swap_frozen || g_st.speed_edit_active) {
+            g_st.fsm_screen != HUI_FSM_NONE || g_swap_frozen || any_drag) {
             fail |= (1u << 2);
         }
     }
-    /* 4. PlaybackExclusive */
+    /* 3. PlaybackExclusive */
     if (g_playback) {
-        if (!g_power_on || g_recording || g_st.overlay_open || g_swap_frozen ||
-            g_ae_lock || g_af_lock_ticks > 0 || g_st.speed_edit_active) {
+        if (!g_power_on || g_recording || g_st.fsm_screen != HUI_FSM_NONE || g_swap_frozen ||
+            g_ae_lock || g_af_lock_ticks > 0 || any_drag) {
             fail |= (1u << 3);
         }
     }
-    /* 5. OverlayCoherent */
-    if (g_st.overlay_open) {
-        if (!g_power_on || g_recording || g_playback || g_st.speed_edit_active) {
-            fail |= (1u << 4);
-        }
-    } else {
-        if (g_st.modal != HUI_MODAL_NONE || g_st.direct_from_l0 ||
-            (!g_st.speed_edit_active && any_drag)) {
-            fail |= (1u << 5);
-        }
+    /* 4. Strict 2-level invariants: no direct_from_l0, no l3_return_modal, no speed_edit */
+    if (g_st.direct_from_l0 || g_st.l3_return_modal != HUI_MODAL_NONE || g_st.speed_edit_active) {
+        fail |= (1u << 4);
     }
-    /* 6. DragCoherent */
-    if (any_drag) {
-        bool draggable_open = g_st.overlay_open &&
-            (g_st.modal == HUI_MODAL_PICKER_SCALE || g_st.modal == HUI_MODAL_L3_SHEET);
-        bool draggable_l0 = !g_st.overlay_open && g_st.speed_edit_active &&
-            g_st.dragging_scale && !g_st.dragging_wb_pad && !g_st.dragging_l3_fader;
-        if (!draggable_open && !draggable_l0) {
-            fail |= (1u << 6);
-        }
+    /* 5. Modal matches fsm_screen */
+    if (g_st.fsm_screen == HUI_FSM_SHEET && g_st.modal == HUI_MODAL_NONE) {
+        fail |= (1u << 5);
     }
-    /* 7. SpeedEditCoherent */
-    if (g_st.speed_edit_active) {
-        if (!g_power_on || g_recording || g_playback || g_st.overlay_open) {
-            fail |= (1u << 7);
-        }
+    if (g_st.fsm_screen != HUI_FSM_SHEET && g_st.modal != HUI_MODAL_NONE) {
+        fail |= (1u << 6);
     }
     return fail;
 }
@@ -751,12 +717,22 @@ WASM_EXPORT void hui_web_c_btn(int c_num) {
         g_st.dirty = true;
         return;
     }
-    hui_state_set_overlay(&g_st, true);
+    /* TLA+ HUI_UI_FSM ClosedGateStrict: C1-C4 switch tabs when HUI is open, pass to Sony when closed */
+    if (g_st.fsm_screen == HUI_FSM_NONE) {
+        if (g_playback) { g_playback = false; g_st.dirty = true; }
+        const char *lbl = (c_num == 1) ? "C1 -> Sony (Focus Area)" :
+                          (c_num == 2) ? "C2 -> Sony (AF Subject)" :
+                          (c_num == 3) ? "C3 -> Sony (Video Rec)" :
+                                         "C4 -> Sony (Custom)";
+        hui_show_toast(&g_st, lbl);
+        set_log_str(lbl);
+        return;
+    }
     if (c_num == 1)      hui_switch_tab(&g_st, HUI_TAB_FOCUS);
     else if (c_num == 2) hui_switch_tab(&g_st, HUI_TAB_CAPTURE);
     else if (c_num == 3) hui_switch_tab(&g_st, HUI_TAB_VIDEO);
     else if (c_num == 4) hui_switch_tab(&g_st, HUI_TAB_SYSTEM);
-    g_st.dirty = true; /* Ensure redraw even if closing modal on same active tab */
+    g_st.dirty = true;
 }
 
 WASM_EXPORT void hui_web_playback(void) {
@@ -857,17 +833,12 @@ WASM_EXPORT void hui_web_step_focus_dial(int delta) {
 WASM_EXPORT void hui_web_step_ev_dial(int delta) {
     if (!g_power_on) return;
     if (g_playback) g_playback = false;
-    if (!g_st.overlay_open && !g_recording) {
-        hui_trigger_speed_edit(&g_st, HUI_SET_EV_COMP);
-    }
     hui_setting_step(&g_st, HUI_SET_EV_COMP, delta >= 0 ? +1 : -1);
-    if (g_st.overlay_open || g_recording) {
-        char val[32], msg[64];
-        hui_setting_format_value(&g_st, HUI_SET_EV_COMP, val, (int)sizeof(val));
-        hui_str_copy(msg, (int)sizeof(msg), "EV DIAL: ");
-        hui_str_cat(msg, (int)sizeof(msg), val);
-        hui_show_toast(&g_st, msg);
-    }
+    char val[32], msg[64];
+    hui_setting_format_value(&g_st, HUI_SET_EV_COMP, val, (int)sizeof(val));
+    hui_str_copy(msg, (int)sizeof(msg), "EV DIAL: ");
+    hui_str_cat(msg, (int)sizeof(msg), val);
+    hui_show_toast(&g_st, msg);
 }
 
 WASM_EXPORT void hui_web_step_iso_dial(int delta) {
@@ -881,7 +852,7 @@ WASM_EXPORT void hui_web_step_iso_dial(int delta) {
     hui_show_toast(&g_st, msg);
 }
 
-/* Control Wheel 4-way buttons: act as DISP/Drive/ISO/EV in Live View, D-pad in Menu */
+/* Control Wheel 4-way buttons: Sony live-view shortcuts when closed, D-pad when open */
 WASM_EXPORT void hui_web_wheel_dir(int dir) {
     if (!g_power_on) return;
     if (g_recording) {
@@ -896,20 +867,16 @@ WASM_EXPORT void hui_web_wheel_dir(int dir) {
         g_st.dirty = true;
         return;
     }
-    if (!g_st.overlay_open) {
+    if (g_st.fsm_screen == HUI_FSM_NONE) {
         if (dir == 0) {
             hui_event_t ev = {HUI_EVT_BTN_DISP, 0, 0};
             hui_handle_event(&g_st, ev);
         } else if (dir == 1) {
-            hui_state_set_overlay(&g_st, true);
-            g_st.direct_from_l0 = true;
-            hui_open_setting_modal(&g_st, HUI_SET_ISO);
+            hui_web_step_iso_dial(1);
         } else if (dir == 2) {
-            hui_trigger_speed_edit(&g_st, HUI_SET_EV_COMP);
+            hui_web_step_ev_dial(1);
         } else if (dir == 3) {
-            hui_state_set_overlay(&g_st, true);
-            g_st.direct_from_l0 = true;
-            hui_open_setting_modal(&g_st, HUI_SET_DRIVE_MODE);
+            hui_web_step_drive_dial(1);
         }
         return;
     }
@@ -919,9 +886,6 @@ WASM_EXPORT void hui_web_wheel_dir(int dir) {
     else if (dir == 2) ev.type = HUI_EVT_BTN_DOWN;
     else if (dir == 3) ev.type = HUI_EVT_BTN_LEFT;
     hui_handle_event(&g_st, ev);
-    if (!g_st.overlay_open && !g_st.speed_edit_active) {
-        g_st.dragging_scale = false;
-    }
 }
 
 WASM_EXPORT void hui_web_jump_tab(int tab) {

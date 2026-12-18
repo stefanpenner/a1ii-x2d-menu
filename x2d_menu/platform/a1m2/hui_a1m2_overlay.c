@@ -638,6 +638,47 @@ static void a1m2_on_exit_to_stock(void *ctx)
     a1m2_on_overlay_toggle(ctx, false);
 }
 
+/* TLC-verified UIThread vs USBThread spinlock + DOWN-owner tracking (A1II_OverlayConcurrency.tla) */
+static volatile int g_ui_lock = 0;
+static uint32_t     g_hui_owned_key = 0;
+static bool         g_hui_owned_touch = false;
+
+static inline void a1m2_lock(void) {
+    while (__atomic_test_and_set(&g_ui_lock, __ATOMIC_ACQUIRE)) {
+        /* short bounded spin — handler runs in microseconds */
+    }
+}
+
+static inline void a1m2_unlock(void) {
+    __atomic_clear(&g_ui_lock, __ATOMIC_RELEASE);
+}
+
+static uint32_t key_on_for_off(uint32_t code) {
+    switch (code) {
+        case 0x02010001U: return A1M2_EV_KEY_UP_ON;
+        case 0x02010004U: return A1M2_EV_KEY_DOWN_ON;
+        case 0x02010007U: return A1M2_EV_KEY_LEFT_ON;
+        case 0x0201000AU: return A1M2_EV_KEY_RIGHT_ON;
+        case 0x0201000DU:
+        case 0x0201000EU: return A1M2_EV_KEY_ENTER_ON;
+        case 0x02010010U: return A1M2_EV_KEY_MENU_ON;
+        case 0x02010012U: return A1M2_EV_JOY_UP_ON;
+        case 0x02010015U: return A1M2_EV_JOY_DOWN_ON;
+        case 0x02010018U: return A1M2_EV_JOY_LEFT_ON;
+        case 0x0201001BU: return A1M2_EV_JOY_RIGHT_ON;
+        case 0x0201001EU:
+        case 0x0201001FU: return A1M2_EV_JOY_ENTER_ON;
+        case 0x02020001U:
+        case 0x02020002U: return A1M2_EV_KEY_FN_ON;
+        case 0x02030001U: return A1M2_EV_KEY_DELETE_ON;
+        case 0x02150001U: return A1M2_EV_KEY_C1_ON;
+        case 0x02150004U: return A1M2_EV_KEY_C2_ON;
+        case 0x02150007U: return A1M2_EV_KEY_C3_ON;
+        case 0x0215000AU: return A1M2_EV_KEY_C4_ON;
+        default: return 0;
+    }
+}
+
 /* ------------------------------------------------------------------ Runtime Initialization */
 __attribute__((visibility("default")))
 void hui_a1m2_init(uint64_t appfw_base)
@@ -665,8 +706,11 @@ void hui_a1m2_init(uint64_t appfw_base)
     be.on_exit_to_stock  = a1m2_on_exit_to_stock;
 
     hui_state_init(&g_hui, &be);
+    g_hui.fsm_screen   = HUI_FSM_NONE;
     g_hui.overlay_open = false;
-    g_rt.initialized = true;
+    g_hui_owned_key    = 0;
+    g_hui_owned_touch  = false;
+    g_rt.initialized   = true;
 }
 
 __attribute__((visibility("default")))
@@ -678,10 +722,15 @@ const volatile bool *hui_a1m2_open_flag_ptr(void)
 __attribute__((visibility("default")))
 void hui_a1m2_shutdown(void)
 {
+    /* Synchronized with UIThread so shutdown can NEVER race MENU_ON & leave swap frozen */
+    a1m2_lock();
     g_rt.shutting_down = true;
-    if (g_rt.initialized && g_hui.overlay_open) {
-        hui_state_set_overlay(&g_hui, false);
+    if (g_rt.initialized && g_hui.fsm_screen != HUI_FSM_NONE) {
+        hui_fsm_apply(&g_hui, HUI_FSM_EV_CAMERA_PRIORITY);
     }
+    g_hui_owned_key   = 0;
+    g_hui_owned_touch = false;
+    a1m2_unlock();
 }
 
 /* ------------------------------------------------------------------ Input Event Entry (called from cave trampoline) */
@@ -739,13 +788,11 @@ static hui_event_t translate_ds_event(const uint8_t *raw)
         case A1M2_EV_KEY_ENTER_ON:
         case A1M2_EV_JOY_ENTER_ON:     ev.type = HUI_EVT_BTN_CENTER; break;
         case A1M2_EV_KEY_FN_ON:        ev.type = HUI_EVT_BTN_FN;     break;
-        case A1M2_EV_KEY_DELETE_ON:
-        case A1M2_EV_KEY_PLAY_ON:      ev.type = HUI_EVT_BTN_TRASH;  break;
+        case A1M2_EV_KEY_DELETE_ON:    ev.type = HUI_EVT_BTN_TRASH;  break;
         case A1M2_EV_KEY_C1_ON:        ev.type = HUI_EVT_BTN_C1;     break;
         case A1M2_EV_KEY_C2_ON:        ev.type = HUI_EVT_BTN_C2;     break;
         case A1M2_EV_KEY_C3_ON:        ev.type = HUI_EVT_BTN_C3;     break;
-        case A1M2_EV_KEY_C4_ON:
-        case A1M2_EV_KEY_C5_ON:        ev.type = HUI_EVT_BTN_C4;     break;
+        case A1M2_EV_KEY_C4_ON:        ev.type = HUI_EVT_BTN_C4;     break;
 
         case A1M2_EV_FRONT_DIAL_RIGHT:
         case A1M2_EV_WHEEL_RIGHT:      ev.type = HUI_EVT_DIAL_FRONT_CW;  break;
@@ -768,61 +815,58 @@ static hui_event_t translate_ds_event(const uint8_t *raw)
 __attribute__((visibility("default")))
 int hui_a1m2_on_input_event(void *ds_event)
 {
-    if (!ds_event || g_rt.shutting_down) return 0;
+    if (!ds_event) return 0;
+    a1m2_lock();
+    if (g_rt.shutting_down) { a1m2_unlock(); return 0; }
     if (!g_rt.initialized) hui_a1m2_init(0);
 
     const uint8_t *raw = (const uint8_t *)ds_event;
+    uint32_t code = *(const uint32_t *)(raw + A1M2_DSEVENT_OFF_EVENT_ID);
     hui_event_t ev = translate_ds_event(raw);
 
-    /* When overlay is CLOSED, ONLY the MENU button enters HUI. Everything else passes through
-     * untouched to Sony's stock firmware (prevents L0 speed-edit from swallowing stock dials). */
-    bool was_open = g_hui.overlay_open;
-    if (!was_open) {
-        if (ev.type != HUI_EVT_BTN_MENU) return 0;
+    /* DOWN-owner pairing: if HUI consumed the matching KEY_ON, swallow its KEY_OFF
+     * even if the overlay just closed (e.g. MENU_ON closed HUI -> swallow MENU_OFF).
+     * Conversely, NEVER swallow a KEY_OFF whose KEY_ON went to Sony! */
+    uint32_t paired_on = key_on_for_off(code);
+    if (paired_on != 0) {
+        if (g_hui_owned_key == paired_on) {
+            if (code != 0x0201000EU && code != 0x0201001FU && code != 0x02020002U) {
+                g_hui_owned_key = 0;
+            }
+            a1m2_unlock();
+            return 1;
+        }
+        a1m2_unlock();
+        return 0;
     }
 
-    uint32_t code = *(const uint32_t *)(raw + A1M2_DSEVENT_OFF_EVENT_ID);
+    /* Closed gate (HUI_UI_FSM.tla ClosedGateStrict): when NONE, ONLY MENU opens HUI */
+    bool was_open = (g_hui.fsm_screen != HUI_FSM_NONE);
+    if (!was_open && ev.type != HUI_EVT_BTN_MENU) {
+        a1m2_unlock();
+        return 0;
+    }
+
     bool consumed = false;
     if (ev.type != HUI_EVT_NONE) {
         consumed = hui_handle_event(&g_hui, ev);
+        if (consumed) {
+            g_hui_owned_key = code;
+        }
     } else {
-        /* Only swallow release/repeat halves of the exact navigation keys HUI already consumes.
-         * EVERY other physical camera button (shutter S1/S2, power switch, movie rec, AF-ON,
-         * mode/drive/EV dials, lens buttons, USB/system events) passes straight through to Sony! */
+        /* Camera-priority physical controls (HUI_UI_FSM.tla CameraPriorityPasses):
+         * Shutter, REC, PLAY, C5, and Power ALWAYS close HUI cleanly and pass to Sony. */
         switch (code) {
-            case 0x02010001U: /* UP_OFF */
-            case 0x02010004U: /* DOWN_OFF */
-            case 0x02010007U: /* LEFT_OFF */
-            case 0x0201000AU: /* RIGHT_OFF */
-            case 0x0201000DU: /* ENTER_OFF */
-            case 0x0201000EU: /* ENTER_REPEAT */
-            case 0x02010010U: /* MENU_OFF */
-            case 0x02010012U: /* JOY_UP_OFF */
-            case 0x02010015U: /* JOY_DOWN_OFF */
-            case 0x02010018U: /* JOY_LEFT_OFF */
-            case 0x0201001BU: /* JOY_RIGHT_OFF */
-            case 0x0201001EU: /* JOY_ENTER_OFF */
-            case 0x0201001FU: /* JOY_ENTER_REPEAT */
-            case 0x02020001U: /* FN_OFF */
-            case 0x02020002U: /* FN_REPEAT */
-            case 0x02020004U: /* PLAY_OFF */
-            case 0x02030001U: /* DELETE_OFF */
-            case 0x02150001U: /* C1_OFF */
-            case 0x02150004U: /* C2_OFF */
-            case 0x02150007U: /* C3_OFF */
-            case 0x0215000AU: /* C4_OFF */
-            case 0x0215000DU: /* C5_OFF */
-                consumed = true;
-                break;
-            case 0x02070000U: /* CAP_ON (shutter) */
-            case 0x02060002U: /* MOVIE_ON */
-            case 0x020F0003U: /* MODEL_POWER */
-            case 0x020F0004U: /* POWER_ON */
-            case 0x020F0005U: /* POWER_OFF */
-            case 0x020F0006U: /* POWER */
-            case 0x020F00FAU: /* S1_AND_S2_ON */
-                /* Auto-close HUI cleanly (unfreeze swap, clear OSD) and let Sony handle it! */
-                hui_state_set_overlay(&g_hui, false);
+            case 0x02070000U:          /* CAP_ON (shutter) */
+            case 0x020F00FAU:          /* S1_AND_S2_ON */
+            case 0x02060002U:          /* MOVIE_ON */
+            case A1M2_EV_KEY_PLAY_ON:  /* PLAY_ON */
+            case A1M2_EV_KEY_C5_ON:    /* C5_ON (Speed Boost) */
+            case 0x020F0003U:          /* MODEL_POWER */
+            case 0x020F0004U:          /* POWER_ON */
+            case 0x020F0005U:          /* POWER_OFF */
+            case 0x020F0006U:          /* POWER */
+                hui_fsm_apply(&g_hui, HUI_FSM_EV_CAMERA_PRIORITY);
                 consumed = false;
                 break;
             default:
@@ -848,39 +892,49 @@ int hui_a1m2_on_input_event(void *ds_event)
     trace_str(" con="); trace_int(consumed ? 1 : 0);
     trace_str("\n");
     g_trace_ev_cnt++;
-    /* Zero filesystem syscalls during active navigation; flush flight recorder cleanly on open/close! */
     if (was_open != g_hui.overlay_open) {
         trace_flush();
     }
+    a1m2_unlock();
     return consumed ? 1 : 0;
 }
 
 /*
  * Direct raw hardware touchscreen handler called from appFw.so pre-WidgetSystem hooks:
  *   0x1681bf8 (PRESS: action=1), 0x1681e90 (MOVE: action=2), 0x1681fa4 (RELEASE: action=0).
- * Only called when g_hui.overlay_open == true; cave trampoline returns 0 to skip Sony's
- * WidgetSystem completely so taps & drags never bleed through or turn into generic ENTER.
  */
 __attribute__((visibility("default")))
 void hui_a1m2_on_touch(int finger, int raw_x, int raw_y, int action)
 {
-    if (g_rt.shutting_down || !g_rt.initialized || !g_hui.overlay_open) return;
     if (finger != 0) return;
+    a1m2_lock();
+    if (g_rt.shutting_down || !g_rt.initialized || g_hui.fsm_screen == HUI_FSM_NONE) {
+        a1m2_unlock();
+        return;
+    }
 
     hui_event_t ev;
     ev.type = HUI_EVT_NONE;
     ev.x = 0;
     ev.y = 0;
 
+    if (action == 1) {
+        g_hui_owned_touch = true;
+    } else if (!g_hui_owned_touch) {
+        /* Never swallow MOVE/RELEASE for a touch PRESS owned by Sony */
+        a1m2_unlock();
+        return;
+    }
+
     if (action == 1 || action == 2) {
         int tx = 0, ty = 0;
         hui_a1m2_map_touch(raw_x, raw_y, g_rt.osd_w, g_rt.osd_h, &tx, &ty);
         if (action == 1) {
-            g_last_drag_blit_ms = 0; /* first drag step renders with zero latency */
+            g_last_drag_blit_ms = 0;
         } else if (g_have_last_touch) {
             int dx = tx - g_last_tx; if (dx < 0) dx = -dx;
             int dy = ty - g_last_ty; if (dy < 0) dy = -dy;
-            if (dx < 3 && dy < 3) return; /* suppress 1-2px capacitive jitter */
+            if (dx < 3 && dy < 3) { a1m2_unlock(); return; }
         }
         g_last_tx = tx;
         g_last_ty = ty;
@@ -893,7 +947,9 @@ void hui_a1m2_on_touch(int finger, int raw_x, int raw_y, int action)
         ev.x = g_last_tx;
         ev.y = g_last_ty;
         g_have_last_touch = false;
+        g_hui_owned_touch = false;
     } else {
+        a1m2_unlock();
         return;
     }
 
@@ -901,8 +957,6 @@ void hui_a1m2_on_touch(int finger, int raw_x, int raw_y, int action)
     bool consumed = hui_handle_event(&g_hui, ev);
     if (consumed && g_hui.overlay_open && g_hui.dirty) {
         uint64_t now = hui_now_ms();
-        /* Throttle TOUCH_MOVE blits to <= ~45 fps so queued moves drain in <0.01 ms (zero drag lag!).
-         * Always render immediately on TOUCH_DOWN (1) and TOUCH_UP (0). */
         if (action != 2 || now == 0 || (now - g_last_drag_blit_ms) >= 22ULL) {
             hui_render(&g_hui, g_fb);
             g_hui.dirty = false;
@@ -917,6 +971,7 @@ void hui_a1m2_on_touch(int finger, int raw_x, int raw_y, int action)
     trace_str(" o="); trace_int(was_open ? 1 : 0); trace_str("->"); trace_int(g_hui.overlay_open ? 1 : 0);
     trace_str("\n");
     if (was_open != g_hui.overlay_open) {
-        trace_flush(); /* zero file I/O while interacting; flush on close */
+        trace_flush();
     }
+    a1m2_unlock();
 }

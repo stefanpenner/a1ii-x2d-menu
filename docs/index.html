@@ -410,6 +410,25 @@
       flex: none;
     }
 
+    .fsm-pill {
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: #171a22;
+      border: 1px solid #303545;
+      color: #a8b0c2;
+      white-space: nowrap;
+      flex: none;
+    }
+
+    .fsm-pill.open {
+      border-color: rgba(242, 101, 34, 0.55);
+      color: #ff9c6e;
+      background: #241712;
+    }
+
     .log-readout strong {
       color: var(--text);
       font-weight: 500;
@@ -765,6 +784,7 @@
         <div class="status-strip">
           <div class="log-readout" title="Simulated camera backend output">
             <span class="log-dot" id="status-dot"></span>
+            <span class="fsm-pill" id="fsm-pill" title="Live state from TLC-verified hui_fsm_gen.h">GRID</span>
             <span><strong id="log-text">Ready — tap screen or camera buttons</strong></span>
           </div>
           <div class="status-tools">
@@ -873,6 +893,7 @@
       const ctx = canvas.getContext("2d", { alpha: false });
       const loadingEl = document.getElementById("loading");
       const logEl = document.getElementById("log-text");
+      const fsmPill = document.getElementById("fsm-pill");
       const statusDot = document.getElementById("status-dot");
       const chk4444 = document.getElementById("chk-4444");
       const btnPng = document.getElementById("btn-png");
@@ -917,6 +938,13 @@
         const play = wasm.hui_web_is_playback() !== 0;
         const mode = wasm.hui_web_shoot_mode();
         const sm = wasm.hui_web_still_movie_pos();
+        const fsmSt = wasm.hui_web_fsm_state();
+
+        const fsmLabel = !pwr ? "OFF" : rec ? "REC" : play ? "PLAY" :
+                         fsmSt === 0 ? "LIVE" : fsmSt === 1 ? "GRID" :
+                         fsmSt === 2 ? "SHEET" : "SHEET·DRAG";
+        fsmPill.textContent = fsmLabel;
+        fsmPill.classList.toggle("open", pwr && fsmSt > 0);
 
         btnPwr.classList.toggle("on", pwr);
         btnRec.classList.toggle("recording", rec);

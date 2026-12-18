@@ -3,6 +3,7 @@
 
 #include "hui_types.h"
 #include "hui_backend.h"
+#include "hui_fsm_gen.h"
 
 #define HUI_MAX_PRESETS   6
 #define HUI_MAX_INLINE    3
@@ -13,9 +14,10 @@
 
 /* UI runtime state (zero heap allocation — static or caller-owned struct) */
 typedef struct {
-    bool                 overlay_open;
+    hui_fsm_screen_t     fsm_screen;       /* TLA+-driven single source of truth (NONE/GRID/SHEET) */
+    bool                 overlay_open;     /* Derived: fsm_screen != HUI_FSM_NONE */
     bool                 dirty;            /* Framebuffer needs re-render */
-    bool                 direct_from_l0;   /* Opened L2/MR directly from L0 ribbon -> return straight to L0 */
+    bool                 direct_from_l0;   /* Legacy ABI field (always false in 2-level TLA+ UI) */
 
     hui_tab_t            active_tab;
     int                  focused_tile;     /* 0..5 for tiles, 6 = System "Return to Stock" button */
@@ -132,10 +134,12 @@ typedef struct {
     hui_tab_t        jump_tab;
 } hui_risk_pill_t;
 
-/* Lifecycle */
+/* Lifecycle & TLA+-generated FSM entrypoint */
 void hui_state_init(hui_state_t *st, const hui_camera_backend_t *backend);
 void hui_state_sync_from_backend(hui_state_t *st);
 void hui_state_set_overlay(hui_state_t *st, bool open);
+bool hui_fsm_apply(hui_state_t *st, hui_fsm_event_t ev);
+bool hui_state_is_dragging(const hui_state_t *st);
 
 /* Theme palette */
 const hui_theme_colors_t *hui_theme_palette(hui_theme_t theme);
