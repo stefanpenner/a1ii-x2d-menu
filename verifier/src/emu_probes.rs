@@ -8,9 +8,9 @@ use std::fs;
 use unicorn_engine::unicorn_const::{Arch, Mode, Prot};
 use unicorn_engine::{RegisterARM64, Unicorn};
 
-pub const RECON_PIN: &str = "bea68bad158d3d78c6d7a6ed9bd1397ebbc5a05f6e7ce157c55e7f62ee5dfabe";
+pub const RECON_PIN: &str = "2ff3ae775a3c17eb6921933dd707d195c63e5bfa3eb2796a0f1734c7a4f39ded";
 pub const STATE_RECON_PIN: &str =
-    "d6b8cee5fb69d32adc8e855aa7f2b6a9f8b1faadc3826e1503f39624a9abba51";
+    "3d4485bbf38d57bf563735776be6820279a34e90d7bc67b64a0925a9c59b89ee";
 
 const HW_W: i16 = 640;
 const HW_H: i16 = 480;
@@ -402,6 +402,7 @@ pub fn run_state_recon_in_unicorn(so_bytes: &[u8], appfw_bytes: &[u8]) -> Result
         0x0240_2000,
         0x0241_E000,
         0x0246_F000,
+        0x0247_C000,
         0x0247_D000,
         0x0247_E000,
         0x0249_0000,
@@ -524,15 +525,15 @@ pub fn run_state_recon_in_unicorn(so_bytes: &[u8], appfw_bytes: &[u8]) -> Result
     let txt = String::from_utf8_lossy(&mu.get_data().out_buf).into_owned();
     for needle in [
         "hui_state_recon 1 A1M2_400 READ-ONLY",
-        "summary accessors=31/31 setters=37/37",
+        "summary accessors=31/31 setters=40/40",
         "system_mode off=0x7929990 dec0=4",
         "f_number off=0x7936318 dec0=280",
         "shutter_spd off=0x7934b58 dec0=1 words=0x00000001,0x000003e8",
         "battery off=0x7928658 dec0=88",
         "wb_temp_idx off=0x7941828 dec0=30",
         "lcd_bright off=0x7941a60 dec0=2",
-        "norm_focus off=0x79c9370 dec0=32768",
-        "hist_yrgb off=0x7a1cad0",
+        "norm_focus_pos off=0x79c9370 dec0=32768",
+        "histogram_yrgb off=0x7a1cad0",
         "== verdict: READY",
         "== done",
     ] {

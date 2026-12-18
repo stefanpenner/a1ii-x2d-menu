@@ -1,7 +1,7 @@
 use crate::crypto::{sha1_faulty, sha256_bytes, sha256_hex};
 use crate::pins::{
-    known_lib_name, PinnedLib, StepKind, DEVICE_INFO_LEN, DEVICE_INFO_SHA256, SENSER_KEYS_SHA1,
-    SENSER_KEYS_SHA256,
+    known_lib_body_and_key, known_lib_name, BodyBundle, PinnedLib, StepKind, DEVICE_INFO_LEN,
+    DEVICE_INFO_SHA256, SENSER_KEYS_SHA1, SENSER_KEYS_SHA256,
 };
 use std::collections::HashMap;
 
@@ -483,14 +483,21 @@ pub fn judge_result(kind: StepKind, text: &str) -> (bool, String) {
     match kind {
         StepKind::Recon => {
             let ready = lines.iter().any(|l| *l == "== verdict: READY");
-            let stock = lines.iter().any(|l| l.starts_with("hook 0x1d22164: STOCK"));
-            let cave0 = lines.iter().any(|l| l.starts_with("cave 0x4d0d8b0: 0"));
+            let stock = lines.iter().any(|l| {
+                let t = l.trim();
+                (t.starts_with("hook@") && t.ends_with(" STOCK"))
+                    || (t.starts_with("hook ") && t.ends_with(": STOCK"))
+            });
+            let cave0 = lines.iter().any(|l| {
+                let t = l.trim();
+                t == "cave_nonzero_bytes: 0" || (t.starts_with("cave ") && t.ends_with(": 0"))
+            });
             if ready && stock && cave0 && problems.is_empty() {
-                (true, "READY (A1 II 4.00 stock, cave clean)".into())
+                (true, "READY (stock firmware verified, cave clean)".into())
             } else if ready && problems.is_empty() {
                 (
                     false,
-                    "HUI is already installed in RAM (run `a1ii-menu revert` first)".into(),
+                    "VoidSony is already installed in RAM (run `voidsony revert` first)".into(),
                 )
             } else {
                 (
@@ -531,9 +538,10 @@ pub fn judge_result(kind: StepKind, text: &str) -> (bool, String) {
     }
 }
 
-/// Built-in simulated A1 II camera for `--dry-run` and `cargo test`.
+/// Built-in simulated Sony BIONZ XR camera for `--dry-run` and `cargo test`.
 pub struct SimCamera {
     pid: u16,
+    expected_body_id: &'static str,
     authed: bool,
     auth_round: usize,
     pending_read: Vec<u8>,
@@ -544,14 +552,15 @@ pub struct SimCamera {
 }
 
 pub const SIM_DEVICE_INFO_XML: &[u8] =
-    b"<?xml version=\"1.0\"?><DeviceInfo><Model>ILCE-1M2-SIM</Model><Version>4.00</Version></DeviceInfo>\n";
+    b"<?xml version=\"1.0\"?><DeviceInfo><Model>SONY-XR-SIM</Model><Version>4.00</Version></DeviceInfo>\n";
 
 impl SimCamera {
-    pub fn new_a1m2_400() -> Self {
+    pub fn new_for_body(body: &'static BodyBundle) -> Self {
         let mut fs = HashMap::new();
         fs.insert(PATH_KNOWN.to_vec(), SIM_DEVICE_INFO_XML.to_vec());
         Self {
             pid: 0x0336,
+            expected_body_id: body.id,
             authed: false,
             auth_round: 0,
             pending_read: Vec::new(),
@@ -586,38 +595,34 @@ impl SimCamera {
     fn simulate_lib_exec(&mut self, lib_bytes: &[u8]) {
         let sha = sha256_hex(lib_bytes);
         self.uploaded_shas.push(sha.clone());
-        let out = match known_lib_name(&sha) {
-            Some("recon") => concat!(
-                "hui_recon 2 A1M2_400 READ-ONLY\n",
-                "hook 0x1d22164: STOCK\n",
-                "cave 0x4d0d8b0: 0\n",
-                "== verdict: READY\n",
-                "== done\n"
+        let out = match known_lib_body_and_key(&sha) {
+            Some((b, _)) if b.id != self.expected_body_id => format!(
+                "!! guard bytes do not match {} stock; nothing is written\n== verdict: NOT READY\n== done\n",
+                b.tag
             ),
-            Some("state_recon") => concat!(
-                "hui_state_recon 1 A1M2_400 READ-ONLY\n",
-                "summary accessors=31/31 setters=39/39\n",
-                "== verdict: READY\n",
-                "== done\n"
+            Some((b, "recon")) => format!(
+                "hui_recon 2 {} READ-ONLY\n  hook@0x01d22164: d11203ff a9ba7bfd STOCK\n  cave_nonzero_bytes: 0\n== verdict: READY\n== done\n",
+                b.tag
             ),
-            Some("install") => concat!(
-                "hui_ctl 1 A1M2_400 INSTALL (RAM-only)\n",
-                "DONE: HUI trampoline, input hook, and 3 raw touch hooks installed in RAM\n",
-                "== done\n"
+            Some((b, "state_recon")) => format!(
+                "hui_state_recon 1 {} READ-ONLY\nsummary accessors=30/30 setters=39/39\n== verdict: READY\n== done\n",
+                b.tag
             ),
-            Some("putback") => concat!(
-                "hui_ctl 1 A1M2_400 PUTBACK (RAM-only)\n",
-                "DONE: appFw.so restored to stock (put back)\n",
-                "== done\n"
+            Some((b, "install")) => format!(
+                "hui_ctl 1 {} INSTALL (RAM-only)\nDONE: HUI trampoline, input hook, and 3 raw touch hooks installed in RAM\n== done\n",
+                b.tag
             ),
-            Some(_) => concat!(
-                "hui_stage 1 A1M2_400\n",
-                "DONE: chunk written and verified\n",
-                "== done\n"
+            Some((b, "putback")) => format!(
+                "hui_ctl 1 {} PUTBACK (RAM-only)\nDONE: appFw.so restored to stock (put back)\n== done\n",
+                b.tag
             ),
-            None => "!! unknown library\n== done\n",
+            Some((b, _)) => format!(
+                "hui_stage 1 {}\nDONE: chunk written and verified\n== done\n",
+                b.tag
+            ),
+            None => "!! unknown library\n== done\n".to_string(),
         };
-        self.fs.insert(PATH_RESULT.to_vec(), out.as_bytes().to_vec());
+        self.fs.insert(PATH_RESULT.to_vec(), out.into_bytes());
     }
 }
 
@@ -727,48 +732,69 @@ impl Transport for SimCamera {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pins::{plan_for, verify_embedded_pins, LIB_RECON};
+    use crate::pins::{all_bodies, find_body, find_body_by_usb_product, plan_for, verify_embedded_pins, DEFAULT_BODY_ID};
 
     #[test]
-    fn embedded_pins_verify() {
+    fn embedded_pins_verify_all_bodies() {
         verify_embedded_pins().unwrap();
+        assert!(all_bodies().len() >= 3, "expected a1m2_400, a1_400, a7r5_400");
+        assert_eq!(find_body("a1").unwrap().id, "a1_400");
+        assert_eq!(find_body("a1ii").unwrap().id, "a1m2_400");
+        assert_eq!(find_body("a7rv").unwrap().id, "a7r5_400");
+        assert_eq!(find_body_by_usb_product("ILCE-1M2").unwrap().id, "a1m2_400");
+        assert_eq!(find_body_by_usb_product("ILCE-1").unwrap().id, "a1_400");
+        assert_eq!(find_body_by_usb_product("ILCE-7RM5").unwrap().id, "a7r5_400");
     }
 
     #[test]
-    fn simulated_install_and_revert_session() {
-        let plan = plan_for("install").unwrap();
-        let mut sim = SimCamera::new_a1m2_400();
-        let mut clear: Option<String> = None;
-        {
-            let mut sess = GuardedSession::open_for_sim(&mut sim).unwrap();
-            for step in &plan {
-                let out = sess.run_step(*step, clear.as_deref()).unwrap();
-                assert!(out.ok, "step {} failed: {}", step.key, out.summary);
-                clear = Some(out.result_sha);
+    fn simulated_install_and_revert_session_all_bodies() {
+        for body in all_bodies() {
+            let plan = plan_for(body, "install").unwrap();
+            let mut sim = SimCamera::new_for_body(body);
+            let mut clear: Option<String> = None;
+            {
+                let mut sess = GuardedSession::open_for_sim(&mut sim).unwrap();
+                for step in &plan {
+                    let out = sess.run_step(*step, clear.as_deref()).unwrap();
+                    assert!(out.ok, "{}/{} failed: {}", body.id, step.key, out.summary);
+                    clear = Some(out.result_sha);
+                }
             }
-        }
-        assert_eq!(sim.stops_sent, 1);
-        assert_eq!(sim.uploaded_shas.len(), plan.len());
-        assert!(!sim.fs.contains_key(PATH_LIB));
+            assert_eq!(sim.stops_sent, 1);
+            assert_eq!(sim.uploaded_shas.len(), plan.len());
+            assert!(!sim.fs.contains_key(PATH_LIB));
 
-        // Revert in a second session clearing the last saved result SHA
-        let rev_plan = plan_for("revert").unwrap();
-        {
-            let mut sess = GuardedSession::open_for_sim(&mut sim).unwrap();
-            let out = sess.run_step(rev_plan[0], clear.as_deref()).unwrap();
-            assert!(out.ok, "revert failed: {}", out.summary);
+            let rev_plan = plan_for(body, "revert").unwrap();
+            {
+                let mut sess = GuardedSession::open_for_sim(&mut sim).unwrap();
+                let out = sess.run_step(rev_plan[0], clear.as_deref()).unwrap();
+                assert!(out.ok, "{}/revert failed: {}", body.id, out.summary);
+            }
+            assert_eq!(sim.stops_sent, 2);
+            assert!(!sim.fs.contains_key(PATH_LIB));
         }
-        assert_eq!(sim.stops_sent, 2);
-        assert!(!sim.fs.contains_key(PATH_LIB));
+    }
+
+    #[test]
+    fn cross_body_guard_refusal_stops_session() {
+        let a1 = find_body("a1_400").unwrap();
+        let a7r5 = find_body("a7r5_400").unwrap();
+        let mut sim = SimCamera::new_for_body(a7r5);
+        let out = {
+            let mut sess = GuardedSession::open_for_sim(&mut sim).unwrap();
+            sess.run_step(a1.recon, None).unwrap()
+        };
+        assert!(!out.ok, "a1_400 recon must fail guard check on simulated a7r5_400");
     }
 
     #[test]
     fn refuses_wrong_device_info_without_uploading() {
-        let mut sim = SimCamera::new_a1m2_400();
+        let body = find_body(DEFAULT_BODY_ID).unwrap();
+        let mut sim = SimCamera::new_for_body(body);
         sim.fs.insert(PATH_KNOWN.to_vec(), b"<wrong camera/>".to_vec());
         let err = {
             let mut sess = GuardedSession::open_for_sim(&mut sim).unwrap();
-            sess.run_step(LIB_RECON, None).err().unwrap()
+            sess.run_step(body.recon, None).err().unwrap()
         };
         assert!(err.contains("DeviceInfo.xml"));
         assert!(sim.uploaded_shas.is_empty());
@@ -777,11 +803,12 @@ mod tests {
 
     #[test]
     fn refuses_unknown_leftover_library() {
-        let mut sim = SimCamera::new_a1m2_400();
+        let body = find_body(DEFAULT_BODY_ID).unwrap();
+        let mut sim = SimCamera::new_for_body(body);
         sim.fs.insert(PATH_LIB.to_vec(), b"someone else's lib".to_vec());
         let err = {
             let mut sess = GuardedSession::open_for_sim(&mut sim).unwrap();
-            sess.run_step(LIB_RECON, None).err().unwrap()
+            sess.run_step(body.recon, None).err().unwrap()
         };
         assert!(err.contains("unrecognized"));
         assert!(sim.uploaded_shas.is_empty());

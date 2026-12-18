@@ -1,0 +1,33 @@
+{
+  "id": "a7r5_400",
+  "tag": "A7R5_400",
+  "model": "ILCE-7RM5",
+  "name": "Sony a7R V",
+  "firmware": "4.00",
+  "soc": "CXD90057",
+  "usb_route": "jiritsu_a7iv",
+  "status": "emulated",
+  "firmware_env": "A7R5_FW_APPFW",
+  "default_fw_dir": "/Users/stef/src/ArcaneLantern/a1ii-work/extracted/a7r5_400",
+  "capabilities": {
+    "megapixels": 61,
+    "max_fps": 10,
+    "has_8k30": false,
+    "has_8k_422": false,
+    "has_pre_capture": false,
+    "has_c5_button": false,
+    "has_speed_boost": false,
+    "has_auto_subject_rec": false,
+    "has_compraw": false,
+    "has_pixel_shift": true,
+    "has_focus_bracket": true,
+    "custom_button_count": 4,
+    "lcd_width": 1024,
+    "lcd_height": 682,
+    "osd_width": 640,
+    "osd_height": 480
+  },
+  "recon_fixture": null,
+  "hw_measured": null,
+  "notes": "Sony a7R V (ILCE-7RM5, Ver. 4.00). Same CXD90057 SoC and USB service route as a1 II; 1,088-byte seg0 zero tail cave."
+}

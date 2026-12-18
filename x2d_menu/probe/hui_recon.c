@@ -29,7 +29,7 @@
  *     not verified), and the rectangle result is printed raw, NEVER dereferenced (v1 treated
  *     it as a pointer: a crash in im.elf if it is the rectangle itself).
  */
-#include "../include/a1m2_400_hui_addrs.h"
+#include "hui_body_addrs.h"
 
 typedef unsigned char  u8;
 typedef unsigned short u16;
@@ -341,11 +341,15 @@ static void probe_camera_settings(u64 app_lo)
 {
     puts_("== live camera state (system_mode_acc only; setting getters removed in v2)\n");
 
-    sysmode_fn fn_sysmode = (sysmode_fn)(app_lo + A1M2_APPFW_SYSTEM_MODE_ACC);
+#if HUI_BODY_HAS_ACC_SYSTEM_MODE
+    sysmode_fn fn_sysmode = (sysmode_fn)(app_lo + HUI_BODY_APPFW_ACC_SYSTEM_MODE);
     u32 *pmode = fn_sysmode();
     puts_("  system_mode ptr="); puthex64((u64)pmode);
     if (pmode) { puts_(" val="); putdec(*pmode); puts_(" raw="); puthex32_pad(*pmode); }
     puts_("\n");
+#else
+    (void)app_lo;
+#endif
 }
 
 __attribute__((constructor)) static void hui_recon_main(void)
@@ -354,7 +358,7 @@ __attribute__((constructor)) static void hui_recon_main(void)
     if (fd < 0) return; /* never overwrite existing result */
     out_fd = (int)fd;
 
-    puts_("hui_recon 2 A1M2_400 READ-ONLY\n");
+    puts_("hui_recon 2 " HUI_BODY_TAG_STR " READ-ONLY\n");
     read_maps();
     puts_("maps_bytes "); putdec((i64)maps_len); puts_("\n");
 
@@ -379,40 +383,45 @@ __attribute__((constructor)) static void hui_recon_main(void)
 
     int guards_ok = 0;
     puts_("== appFw.so guard verification\n");
-    if (!app_lo || app_perms[0] != 'r' || (app_hi - app_lo) < A1M2_APPFW_CAVE_END) {
+    if (!app_lo || app_perms[0] != 'r' || (app_hi - app_lo) < HUI_BODY_APPFW_CAVE_END) {
         puts_("!! appFw.so mapping missing or shorter than expected\n");
     } else {
-        const volatile u32 *h = (const volatile u32 *)(app_lo + A1M2_APPFW_PROCESS_INPUT_EVENT);
-        const volatile u32 *g = (const volatile u32 *)(app_lo + A1M2_APPFW_GET_ISO_SENSITIVITY);
-        const volatile u8  *c = (const volatile u8  *)(app_lo + A1M2_APPFW_CAVE_START);
+        const volatile u32 *h = (const volatile u32 *)(app_lo + HUI_BODY_APPFW_PROCESS_INPUT_EVENT);
+        const volatile u8  *c = (const volatile u8  *)(app_lo + HUI_BODY_APPFW_CAVE_START);
 
         u32 hw0 = h[0], hw1 = h[1], hw2 = h[2], hw3 = h[3];
+        int hook_stock = (hw0 == HUI_BODY_APPFW_HOOK_GUARD_W0 && hw1 == HUI_BODY_APPFW_HOOK_GUARD_W1 &&
+                          hw2 == HUI_BODY_APPFW_HOOK_GUARD_W2 && hw3 == HUI_BODY_APPFW_HOOK_GUARD_W3);
+        int hook_patched = (hw0 == HUI_BODY_APPFW_HOOK_BRANCH_TO_CAVE && hw1 == HUI_BODY_APPFW_HOOK_GUARD_W1 &&
+                            hw2 == HUI_BODY_APPFW_HOOK_GUARD_W2 && hw3 == HUI_BODY_APPFW_HOOK_GUARD_W3);
+        int iso_ok = 1;
+#if HUI_BODY_HAS_GET_ISO_GUARD
+        const volatile u32 *g = (const volatile u32 *)(app_lo + HUI_BODY_APPFW_GET_ISO_SENSITIVITY);
         u32 gw0 = g[0], gw1 = g[1], gw2 = g[2], gw3 = g[3];
-        int hook_stock = (hw0 == A1M2_APPFW_HOOK_GUARD_W0 && hw1 == A1M2_APPFW_HOOK_GUARD_W1 &&
-                          hw2 == A1M2_APPFW_HOOK_GUARD_W2 && hw3 == A1M2_APPFW_HOOK_GUARD_W3);
-        int hook_patched = (hw0 == A1M2_APPFW_HOOK_BRANCH_TO_CAVE && hw1 == A1M2_APPFW_HOOK_GUARD_W1 &&
-                            hw2 == A1M2_APPFW_HOOK_GUARD_W2 && hw3 == A1M2_APPFW_HOOK_GUARD_W3);
-        int iso_ok = (gw0 == A1M2_APPFW_GET_ISO_GUARD_W0 && gw1 == A1M2_APPFW_GET_ISO_GUARD_W1 &&
-                      gw2 == A1M2_APPFW_GET_ISO_GUARD_W2 && gw3 == A1M2_APPFW_GET_ISO_GUARD_W3);
+        iso_ok = (gw0 == HUI_BODY_APPFW_GET_ISO_GUARD_W0 && gw1 == HUI_BODY_APPFW_GET_ISO_GUARD_W1 &&
+                  gw2 == HUI_BODY_APPFW_GET_ISO_GUARD_W2 && gw3 == HUI_BODY_APPFW_GET_ISO_GUARD_W3);
+#endif
         u32 cave_nz = 0;
-        for (u32 k = 0; k < A1M2_APPFW_CAVE_BYTES; k++) if (c[k] != 0) cave_nz++;
+        for (u32 k = 0; k < HUI_BODY_APPFW_CAVE_BYTES; k++) if (c[k] != 0) cave_nz++;
 
-        puts_("  hook@0x1d22164: "); puthex32_pad(hw0); puts_(" "); puthex32_pad(hw1);
+        puts_("  hook@"); puthex64(HUI_BODY_APPFW_PROCESS_INPUT_EVENT); puts_(": "); puthex32_pad(hw0); puts_(" "); puthex32_pad(hw1);
         puts_(hook_stock ? " STOCK\n" : hook_patched ? " PATCHED\n" : " MISMATCH\n");
-        puts_("  iso_getter@0x2c3a794: "); puthex32_pad(gw0); puts_(" "); puthex32_pad(gw1);
+#if HUI_BODY_HAS_GET_ISO_GUARD
+        puts_("  iso_getter@"); puthex64(HUI_BODY_APPFW_GET_ISO_SENSITIVITY); puts_(": "); puthex32_pad(gw0); puts_(" "); puthex32_pad(gw1);
         puts_(iso_ok ? " STOCK\n" : " MISMATCH\n");
+#endif
         puts_("  cave_nonzero_bytes: "); putdec(cave_nz); puts_("\n");
 
         guards_ok = (hook_stock || hook_patched) && iso_ok;
     }
 
     if (guards_ok) {
-        dlsym_fn fn_dlsym = (dlsym_fn)(app_lo + A1M2_APPFW_DLSYM_PLT);
+        dlsym_fn fn_dlsym = (dlsym_fn)(app_lo + HUI_BODY_APPFW_DLSYM_PLT);
         probe_grm_display(fn_dlsym);
         probe_camera_settings(app_lo);
         puts_("== verdict: READY\n");
     } else {
-        puts_("== verdict: NOT READY (guards did not match A1 II 4.00)\n");
+        puts_("== verdict: NOT READY (guards did not match " HUI_BODY_TAG_STR ")\n");
     }
 
     puts_("== done\n");

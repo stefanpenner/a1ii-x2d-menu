@@ -44,10 +44,12 @@ try {
   Write-Host ""
   Write-Host "Installed voidsony.exe to $InstallDir\voidsony.exe"
   Write-Host ""
-  Write-Host "Next steps (Sony a1 II Ver. 4.00, USB Mass Storage mode, libusb-win32 via Zadig):"
-  Write-Host "  voidsony install --dry-run   # preview on simulated camera"
-  Write-Host "  voidsony install             # load into RAM (zero flash writes)"
-  Write-Host "  voidsony revert              # restore stock in RAM (or pull battery 10s)"
+  Write-Host "Next steps (Sony a1 II / a1 / a7R V Ver. 4.00, USB Mass Storage mode, libusb-win32 via Zadig):"
+  Write-Host "  voidsony bodies                        # list supported bodies & readiness"
+  Write-Host "  voidsony install --body all --dry-run  # preview on simulated cameras"
+  Write-Host "  voidsony check --body a1               # strictly read-only check first"
+  Write-Host "  voidsony install --body a1             # load into RAM (zero flash writes)"
+  Write-Host "  voidsony revert --body a1              # restore stock in RAM (or pull battery 10s)"
 } finally {
   Remove-Item -Recurse -Force $TmpDir -ErrorAction SilentlyContinue
 }

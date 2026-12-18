@@ -1,0 +1,33 @@
+{
+  "id": "a1_400",
+  "tag": "A1_400",
+  "model": "ILCE-1",
+  "name": "Sony a1",
+  "firmware": "4.00",
+  "soc": "CXD90057",
+  "usb_route": "jiritsu_a7iv",
+  "status": "emulated",
+  "firmware_env": "A1_FW_APPFW",
+  "default_fw_dir": "/Users/stef/src/ArcaneLantern/a1ii-work/extracted/a1_400",
+  "capabilities": {
+    "megapixels": 50,
+    "max_fps": 30,
+    "has_8k30": true,
+    "has_8k_422": true,
+    "has_pre_capture": false,
+    "has_c5_button": false,
+    "has_speed_boost": false,
+    "has_auto_subject_rec": false,
+    "has_compraw": false,
+    "has_pixel_shift": true,
+    "has_focus_bracket": false,
+    "custom_button_count": 4,
+    "lcd_width": 1024,
+    "lcd_height": 682,
+    "osd_width": 640,
+    "osd_height": 480
+  },
+  "recon_fixture": null,
+  "hw_measured": null,
+  "notes": "Original Sony a1 (ILCE-1, Ver. 4.00). Same CXD90057 SoC and USB service route as a1 II; 256-byte seg0 zero tail cave."
+}

@@ -1,32 +1,33 @@
-mod crypto;
-mod pins;
-mod senser;
-mod usb;
-
-use pins::{plan_for, verify_embedded_pins, OVERLAY_SHA256};
-use senser::{GuardedSession, SimCamera, Transport};
 use std::env;
-use std::fs;
 use std::io::{self, Write};
-use std::path::PathBuf;
 use std::process::ExitCode;
+use voidsony::pins::{
+    all_bodies, find_body, find_body_by_usb_product, plan_for, verify_embedded_pins, BodyBundle,
+    DEFAULT_BODY_ID,
+};
+use voidsony::senser::{SimCamera, Transport};
+use voidsony::{load_cached_sha, resolve_live_body, run_plan_with_log, usb};
 
 fn usage() {
     println!(
         "\
-voidsony — RAM-only USB installer for VoidSony on Sony α1 II (Ver. 4.00)
+voidsony — Multi-body RAM-only USB installer for VoidSony on Sony BIONZ XR cameras
 
 USAGE:
   voidsony <command> [options]
 
 COMMANDS:
-  install       Load the menu into camera RAM (zero flash writes; battery pull = stock)
+  bodies        List all supported camera bodies, firmware versions, and readiness status
+  check         Strictly read-only hardware & guard check (recommended first step on new bodies)
+  state         Strictly read-only live telemetry & setter prologue check
+  install       Load VoidSony into camera RAM (zero flash writes; 10 s battery pull = stock)
   revert        Restore stock Sony firmware in RAM without rebooting
-  check         Strictly read-only hardware check (writes nothing to camera memory)
-  state         Strictly read-only live telemetry & setter check
   list          Show connected Sony USB devices (sends nothing)
 
 OPTIONS:
+  --body <id>             Target camera body (e.g. a1m2_400, a1_400, a7r5_400, or aliases:
+                          a1ii, a1, a7rv; use '--body all' with --dry-run to test every body).
+                          If omitted on live USB, auto-detects from USB product descriptor.
   --dry-run               Run the full guarded session against the built-in simulated camera
   -y, --yes               Skip interactive confirmation prompt
   --clear-result <sha256> Explicitly clear a prior result file matching this SHA-256
@@ -38,26 +39,33 @@ SAFETY:
     );
 }
 
-fn cache_path() -> Option<PathBuf> {
-    #[cfg(unix)]
-    if let Ok(sudo_user) = env::var("SUDO_USER") {
-        if !sudo_user.is_empty() && sudo_user != "root" {
-            let p = if cfg!(target_os = "macos") {
-                PathBuf::from("/Users").join(&sudo_user)
-            } else {
-                PathBuf::from("/home").join(&sudo_user)
-            };
-            if p.is_dir() {
-                return Some(p.join(".cache/voidsony/last_result.sha256"));
-            }
-        }
+fn print_bodies() {
+    println!(
+        "{:<12} {:<11} {:<6} {:<26} {}",
+        "BODY ID", "MODEL", "FW", "STATUS", "CAMERA"
+    );
+    for b in all_bodies() {
+        let note = match b.status {
+            "hardware_verified" => "hardware_verified",
+            "recon_verified" => "recon_verified",
+            "emulated" => "emulated (untested on HW)",
+            other => other,
+        };
+        println!(
+            "{:<12} {:<11} {:<6} {:<26} {}",
+            b.id, b.model, b.firmware, note, b.name
+        );
     }
-    let home = env::var_os("HOME").or_else(|| env::var_os("USERPROFILE"))?;
-    Some(PathBuf::from(home).join(".cache/voidsony/last_result.sha256"))
+    println!("\nAliases: a1ii -> a1m2_400 | a1 -> a1_400 | a7rv / a7r5 -> a7r5_400");
+    println!("Tip: on 'emulated' bodies, run `voidsony check --body <id>` first to confirm guards on hardware.");
 }
 
 #[cfg(target_os = "macos")]
-fn maybe_reexec_sudo_macos(cmd: &str, clear_sha: Option<&str>) -> Result<Option<i32>, String> {
+fn maybe_reexec_sudo_macos(
+    cmd: &str,
+    body_id: &str,
+    clear_sha: Option<&str>,
+) -> Result<Option<i32>, String> {
     use std::process::Command;
     let euid = Command::new("id")
         .arg("-u")
@@ -72,7 +80,11 @@ fn maybe_reexec_sudo_macos(cmd: &str, clear_sha: Option<&str>) -> Result<Option<
     let exe = env::current_exe().map_err(|e| format!("cannot locate current executable: {e}"))?;
     println!("macOS requires your password to release the camera from its Mass Storage driver.");
     let mut c = Command::new("sudo");
-    c.arg(exe).arg(cmd).arg("--yes");
+    c.arg(exe)
+        .arg(cmd)
+        .arg("--body")
+        .arg(body_id)
+        .arg("--yes");
     if let Some(sha) = clear_sha {
         c.arg("--clear-result").arg(sha);
     }
@@ -81,27 +93,12 @@ fn maybe_reexec_sudo_macos(cmd: &str, clear_sha: Option<&str>) -> Result<Option<
 }
 
 #[cfg(not(target_os = "macos"))]
-fn maybe_reexec_sudo_macos(_cmd: &str, _clear_sha: Option<&str>) -> Result<Option<i32>, String> {
+fn maybe_reexec_sudo_macos(
+    _cmd: &str,
+    _body_id: &str,
+    _clear_sha: Option<&str>,
+) -> Result<Option<i32>, String> {
     Ok(None)
-}
-
-fn load_cached_sha() -> Option<String> {
-    let p = cache_path()?;
-    let s = fs::read_to_string(p).ok()?.trim().to_string();
-    if s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit()) {
-        Some(s)
-    } else {
-        None
-    }
-}
-
-fn save_cached_sha(sha: &str) {
-    if let Some(p) = cache_path() {
-        if let Some(parent) = p.parent() {
-            let _ = fs::create_dir_all(parent);
-        }
-        let _ = fs::write(p, format!("{sha}\n"));
-    }
 }
 
 fn confirm(prompt: &str) -> bool {
@@ -116,43 +113,16 @@ fn confirm(prompt: &str) -> bool {
 }
 
 fn run_plan_on(
+    body: &'static BodyBundle,
     action: &str,
     tr: &mut dyn Transport,
-    mut clear_sha: Option<String>,
+    clear_sha: Option<String>,
     save_cache: bool,
     is_sim: bool,
 ) -> Result<(), String> {
-    let plan = plan_for(action)?;
-    let mut session = if is_sim {
-        GuardedSession::open_for_sim(tr)?
-    } else {
-        GuardedSession::open(tr)?
-    };
-    let total = plan.len();
-    for (idx, step) in plan.iter().enumerate() {
-        println!(
-            "[{}/{}] {} — {} ({} B, sha256 {}...)",
-            idx + 1,
-            total,
-            step.key,
-            step.what,
-            step.bytes.len(),
-            &step.sha256[..12]
-        );
-        let outcome = session.run_step(*step, clear_sha.as_deref())?;
-        if save_cache {
-            save_cached_sha(&outcome.result_sha);
-        }
-        clear_sha = Some(outcome.result_sha);
-        if !outcome.ok {
-            return Err(format!("step {} stopped: {}", step.key, outcome.summary));
-        }
-        println!("      OK: {}", outcome.summary);
-        if matches!(action, "check" | "recon" | "state" | "state-recon") {
-            println!("\n{}", outcome.result_text.trim_end());
-        }
-    }
-    Ok(())
+    run_plan_with_log(body, action, tr, clear_sha, save_cache, is_sim, |line| {
+        println!("{line}");
+    })
 }
 
 fn run() -> Result<(), String> {
@@ -167,15 +137,23 @@ fn run() -> Result<(), String> {
         usage();
         return Ok(());
     }
+    if cmd == "bodies" {
+        print_bodies();
+        return Ok(());
+    }
 
     let mut dry_run = false;
     let mut yes = false;
+    let mut body_arg: Option<String> = None;
     let mut clear_sha: Option<String> = None;
 
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--dry-run" => dry_run = true,
             "-y" | "--yes" => yes = true,
+            "--body" | "-b" => {
+                body_arg = Some(args.next().ok_or("--body requires a camera body ID")?);
+            }
             "--clear-result" => {
                 clear_sha = Some(
                     args.next()
@@ -193,66 +171,111 @@ fn run() -> Result<(), String> {
     if cmd == "list" {
         let devs = usb::list_sony_devices()?;
         if devs.is_empty() {
-            println!("No Sony cameras found in Mass Storage (MSC) or service mode.");
+            println!("No Sony cameras found over USB.");
         } else {
             for d in devs {
-                let mode = if d.is_service {
-                    "Service Mode"
-                } else {
-                    "Mass Storage (MSC)"
-                };
-                println!("  054c:{:04x}  {:<20}  {}", d.pid, mode, d.product);
+                let mode = d.mode.long_label();
+                let detected = find_body_by_usb_product(&d.product)
+                    .map(|b| format!("-> --body {}", b.id))
+                    .unwrap_or_default();
+                println!(
+                    "  054c:{:04x}  {:<42}  {:<16}  {}",
+                    d.pid, mode, d.product, detected
+                );
             }
         }
         return Ok(());
     }
 
-    // Validate command name early
-    let plan = plan_for(&cmd)?;
-
     if dry_run {
-        println!(
-            "DRY-RUN ({}) — {} pinned steps, overlay sha256={}... (simulated camera, nothing sent over USB)",
-            cmd,
-            plan.len(),
-            &OVERLAY_SHA256[..16]
-        );
-        let mut sim = SimCamera::new_a1m2_400();
-        run_plan_on(&cmd, &mut sim, None, false, true)?;
-        println!("\nDRY-RUN PASS: all {} steps verified on simulated α1 II.", plan.len());
+        let targets: Vec<&'static BodyBundle> = match body_arg.as_deref() {
+            Some("all") => all_bodies().iter().collect(),
+            Some(q) => vec![find_body(q)?],
+            None => vec![find_body(DEFAULT_BODY_ID)?],
+        };
+        for body in &targets {
+            let plan = plan_for(body, &cmd)?;
+            println!(
+                "DRY-RUN ({} / {}) — {} pinned steps, overlay sha256={}... (simulated camera, nothing sent over USB)",
+                cmd,
+                body.id,
+                plan.len(),
+                &body.overlay_sha256[..16]
+            );
+            let mut sim = SimCamera::new_for_body(body);
+            run_plan_on(body, &cmd, &mut sim, None, false, true)?;
+            println!(
+                "DRY-RUN PASS: all {} steps verified on simulated {} ({}).\n",
+                plan.len(),
+                body.name,
+                body.id
+            );
+        }
         return Ok(());
     }
 
+    let body = resolve_live_body(body_arg.as_deref())?;
+    if body_arg.is_none() {
+        println!(
+            "Auto-detected connected camera: {} ({}, fw {})",
+            body.name, body.model, body.firmware
+        );
+    }
+    let _ = plan_for(body, &cmd)?;
+
     if (cmd == "install" || cmd == "revert" || cmd == "putback") && !yes {
-        println!("Sony α1 II (Ver. 4.00) — RAM-only {cmd} (zero flash writes; 10 s battery pull restores stock).");
-        if !confirm("Confirm camera shows Ver. 4.00 and proceed?") {
+        println!(
+            "{} ({}, Ver. {}) — RAM-only {cmd} (zero flash writes; 10 s battery pull restores stock).",
+            body.name, body.model, body.firmware
+        );
+        if body.status == "emulated" && cmd == "install" {
+            println!(
+                "NOTE: '{}' has passed offline static & Unicorn ARM64 emulation, but has NOT yet been run on physical hardware.",
+                body.id
+            );
+            println!(
+                "      Recommended: run `voidsony check --body {}` (strictly read-only) before your first RAM-only install.",
+                body.id
+            );
+        }
+        if !confirm(&format!(
+            "Confirm camera is {} showing Ver. {} and proceed?",
+            body.model, body.firmware
+        )) {
             println!("Cancelled. Nothing was sent.");
             return Ok(());
         }
     }
 
     let initial_clear = clear_sha.or_else(load_cached_sha);
-    if let Some(code) = maybe_reexec_sudo_macos(&cmd, initial_clear.as_deref())? {
+    if let Some(code) = maybe_reexec_sudo_macos(&cmd, body.id, initial_clear.as_deref())? {
         if code == 0 {
             return Ok(());
         }
         return Err(format!("sudo exited with status {code}"));
     }
     let mut tr = usb::connect_service_mode()?;
-    run_plan_on(&cmd, &mut tr, initial_clear, true, false)?;
+    run_plan_on(body, &cmd, &mut tr, initial_clear, true, false)?;
 
     match cmd.as_str() {
         "install" => {
-            println!("\nDone! VoidSony loaded into RAM (zero flash writes).");
+            println!(
+                "\nDone! VoidSony ({}) loaded into RAM (zero flash writes).",
+                body.id
+            );
             println!("Unplug USB: short-press MENU for VoidSony, long-press MENU for Stock Sony Menu.");
-            println!("Revert anytime with `voidsony revert` or a 10-second battery pull.");
+            println!(
+                "Revert anytime with `voidsony revert --body {}` or a 10-second battery pull.",
+                body.id
+            );
         }
         "revert" | "putback" => {
-            println!("\nDone! Stock Sony firmware restored in RAM.");
+            println!(
+                "\nDone! Stock {} Ver. {} firmware restored in RAM.",
+                body.model, body.firmware
+            );
         }
-        _ => {
-            println!("\nRead-only check complete.");
-        }
+        _ => {}
     }
     Ok(())
 }

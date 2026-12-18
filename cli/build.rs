@@ -11,6 +11,10 @@ const FORBIDDEN: &[&[u8]] = &[
     b"pformat",
     b"/dev/nflash",
     b"/dev/mmcb",
+    b"reboot",
+    b"poweroff",
+    b"insmod",
+    b"rmmod",
 ];
 
 fn sha256_hex(data: &[u8]) -> String {
@@ -22,7 +26,7 @@ fn sha256_hex(data: &[u8]) -> String {
     s
 }
 
-fn audit_lib(name: &str, data: &[u8], expected_sha: Option<&str>) -> String {
+fn audit_lib(name: &str, data: &[u8], expected_sha: &str) -> String {
     assert!(
         !data.is_empty() && data.len() < 51200,
         "{name}: size {} out of single-packet bounds (< 51200 B)",
@@ -36,9 +40,10 @@ fn audit_lib(name: &str, data: &[u8], expected_sha: Option<&str>) -> String {
         );
     }
     let got = sha256_hex(data);
-    if let Some(want) = expected_sha {
-        assert_eq!(got, want, "{name}: SHA-256 mismatch (got {got}, want {want})");
-    }
+    assert_eq!(
+        got, expected_sha,
+        "{name}: SHA-256 mismatch (got {got}, want {expected_sha})"
+    );
     got
 }
 
@@ -117,14 +122,6 @@ fn extract_stages(json: &str) -> Vec<(String, String)> {
     out
 }
 
-fn extract_recon_pin(py_src: &str) -> String {
-    let pos = py_src.find("RECON_PIN =").expect("missing RECON_PIN");
-    let rest = &py_src[pos..];
-    let q0 = rest.find('"').unwrap();
-    let q1 = rest[q0 + 1..].find('"').unwrap();
-    rest[q0 + 1..q0 + 1 + q1].to_string()
-}
-
 fn fmt_byte_array(bytes: &[u8]) -> String {
     let mut s = String::from("[");
     for (i, b) in bytes.iter().enumerate() {
@@ -144,27 +141,24 @@ fn canon(p: &Path) -> String {
         .replace('\\', "\\\\")
 }
 
+fn esc(s: &str) -> String {
+    s.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
 fn main() {
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let repo_root = manifest_dir.parent().unwrap();
-    let a1m2_dir = repo_root.join("x2d_menu/platform/a1m2");
-    let probe_dir = repo_root.join("x2d_menu/probe");
-
-    let pins_path = a1m2_dir.join("hui_pins.json");
-    let recon_py_path = repo_root.join("x2d_menu/tools/hui_recon_run.py");
+    let bodies_dir = repo_root.join("x2d_menu/bodies");
     let consts_path =
         repo_root.join("windows/tools/third_party/sony-pmca-re/pmca/usb/constants.py");
     let devinfo_path =
         repo_root.join("windows/tools/camera_tests/CT6_memory_read_check/helper_a1m2/DeviceInfo.xml");
 
-    for p in [&pins_path, &recon_py_path, &consts_path, &devinfo_path] {
-        println!("cargo:rerun-if-changed={}", p.display());
-    }
+    println!("cargo:rerun-if-changed={}", bodies_dir.display());
+    println!("cargo:rerun-if-changed={}", consts_path.display());
+    println!("cargo:rerun-if-changed={}", devinfo_path.display());
 
-    let pins_json = fs::read_to_string(&pins_path).expect("read hui_pins.json");
-    let recon_py = fs::read_to_string(&recon_py_path).expect("read hui_recon_run.py");
     let consts_py = fs::read_to_string(&consts_path).expect("read constants.py");
-
     let sha1_keys = parse_py_bytes_list(&consts_py, "senserKeysSha1");
     let sha256_keys = parse_py_bytes_list(&consts_py, "senserKeysSha256");
     assert_eq!(sha1_keys.len(), 3);
@@ -173,49 +167,20 @@ fn main() {
         assert_eq!(k.len(), 512, "senser key must be 512 bytes");
     }
 
-    let recon_pin = extract_recon_pin(&recon_py);
-    let recon_so = probe_dir.join("libJit_a1m2_hui_recon.so");
-    let state_so = probe_dir.join("libJit_a1m2_hui_state_recon.so");
-    println!("cargo:rerun-if-changed={}", recon_so.display());
-    println!("cargo:rerun-if-changed={}", state_so.display());
-
-    let recon_sha = audit_lib("recon", &fs::read(&recon_so).unwrap(), Some(&recon_pin));
-    let state_sha = audit_lib("state_recon", &fs::read(&state_so).unwrap(), None);
-
-    let stages = extract_stages(&pins_json);
-    assert!(!stages.is_empty(), "no stage chunks in hui_pins.json");
-    let mut stage_entries = Vec::new();
-    for (idx, (fname, want_sha)) in stages.iter().enumerate() {
-        let p = a1m2_dir.join(fname);
-        println!("cargo:rerun-if-changed={}", p.display());
-        let got_sha = audit_lib(fname, &fs::read(&p).unwrap(), Some(want_sha));
-        stage_entries.push((format!("stage_{idx}"), fname.clone(), p, got_sha));
-    }
-
-    let inst_blk = extract_object_block(&pins_json, "install");
-    let inst_file = extract_json_str(inst_blk, "file");
-    let inst_want = extract_json_str(inst_blk, "sha256");
-    let inst_path = a1m2_dir.join(&inst_file);
-    println!("cargo:rerun-if-changed={}", inst_path.display());
-    let inst_sha = audit_lib(&inst_file, &fs::read(&inst_path).unwrap(), Some(&inst_want));
-
-    let pb_blk = extract_object_block(&pins_json, "putback");
-    let pb_file = extract_json_str(pb_blk, "file");
-    let pb_want = extract_json_str(pb_blk, "sha256");
-    let pb_path = a1m2_dir.join(&pb_file);
-    println!("cargo:rerun-if-changed={}", pb_path.display());
-    let pb_sha = audit_lib(&pb_file, &fs::read(&pb_path).unwrap(), Some(&pb_want));
-
-    let ov_blk = extract_object_block(&pins_json, "overlay");
-    let ov_sha = extract_json_str(ov_blk, "sha256");
-
     let devinfo_bytes = fs::read(&devinfo_path).expect("read DeviceInfo.xml");
     let devinfo_sha = sha256_hex(&devinfo_bytes);
     let devinfo_len = devinfo_bytes.len();
 
+    let mut body_dirs: Vec<PathBuf> = fs::read_dir(&bodies_dir)
+        .expect("read x2d_menu/bodies")
+        .filter_map(|e| e.ok().map(|x| x.path()))
+        .filter(|p| p.is_dir() && p.join("body.json").is_file() && p.join("build/hui_pins.json").is_file())
+        .collect();
+    body_dirs.sort();
+    assert!(!body_dirs.is_empty(), "no built camera bodies found in x2d_menu/bodies");
+
     let mut code = String::new();
-    code.push_str("// Auto-generated by build.rs — verified by SHA-256 at compile time.\n\n");
-    code.push_str(&format!("pub const OVERLAY_SHA256: &str = \"{ov_sha}\";\n"));
+    code.push_str("// Auto-generated by build.rs -- N-body payloads verified by SHA-256 at compile time.\n\n");
     code.push_str(&format!(
         "pub const DEVICE_INFO_LEN: usize = {devinfo_len};\n"
     ));
@@ -249,31 +214,142 @@ fn main() {
     code.push_str("#[derive(Clone, Copy, PartialEq, Eq)]\n");
     code.push_str("pub enum StepKind { Recon, StateRecon, Stage, Install, Putback }\n\n");
 
-    code.push_str(&format!(
-        "pub const LIB_RECON: PinnedLib = PinnedLib {{\n    key: \"recon\",\n    what: \"read-only A1 II 4.00 hardware & guard check\",\n    sha256: \"{recon_sha}\",\n    bytes: include_bytes!(\"{}\"),\n    kind: StepKind::Recon,\n}};\n\n",
-        canon(&recon_so)
-    ));
-    code.push_str(&format!(
-        "pub const LIB_STATE_RECON: PinnedLib = PinnedLib {{\n    key: \"state_recon\",\n    what: \"read-only live telemetry & setter prologue check\",\n    sha256: \"{state_sha}\",\n    bytes: include_bytes!(\"{}\"),\n    kind: StepKind::StateRecon,\n}};\n\n",
-        canon(&state_so)
-    ));
-    code.push_str(&format!(
-        "pub const LIB_INSTALL: PinnedLib = PinnedLib {{\n    key: \"install\",\n    what: \"SHA-256 verify overlay in RAM, dlopen, install cave + hooks\",\n    sha256: \"{inst_sha}\",\n    bytes: include_bytes!(\"{}\"),\n    kind: StepKind::Install,\n}};\n\n",
-        canon(&inst_path)
-    ));
-    code.push_str(&format!(
-        "pub const LIB_PUTBACK: PinnedLib = PinnedLib {{\n    key: \"putback\",\n    what: \"restore stock appFw.so in RAM and zero cave\",\n    sha256: \"{pb_sha}\",\n    bytes: include_bytes!(\"{}\"),\n    kind: StepKind::Putback,\n}};\n\n",
-        canon(&pb_path)
-    ));
+    code.push_str("#[derive(Clone, Copy)]\n");
+    code.push_str("pub struct BodyBundle {\n");
+    code.push_str("    pub id: &'static str,\n");
+    code.push_str("    pub name: &'static str,\n");
+    code.push_str("    pub model: &'static str,\n");
+    code.push_str("    pub tag: &'static str,\n");
+    code.push_str("    pub firmware: &'static str,\n");
+    code.push_str("    pub status: &'static str,\n");
+    code.push_str("    pub overlay_sha256: &'static str,\n");
+    code.push_str("    pub recon: PinnedLib,\n");
+    code.push_str("    pub state_recon: PinnedLib,\n");
+    code.push_str("    pub stages: &'static [PinnedLib],\n");
+    code.push_str("    pub install: PinnedLib,\n");
+    code.push_str("    pub putback: PinnedLib,\n");
+    code.push_str("}\n\n");
 
-    code.push_str("pub const LIB_STAGES: &[PinnedLib] = &[\n");
-    for (i, (key, _fname, p, sha)) in stage_entries.iter().enumerate() {
-        let total = stage_entries.len();
+    let mut bundle_idents = Vec::new();
+
+    for bdir in &body_dirs {
+        let meta_path = bdir.join("body.json");
+        let build_dir = bdir.join("build");
+        let pins_path = build_dir.join("hui_pins.json");
+        println!("cargo:rerun-if-changed={}", meta_path.display());
+        println!("cargo:rerun-if-changed={}", pins_path.display());
+
+        let meta_json = fs::read_to_string(&meta_path).expect("read body.json");
+        let pins_json = fs::read_to_string(&pins_path).expect("read hui_pins.json");
+
+        let id = extract_json_str(&meta_json, "id");
+        let name = extract_json_str(&meta_json, "name");
+        let model = extract_json_str(&meta_json, "model");
+        let tag = extract_json_str(&meta_json, "tag");
+        let firmware = extract_json_str(&meta_json, "firmware");
+        let status = extract_json_str(&meta_json, "status");
+
+        let ov_blk = extract_object_block(&pins_json, "overlay");
+        let ov_sha = extract_json_str(ov_blk, "sha256");
+
+        let load_pin = |key: &str| -> (PathBuf, String) {
+            let blk = extract_object_block(&pins_json, key);
+            let fname = extract_json_str(blk, "file");
+            let want = extract_json_str(blk, "sha256");
+            let p = build_dir.join(&fname);
+            println!("cargo:rerun-if-changed={}", p.display());
+            let sha = audit_lib(&format!("{id}/{fname}"), &fs::read(&p).unwrap(), &want);
+            (p, sha)
+        };
+
+        let (recon_p, recon_sha) = load_pin("recon");
+        let (state_p, state_sha) = load_pin("state_recon");
+        let (inst_p, inst_sha) = load_pin("install");
+        let (pb_p, pb_sha) = load_pin("putback");
+
+        let stages = extract_stages(&pins_json);
+        assert!(!stages.is_empty(), "{id}: no stage chunks in hui_pins.json");
+        let mut stage_entries = Vec::new();
+        for (idx, (fname, want_sha)) in stages.iter().enumerate() {
+            let p = build_dir.join(fname);
+            println!("cargo:rerun-if-changed={}", p.display());
+            let got_sha = audit_lib(&format!("{id}/{fname}"), &fs::read(&p).unwrap(), want_sha);
+            stage_entries.push((format!("stage_{idx}"), p, got_sha));
+        }
+
+        let ident = id.to_ascii_uppercase();
+        let stages_ident = format!("STAGES_{ident}");
+        let bundle_ident = format!("BODY_{ident}");
+
+        code.push_str(&format!("const {stages_ident}: &[PinnedLib] = &[\n"));
+        let total_stages = stage_entries.len();
+        for (i, (key, p, sha)) in stage_entries.iter().enumerate() {
+            code.push_str(&format!(
+                "    PinnedLib {{\n        key: \"{key}\",\n        what: \"stage overlay chunk {}/{total_stages} into RAM disk\",\n        sha256: \"{sha}\",\n        bytes: include_bytes!(\"{}\"),\n        kind: StepKind::Stage,\n    }},\n",
+                i + 1,
+                canon(p)
+            ));
+        }
+        code.push_str("];\n\n");
+
         code.push_str(&format!(
-            "    PinnedLib {{\n        key: \"{key}\",\n        what: \"stage overlay chunk {}/{total} into RAM disk\",\n        sha256: \"{sha}\",\n        bytes: include_bytes!(\"{}\"),\n        kind: StepKind::Stage,\n    }},\n",
-            i + 1,
-            canon(p)
+            "const {bundle_ident}: BodyBundle = BodyBundle {{\n\
+             \x20   id: \"{}\",\n\
+             \x20   name: \"{}\",\n\
+             \x20   model: \"{}\",\n\
+             \x20   tag: \"{}\",\n\
+             \x20   firmware: \"{}\",\n\
+             \x20   status: \"{}\",\n\
+             \x20   overlay_sha256: \"{ov_sha}\",\n\
+             \x20   recon: PinnedLib {{\n\
+             \x20       key: \"recon\",\n\
+             \x20       what: \"read-only {} fw {} hardware & guard check\",\n\
+             \x20       sha256: \"{recon_sha}\",\n\
+             \x20       bytes: include_bytes!(\"{}\"),\n\
+             \x20       kind: StepKind::Recon,\n\
+             \x20   }},\n\
+             \x20   state_recon: PinnedLib {{\n\
+             \x20       key: \"state_recon\",\n\
+             \x20       what: \"read-only live telemetry & setter prologue check\",\n\
+             \x20       sha256: \"{state_sha}\",\n\
+             \x20       bytes: include_bytes!(\"{}\"),\n\
+             \x20       kind: StepKind::StateRecon,\n\
+             \x20   }},\n\
+             \x20   stages: {stages_ident},\n\
+             \x20   install: PinnedLib {{\n\
+             \x20       key: \"install\",\n\
+             \x20       what: \"SHA-256 verify overlay in RAM, dlopen, install 256 B cave + 4 hooks\",\n\
+             \x20       sha256: \"{inst_sha}\",\n\
+             \x20       bytes: include_bytes!(\"{}\"),\n\
+             \x20       kind: StepKind::Install,\n\
+             \x20   }},\n\
+             \x20   putback: PinnedLib {{\n\
+             \x20       key: \"putback\",\n\
+             \x20       what: \"restore stock appFw.so in RAM and zero cave\",\n\
+             \x20       sha256: \"{pb_sha}\",\n\
+             \x20       bytes: include_bytes!(\"{}\"),\n\
+             \x20       kind: StepKind::Putback,\n\
+             \x20   }},\n\
+             }};\n\n",
+            esc(&id),
+            esc(&name),
+            esc(&model),
+            esc(&tag),
+            esc(&firmware),
+            esc(&status),
+            esc(&model),
+            esc(&firmware),
+            canon(&recon_p),
+            canon(&state_p),
+            canon(&inst_p),
+            canon(&pb_p),
         ));
+        bundle_idents.push(bundle_ident);
+    }
+
+    code.push_str("pub const BODIES: &[BodyBundle] = &[\n");
+    for ident in &bundle_idents {
+        code.push_str(&format!("    {ident},\n"));
     }
     code.push_str("];\n");
 

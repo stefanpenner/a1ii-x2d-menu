@@ -94,7 +94,9 @@ case ":${PATH}:" in
 esac
 
 echo ""
-echo "Next steps (Sony a1 II Ver. 4.00, USB Mass Storage mode):"
-echo "  voidsony install --dry-run   # preview on simulated camera"
-echo "  voidsony install             # load into RAM (zero flash writes)"
-echo "  voidsony revert              # restore stock in RAM (or pull battery 10s)"
+echo "Next steps (Sony a1 II / a1 / a7R V Ver. 4.00, USB Mass Storage mode):"
+echo "  voidsony bodies                        # list supported bodies & readiness"
+echo "  voidsony install --body all --dry-run  # preview on simulated cameras"
+echo "  voidsony check --body a1               # strictly read-only check first"
+echo "  voidsony install --body a1             # load into RAM (zero flash writes)"
+echo "  voidsony revert --body a1              # restore stock in RAM (or pull battery 10s)"

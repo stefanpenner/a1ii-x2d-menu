@@ -1,4 +1,10 @@
 [workspace]
-members = ["cli", "verifier"]
-default-members = ["cli"]
+members = ["cli", "app", "verifier"]
+default-members = ["cli", "app"]
 resolver = "2"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+opt-level = "s"

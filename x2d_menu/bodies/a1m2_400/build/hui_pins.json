@@ -1,0 +1,55 @@
+{
+  "body": "a1m2_400",
+  "overlay": {
+    "file": "libHuiOverlay.so",
+    "size": 136664,
+    "sha256": "1084e868114fdc499770971eb53a87294aed833c1d5083d4b2ec4a76a4d8fce4"
+  },
+  "stages": [
+    {
+      "file": "libJit_a1m2_400_hui_stage_0.so",
+      "size": 50984,
+      "sha256": "443c55d43be18de298c12498139f1aa89b66a406e75a541c3ad84487af92d27a"
+    },
+    {
+      "file": "libJit_a1m2_400_hui_stage_1.so",
+      "size": 50984,
+      "sha256": "f7bae53ae6bc4a55ce506802f1153b45a1cc11b9c5c0f3da6e97f82901dcd7f8"
+    },
+    {
+      "file": "libJit_a1m2_400_hui_stage_2.so",
+      "size": 51008,
+      "sha256": "592703c38e741358d81eabd0446b96dc1f83f6df92c776d3804e3e0d3aceaa81"
+    },
+    {
+      "file": "libJit_a1m2_400_hui_stage_3.so",
+      "size": 6448,
+      "sha256": "d513aab3d93b182090b383c191343eb10070b6a72081a2bea642559c25eb94cd"
+    }
+  ],
+  "install": {
+    "file": "libJit_a1m2_400_hui_install.so",
+    "size": 10160,
+    "sha256": "96bd9c0727e44623efe83e32b15d2a949afeb3590170373e97fc30367bd7672a"
+  },
+  "putback": {
+    "file": "libJit_a1m2_400_hui_putback.so",
+    "size": 6032,
+    "sha256": "bb054de8a4760e0bcbd899e871af17e20275165a27df7ba309be49135ab2fc8f"
+  },
+  "recon": {
+    "file": "libJit_a1m2_400_hui_recon.so",
+    "size": 13464,
+    "sha256": "2ff3ae775a3c17eb6921933dd707d195c63e5bfa3eb2796a0f1734c7a4f39ded"
+  },
+  "osd": {
+    "file": "libJit_a1m2_400_hui_osd.so",
+    "size": 11248,
+    "sha256": "ffe26dcd9d331d065025db336ce7c25a201ed66ead366d2543e08eb6137af4a3"
+  },
+  "state_recon": {
+    "file": "libJit_a1m2_400_hui_state_recon.so",
+    "size": 11624,
+    "sha256": "3d4485bbf38d57bf563735776be6820279a34e90d7bc67b64a0925a9c59b89ee"
+  }
+}

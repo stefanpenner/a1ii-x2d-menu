@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""Sony A1 II (ILCE-1M2, fw 4.00) — strictly READ-ONLY OSD pixel snapshot (hui_osd v2): runner, emulator, decoder.
+"""Multi-Body Sony BIONZ XR — strictly READ-ONLY OSD pixel snapshot (hui_osd v2): runner, emulator, decoder.
 
 Usage:
-  python x2d_menu/tools/hui_osd_run.py --selftest     # probe in Unicorn (8 scenarios) + the whole USB session, simulated
-  python x2d_menu/tools/hui_osd_run.py --dry-run      # pin check and the exact packets a live run would send
-  python x2d_menu/tools/hui_osd_run.py --go --firmware-shown 4.00
-  python x2d_menu/tools/hui_osd_run.py --decode <readcheck_result.txt> <out_dir>   # PNGs under each pixel-format hypothesis
-
-The probe is delivered exactly like hui_recon (hui_recon_run.py): CT6 guard, one write, one load, one delete, one result read.
+  python x2d_menu/tools/hui_osd_run.py --selftest [--body <id> | --all]
+  python x2d_menu/tools/hui_osd_run.py --dry-run  [--body <id> | --all]
+  python x2d_menu/tools/hui_osd_run.py --go --body <id> --firmware-shown 4.00
+  python x2d_menu/tools/hui_osd_run.py --decode <readcheck_result.txt> <out_dir>
 """
 import argparse
 import hashlib
@@ -26,30 +24,44 @@ import hui_recon_run as H  # noqa: E402
 
 REPO_ROOT = H.REPO_ROOT
 OSD_SO = REPO_ROOT / "x2d_menu" / "probe" / "libJit_a1m2_hui_osd.so"
-OSD_PIN = "53f6ff418751abaf8c6ff05818a9899fb9ec067bcb800684f02f829a32227b29"   # hui_osd v2 (2026-12-09): one snapshot read
+OSD_PIN = "ffe26dcd9d331d065025db336ce7c25a201ed66ead366d2543e08eb6137af4a3"   # hui_osd v2 (a1m2_400)
 OSD_LEVEL = 1302
 RESULT = H.RESULT
-HEADER = "hui_osd 2 A1M2_400 READ-ONLY"
-HEADERS = ("hui_osd 1 A1M2_400 READ-ONLY", HEADER)        # v1 results (the 2026-12-09 fixture) still parse
+HEADER = f"hui_osd 2 {H.BODY_TAG} READ-ONLY"
+HEADERS = (f"hui_osd 1 {H.BODY_TAG} READ-ONLY", HEADER)
 
 # Hardware layout seen by hui_recon v2 (tests/fixtures/a1m2_400_hui_recon_v2_20261209.txt)
 W, HGT = H.HW["w"], H.HW["h"]
 BYTES = H.HW["bytes"]
 BMP = 0x17AF7B0
 PHYS = 0x436E16100
-DLSYM_PLT = 0x155FE80
+DLSYM_PLT = H.DLSYM_VA
+HOOK_VA = H.HOOK_VA
+MAP_END = H.MAP_END
 
 RLE_BLOCK = re.compile(rb"== osd_rle va (0x[0-9a-f]+) width (\d+) height (\d+) pairs_bytes (\d+) raw (\d+) bytes follow\n")
+
+
+def select_body(body_id: str):
+    global OSD_SO, OSD_PIN, HEADER, HEADERS, DLSYM_PLT, HOOK_VA, MAP_END
+    body = H.select_body(body_id)
+    pins = body.load_pins(verify_files=False)
+    if body.id == H.REG.DEFAULT_BODY_ID:
+        OSD_SO = REPO_ROOT / "x2d_menu" / "probe" / "libJit_a1m2_hui_osd.so"
+    else:
+        OSD_SO = body.build_dir / pins["osd"]["file"]
+    OSD_PIN = pins["osd"]["sha256"]
+    HEADER = f"hui_osd 2 {H.BODY_TAG} READ-ONLY"
+    HEADERS = (f"hui_osd 1 {H.BODY_TAG} READ-ONLY", HEADER)
+    DLSYM_PLT = H.DLSYM_VA
+    HOOK_VA = H.HOOK_VA
+    MAP_END = H.MAP_END
+    return body
 
 
 # --------------------------------------------------------------------------- decoding
 
 def split_rle(data: bytes):
-    """(text with the binary block replaced, block facts or None, raw pair bytes).
-
-    The block must be followed by "\\n== verdict: ". If the declared length does not land there (hui_osd v1 counted the
-    pairs in one pass and emitted them in a second pass over a live frame), the block is cut at the LAST verdict line
-    instead (a 4-byte-aligned length), and length_mismatch is set."""
     m = RLE_BLOCK.search(data)
     if not m:
         return data, None, b""
@@ -78,7 +90,7 @@ def rle_decode(raw: bytes, n: int) -> list:
     return (px + [0] * n)[:n]
 
 
-FORMATS = {   # value -> (r, g, b, a) in 0..255, for each hypothesis about BMP_PixelFormat fmt=1
+FORMATS = {
     "rgba4444": lambda v: (((v >> 12) & 15) * 17, ((v >> 8) & 15) * 17, ((v >> 4) & 15) * 17, (v & 15) * 17),
     "argb4444": lambda v: (((v >> 8) & 15) * 17, ((v >> 4) & 15) * 17, (v & 15) * 17, ((v >> 12) & 15) * 17),
     "rgb565":   lambda v: (((v >> 11) & 31) * 255 // 31, ((v >> 5) & 63) * 255 // 63, (v & 31) * 255 // 31, 255),
@@ -95,7 +107,6 @@ def png(width: int, height: int, rgba_rows) -> bytes:
 
 
 def decode_pngs(raw: bytes, width: int, height: int) -> dict:
-    """PNG bytes per hypothesis, composited over a checkerboard so alpha is visible."""
     px = rle_decode(raw, width * height)
     out = {}
     for name, f in FORMATS.items():
@@ -129,9 +140,10 @@ def check_result(data: bytes) -> dict:
     lines = text.split("\n")
     verdict = next((ln for ln in lines if ln.startswith("== verdict: ")), "no verdict line")
     pick = lambda start: next((ln.strip() for ln in lines if ln.strip().startswith(start)), None)
+    hook_ln = pick(f"hook@{HOOK_VA:#x}") or pick("hook@") or ""
     s3 = {"header": lines[0] if lines else "", "verdict": verdict,
           "dumped": verdict.startswith("== verdict: DUMPED"), "truncated": "(truncated)" in verdict,
-          "hook": (pick("hook@0x1d22164") or "").split(" ")[-1] or "not read", "bitmap": pick("bitmap "),
+          "hook": hook_ln.split(" ")[-1] if hook_ln else "not read", "bitmap": pick("bitmap "),
           "rect": pick("rect"), "candidates": [ln.strip() for ln in lines if ln.startswith("  obj+") or ln.startswith("  phys-map")],
           "large_maps": [ln.strip() for ln in lines[lines.index("== large mappings (>= 512 KiB, not file-backed, first 48)") + 1:]
                          if not ln.startswith("== ")][:48] if "== large mappings (>= 512 KiB, not file-backed, first 48)" in lines else [],
@@ -147,7 +159,6 @@ def check_result(data: bytes) -> dict:
 # --------------------------------------------------------------------------- emulator
 
 def pattern(kind: str) -> list:
-    """Synthetic OSD content. 'ui': transparent field with bars and text-like runs; 'noise': incompressible."""
     if kind == "noise":
         rnd = random.Random(1)
         return [rnd.randrange(65536) for _ in range(W * HGT)]
@@ -155,17 +166,15 @@ def pattern(kind: str) -> list:
     for y in range(HGT):
         for x in range(W):
             if y < 40:
-                px[y * W + x] = 0x000F if x % 7 else 0xF00F          # top bar, alpha 15
+                px[y * W + x] = 0x000F if x % 7 else 0xF00F
             elif 200 <= y < 260 and 100 <= x < 540:
-                px[y * W + x] = ((x // 4) & 0xFFF0) | 0xF          # gradient band
+                px[y * W + x] = ((x // 4) & 0xFFF0) | 0xF
             elif y % 37 == 0:
                 px[y * W + x] = 0xFFFF
     return px
 
 
 def run_osd_in_unicorn(so: bytes, scenario: str = "anon", content: str = "ui", changing: bool = False):
-    """Run the probe constructor. Scenarios: anon, dev_phys, physmap_only, dev_wrong, heap_only, obj_short, guard, preexist.
-    Returns (files, calls, reads_by_region)."""
     mu = U.Uc(U.UC_ARCH_ARM64, U.UC_MODE_ARM)
     SO_BASE, APP_BASE, STUB = 0x40000000, 0x50000000, 0x60000000
     STACK_LO, STACK_TOP, SENTINEL = 0x70000000, 0x70100000, 0x7FFFF000
@@ -173,28 +182,26 @@ def run_osd_in_unicorn(so: bytes, scenario: str = "anon", content: str = "ui", c
     HEAP_HI = (BMP + 0xE0) if scenario == "obj_short" else 0x01900000
     ANON_LO = 0x7F80000000
     DEV_LO = 0x7F90000000
-    REG_LO = 0x7FA0000000                                     # a small /dev register window: must never be read
+    REG_LO = 0x7FA0000000
 
     ctor = H.load_elf_into_unicorn(mu, so, SO_BASE)
-    so_hi = SO_BASE + 0x100000
     mu.mem_map(STACK_LO, STACK_TOP - STACK_LO)
     mu.mem_map(SENTINEL, 0x1000)
     mu.mem_map(STUB, 0x10000)
     for off in range(0, 0x400, 4):
         mu.mem_write(STUB + off, struct.pack("<I", 0xD65F03C0))
     appfw = H.FW_APPFW.read_bytes()
-    for pg in (0x0155F000, 0x01D22000):
+    for pg in sorted({DLSYM_PLT & ~0xFFF, HOOK_VA & ~0xFFF}):
         mu.mem_map(APP_BASE + pg, 0x1000)
         mu.mem_write(APP_BASE + pg, appfw[pg:pg + 0x1000])
     if scenario == "guard":
-        mu.mem_write(APP_BASE + 0x1D22164, struct.pack("<I", 0xDEADBEEF))
+        mu.mem_write(APP_BASE + HOOK_VA, struct.pack("<I", 0xDEADBEEF))
 
     heap_map_hi = (HEAP_HI + 0xFFF) & ~0xFFF
-    mu.mem_map(HEAP_LO, heap_map_hi - HEAP_LO)               # Unicorn maps whole pages; "maps" text says HEAP_HI
+    mu.mem_map(HEAP_LO, heap_map_hi - HEAP_LO)
     px = pattern(content)
     pix_bytes = struct.pack("<%dH" % len(px), *px)
     dev_off = PHYS & ~0xFFF if scenario != "dev_wrong" else 0x500000000
-    pix_va = None
     if scenario in ("anon", "obj_short", "guard", "preexist"):
         mu.mem_map(ANON_LO, 0x97000)
         pix_va = ANON_LO + 0x40
@@ -205,15 +212,16 @@ def run_osd_in_unicorn(so: bytes, scenario: str = "anon", content: str = "ui", c
     mu.mem_map(REG_LO, 0x10000)
 
     obj = bytearray(0xE0 if scenario == "obj_short" else 0x200)
-    struct.pack_into("<Q", obj, 0x00, 0x7FA1100000)          # a vtable-like pointer into libObj (mapped in "maps", too short)
-    struct.pack_into("<Q", obj, 0x18, REG_LO)                 # a pointer into the register window
-    struct.pack_into("<Q", obj, 0x30, HEAP_LO + 0x100)        # a heap pointer too short for a frame
+    struct.pack_into("<Q", obj, 0x00, 0x7FA1100000)
+    struct.pack_into("<Q", obj, 0x18, REG_LO)
+    struct.pack_into("<Q", obj, 0x30, HEAP_LO + 0x100)
     if scenario not in ("physmap_only", "heap_only"):
         struct.pack_into("<Q", obj, 0x48, pix_va)
     struct.pack_into("<4h", obj, 0xD4, 0, 0, W, HGT)
     mu.mem_write(BMP, bytes(obj))
 
-    maps = [f"{APP_BASE:x}-{APP_BASE + 0x4D0E000:x} r-xp 00000000 b3:0f 100 /usr/lib/appFw.so",
+    map_end = MAP_END
+    maps = [f"{APP_BASE:x}-{APP_BASE + map_end:x} r-xp 00000000 b3:0f 100 /usr/lib/appFw.so",
             f"{HEAP_LO:08x}-{HEAP_HI:08x} rw-p 00000000 00:00 0 [heap]",
             f"7fa0f6e000-7fa11b3000 r-xp 00000000 b3:0f 101 /usr/lib/libObj.so",
             f"{REG_LO:x}-{REG_LO + 0x10000:x} rw-s 1c000000 00:06 9 /dev/regs0"]
@@ -222,11 +230,6 @@ def run_osd_in_unicorn(so: bytes, scenario: str = "anon", content: str = "ui", c
     elif scenario != "heap_only":
         maps.append(f"{DEV_LO:x}-{DEV_LO + 0x97000:x} rw-s {dev_off:08x} 00:06 7 /dev/gpe0")
     maps_text = ("\n".join(maps) + "\n").encode()
-    readable = []
-    for ln in maps:
-        lo, hi = (int(v, 16) for v in ln.split()[0].split("-"))
-        if ln.split()[1][0] == "r":
-            readable.append((lo, hi))
 
     files, calls, reads, fds, nxt = {}, [], {"pixels": 0, "regs": 0, "outside": [], "first_pixel": 0}, {}, [10]
 
@@ -275,7 +278,7 @@ def run_osd_in_unicorn(so: bytes, scenario: str = "anon", content: str = "ui", c
         if addr == APP_BASE + DLSYM_PLT:
             sym = cstr(m.reg_read(A.UC_ARM64_REG_X1)); calls.append(("dlsym", sym))
             ret(STUB + stubs[sym] if sym in stubs else 0)
-        elif APP_BASE <= addr < APP_BASE + 0x4D0E000:
+        elif APP_BASE <= addr < APP_BASE + map_end:
             raise AssertionError(f"probe executed appFw.so code outside the allowlist at {addr - APP_BASE:#x}")
         elif STUB <= addr < STUB + 0x400:
             name = next(k for k, v in stubs.items() if v == addr - STUB)
@@ -291,8 +294,6 @@ def run_osd_in_unicorn(so: bytes, scenario: str = "anon", content: str = "ui", c
             ret(0)
 
     def on_read(m, access, addr, size, value, _):
-        # Hooked only on: the register window, the heap tail past what "maps" declares, and the first page of the frame.
-        # Every other address the probe reads must be mapped in Unicorn (= a readable mapping), or emulation faults.
         if REG_LO <= addr < REG_LO + 0x10000:
             reads["regs"] += 1
         elif HEAP_HI <= addr < heap_map_hi:
@@ -301,11 +302,11 @@ def run_osd_in_unicorn(so: bytes, scenario: str = "anon", content: str = "ui", c
             reads["pixels"] += 1
             if addr == pix_va:
                 reads["first_pixel"] += 1
-                if changing and reads["first_pixel"] == 2:   # the frame changes under a second pass (the UI redraws)
+                if changing and reads["first_pixel"] == 2:
                     m.mem_write(pix_va + 300 * W * 2, struct.pack("<H", 0x1234) * (W * 10))
 
     mu.hook_add(U.UC_HOOK_INTR, on_svc)
-    mu.hook_add(U.UC_HOOK_CODE, on_code, None, APP_BASE, APP_BASE + 0x4D0E000)
+    mu.hook_add(U.UC_HOOK_CODE, on_code, None, APP_BASE, APP_BASE + map_end)
     mu.hook_add(U.UC_HOOK_CODE, on_code, None, STUB, STUB + 0x400)
     mu.hook_add(U.UC_HOOK_MEM_READ, on_read, None, REG_LO, REG_LO + 0x10000 - 1)
     if heap_map_hi > HEAP_HI:
@@ -326,7 +327,7 @@ def pix_va_of(scenario: str) -> int:
 def probe_unit_tests(so: bytes) -> list:
     done = []
     info = H.audit_probe_elf(so)
-    done.append(f"[audit] size={info['size']} sha256={info['sha256'][:16]}... undefs=0, no forbidden strings")
+    done.append(f"[audit] {H.ACTIVE_BODY.id} size={info['size']} sha256={info['sha256'][:16]}... undefs=0, no forbidden strings")
     allowed_calls = {"GRM_screenGetOnBitmap", "GRM_bitmapGetSize", "GRM_bitmapGetRowPixelCount", "GRM_bitmapGetFormat",
                      "GRM_bitmapGetRectangle", "GRM_bitmapGetPhysicalAddress"}
 
@@ -396,7 +397,8 @@ def run_helper(data: bytes):
 def report(session, facts) -> None:
     f = facts["s3"]
     raw = facts.pop("_rle", b"")
-    lines = ["A1 II 4.00 HUI OSD snapshot (read-only)", f["header"], f["verdict"], f"hook {f['hook']}", str(f["bitmap"]), str(f["rect"]),
+    lines = [f"{H.ACTIVE_BODY.name} ({H.MODEL} {H.FIRMWARE}) HUI OSD snapshot (read-only)",
+             f["header"], f["verdict"], f"hook {f['hook']}", str(f["bitmap"]), str(f["rect"]),
              "pixel candidates:"] + ["  " + c for c in f["candidates"]] + ["large mappings:"] + ["  " + m for m in f["large_maps"]]
     if f["rle"]:
         b = f["rle"]
@@ -425,12 +427,14 @@ def selftest() -> int:
     lib = H.use_ct6(OSD)
     for line in H.session_selftest(lib, OSD):
         print("PASS  [session] " + line)
-    print("all checks passed; nothing was sent to any device")
+    print(f"all checks passed for {H.ACTIVE_BODY.id}; nothing was sent to any device")
     return 0
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="A1 II 4.00 read-only OSD snapshot (hui_osd v2)")
+    ap = argparse.ArgumentParser(description="Multi-Body Sony BIONZ XR read-only OSD snapshot (hui_osd v2)")
+    ap.add_argument("--body", default=H.REG.DEFAULT_BODY_ID, help=f"Camera body ID or alias (default: {H.REG.DEFAULT_BODY_ID})")
+    ap.add_argument("--all", action="store_true", help="With --selftest or --dry-run: run across all mapped bodies")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--go", action="store_true")
@@ -449,15 +453,25 @@ def main() -> int:
             (out / f"osd_{name}.png").write_bytes(data)
         print(f"wrote {len(FORMATS)} PNGs to {out}")
         return 0
+    targets = [b.id for b in H.REG.list_bodies(ready_only=True)] if a.all else [a.body]
     if a.selftest:
-        return selftest()
+        for bid in targets:
+            select_body(bid)
+            selftest()
+        return 0
     if a.dry_run:
         R, _ = H._ct6()
-        lib = H.use_ct6(OSD)
-        print(f"DRY-RUN PASS: {OSD_SO.name} {len(lib)} bytes, SHA-256 {OSD_PIN} (pinned)")
-        print("\n".join(R.dry_run_lines(lib)))
+        for bid in targets:
+            select_body(bid)
+            lib = H.use_ct6(OSD)
+            print(f"DRY-RUN PASS ({H.ACTIVE_BODY.id}): {OSD_SO.name} {len(lib)} bytes, SHA-256 {OSD_PIN} (pinned)")
+            if len(targets) == 1:
+                print("\n".join(R.dry_run_lines(lib)))
         return 0
     if a.go:
+        if a.all:
+            raise SystemExit("Refused: --all cannot be used with --go.")
+        select_body(a.body)
         return H.run_usb(a.firmware_shown, a.clear_result, a.remove_only, probe=OSD)
     ap.print_help()
     return 1

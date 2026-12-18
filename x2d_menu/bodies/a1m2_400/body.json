@@ -1,0 +1,39 @@
+{
+  "id": "a1m2_400",
+  "tag": "A1M2_400",
+  "model": "ILCE-1M2",
+  "name": "Sony a1 II",
+  "firmware": "4.00",
+  "soc": "CXD90057",
+  "usb_route": "jiritsu_a7iv",
+  "status": "recon_verified",
+  "firmware_env": "A1M2_FW_APPFW",
+  "default_fw_dir": "/Users/stef/src/ArcaneLantern/a1ii-work/extracted/a1m2_400",
+  "capabilities": {
+    "megapixels": 50,
+    "max_fps": 30,
+    "has_8k30": true,
+    "has_8k_422": true,
+    "has_pre_capture": true,
+    "has_c5_button": true,
+    "has_speed_boost": true,
+    "has_auto_subject_rec": true,
+    "has_compraw": true,
+    "has_pixel_shift": true,
+    "has_focus_bracket": true,
+    "custom_button_count": 5,
+    "lcd_width": 1024,
+    "lcd_height": 682,
+    "osd_width": 640,
+    "osd_height": 480
+  },
+  "recon_fixture": "tests/fixtures/a1m2_400_hui_recon_v2_20261209.txt",
+  "hw_measured": {
+    "osd_w": 640,
+    "osd_h": 480,
+    "osd_fmt": 1,
+    "osd_bytes": 614400,
+    "system_mode": 4
+  },
+  "notes": "Reference body. Read-only recon & OSD probes verified on physical A1 II 4.00 hardware."
+}

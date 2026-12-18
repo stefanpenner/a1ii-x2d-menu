@@ -14,10 +14,13 @@ desktop.ini
 .vscode/
 .idea/
 x2d_menu/platform/a1m2/stage_chunks/
+x2d_menu/bodies/*/build/stage_chunks/
 
 # TLC counterexample trace dumps
 *_TTrace_*
 states/
 
-# Rust CLI build output
+# Rust CLI & Desktop App build / Sparkle cache output
 /target/
+/dist/
+/.cache/

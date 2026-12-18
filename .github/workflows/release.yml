@@ -1,4 +1,4 @@
-name: Release VoidSony CLI
+name: Release VoidSony (Desktop App + CLI + Sparkle)
 
 on:
   push:
@@ -7,15 +7,15 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v0.1.0)'
+        description: 'Release tag (e.g. v0.2.0)'
         required: true
-        default: 'v0.1.0'
+        default: 'v0.2.0'
 
 permissions:
   contents: write
 
 jobs:
-  build:
+  build-cli:
     strategy:
       fail-fast: false
       matrix:
@@ -55,43 +55,131 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libudev-dev pkg-config
 
-      - name: Build voidsony (${{ matrix.target }})
+      - name: Build voidsony CLI (${{ matrix.target }})
         env:
-          MACOSX_DEPLOYMENT_TARGET: '11.0'
+          MACOSX_DEPLOYMENT_TARGET: '12.0'
         run: cargo build --release -p voidsony --target ${{ matrix.target }}
 
-      - name: Test voidsony (native target only)
+      - name: Test voidsony CLI (native target only)
         if: matrix.target != 'x86_64-apple-darwin'
         run: |
           cargo test --release -p voidsony --target ${{ matrix.target }}
-          target/${{ matrix.target }}/release/${{ matrix.bin }} install --dry-run
+          target/${{ matrix.target }}/release/${{ matrix.bin }} install --body all --dry-run
 
-      - name: Package archive (Unix)
+      - name: Package CLI archive (Unix)
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          mkdir -p dist
-          cp "target/${{ matrix.target }}/release/${{ matrix.bin }}" dist/
-          cp LICENSE THIRD_PARTY_LICENSES.md README.md dist/
-          tar -czf "voidsony-${{ matrix.target }}.tar.gz" -C dist .
+          mkdir -p dist-cli
+          cp "target/${{ matrix.target }}/release/${{ matrix.bin }}" dist-cli/
+          cp LICENSE THIRD_PARTY_LICENSES.md README.md dist-cli/
+          tar -czf "voidsony-${{ matrix.target }}.tar.gz" -C dist-cli .
 
-      - name: Package archive (Windows)
+      - name: Package CLI archive (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item "target/${{ matrix.target }}/release/${{ matrix.bin }}" dist/
-          Copy-Item LICENSE, THIRD_PARTY_LICENSES.md, README.md dist/
-          Compress-Archive -Path dist/* -DestinationPath "voidsony-${{ matrix.target }}.zip"
+          New-Item -ItemType Directory -Force -Path dist-cli | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/${{ matrix.bin }}" dist-cli/
+          Copy-Item LICENSE, THIRD_PARTY_LICENSES.md, README.md dist-cli/
+          Compress-Archive -Path dist-cli/* -DestinationPath "voidsony-${{ matrix.target }}.zip"
 
-      - name: Upload artifact
+      - name: Upload CLI artifact
         uses: actions/upload-artifact@v4
         with:
-          name: voidsony-${{ matrix.target }}
+          name: voidsony-cli-${{ matrix.target }}
           path: voidsony-${{ matrix.target }}.${{ matrix.ext }}
 
+  build-app-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Test native macOS app
+        run: cargo test --release -p voidsony-app --target aarch64-apple-darwin
+
+      - name: Bundle VoidSony.app with Sparkle 2 (.zip + .dmg)
+        env:
+          SPARKLE_PUBLIC_ED_KEY: ${{ secrets.SPARKLE_PUBLIC_ED_KEY }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          VER="${TAG#v}"
+          bash scripts/bundle-macos.sh \
+            --fetch-sparkle \
+            --target aarch64-apple-darwin \
+            --version "$VER" \
+            --zip --dmg
+
+      - name: Generate EdDSA-signed Sparkle appcast.xml (when key is configured)
+        if: ${{ env.HAS_KEY == '1' }}
+        env:
+          HAS_KEY: ${{ secrets.SPARKLE_PRIVATE_ED_KEY != '' && '1' || '0' }}
+          SPARKLE_PRIVATE_ED_KEY: ${{ secrets.SPARKLE_PRIVATE_ED_KEY }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          mkdir -p sparkle-stage
+          cp dist/VoidSony-*-macos-aarch64.zip sparkle-stage/
+          bash scripts/generate-appcast.sh \
+            --dir sparkle-stage \
+            --download-prefix "https://github.com/stefanpenner/void-sony/releases/download/${TAG}/"
+          cp sparkle-stage/appcast.xml dist/appcast.xml
+
+      - name: Upload macOS Desktop App artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: voidsony-app-macos
+          path: |
+            dist/VoidSony-*-macos-*.dmg
+            dist/VoidSony-*-macos-*.zip
+            dist/appcast.xml
+
+  build-app-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Build & test native Windows app
+        run: |
+          cargo test --release -p voidsony-app --target x86_64-pc-windows-msvc
+          cargo build --release -p voidsony-app --target x86_64-pc-windows-msvc
+
+      - name: Package VoidSony Windows Desktop App + appcast-windows.json
+        shell: pwsh
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          $ver = $env:TAG.TrimStart('v')
+          New-Item -ItemType Directory -Force -Path dist-win | Out-Null
+          Copy-Item "target/x86_64-pc-windows-msvc/release/voidsony-app.exe" "dist-win/VoidSony.exe"
+          Copy-Item LICENSE, THIRD_PARTY_LICENSES.md, README.md dist-win/
+          $zipName = "VoidSony-$ver-windows-x86_64.zip"
+          Compress-Archive -Path dist-win/* -DestinationPath $zipName -Force
+          $sha = (Get-FileHash -Algorithm SHA256 $zipName).Hash.ToLower()
+          $url = "https://github.com/stefanpenner/void-sony/releases/download/$($env:TAG)/$zipName"
+          @{ version = $ver; url = $url; sha256 = $sha } | ConvertTo-Json | Set-Content -Encoding UTF8 "appcast-windows.json"
+
+      - name: Upload Windows Desktop App artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: voidsony-app-windows
+          path: |
+            VoidSony-*-windows-x86_64.zip
+            appcast-windows.json
+
   publish:
-    needs: build
+    needs: [build-cli, build-app-macos, build-app-windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -104,7 +192,7 @@ jobs:
       - name: Generate SHA256SUMS.txt
         working-directory: artifacts
         run: |
-          sha256sum voidsony-* > SHA256SUMS.txt
+          sha256sum voidsony-* VoidSony-* > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Create or update GitHub Release
@@ -113,19 +201,20 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           cat <<EOF > release_notes.md
-          Prebuilt standalone VoidSony CLI binaries (macOS Apple Silicon & Intel, Linux x86_64 & arm64, Windows x86_64) with SHA-256 verification.
+          ### VoidSony Desktop App (macOS & Windows)
+          - **macOS (Apple Silicon):** Download \`VoidSony-*-macos-aarch64.dmg\`, drag **VoidSony.app** to Applications. Includes live C99 camera emulator, multi-body RAM-only USB installer, and **Sparkle 2** automatic updates.
+          - **Windows (x86_64):** Download \`VoidSony-*-windows-x86_64.zip\` and run \`VoidSony.exe\`. Includes live C99 camera emulator, multi-body RAM-only USB installer, and built-in update checker.
 
-          Install on macOS / Linux:
-          \`\`\`sh
-          curl -fsSL https://iamstef.net/void-sony/install.sh | sh
-          \`\`\`
+          ### VoidSony CLI
+          - **macOS / Linux:** \`curl -fsSL https://iamstef.net/void-sony/install.sh | sh\`
+          - **Windows (PowerShell):** \`irm https://iamstef.net/void-sony/install.ps1 | iex\`
 
-          Install on Windows (PowerShell):
-          \`\`\`powershell
-          irm https://iamstef.net/void-sony/install.ps1 | iex
-          \`\`\`
+          ### Supported Sony BIONZ XR Bodies (Ver. 4.00)
+          - **Sony α1 II (\`a1m2_400\`):** recon & overlay verified on physical hardware
+          - **Sony α1 (\`a1_400\`):** statically verified & 13/13 Unicorn ARM64 emulated (run read-only Check first!)
+          - **Sony α7R V (\`a7r5_400\`):** statically verified & 13/13 Unicorn ARM64 emulated (run read-only Check first!)
 
-          Strictly RAM-only for Sony α1 II (ILCE-1M2, Ver. 4.00). Zero flash writes; a 10-second battery pull always restores stock.
+          Strictly RAM-only over USB Mass Storage (MSC). Zero flash writes; a 10-second battery pull always restores stock.
           EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" artifacts/* --clobber

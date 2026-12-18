@@ -19,6 +19,10 @@
 #include "hui_render.h"
 #include "hui_input.h"
 
+#ifdef HUI_HOSTED_LIBC
+#include <string.h>
+#define WASM_EXPORT
+#else
 #define WASM_EXPORT __attribute__((visibility("default")))
 
 /* Compiler-emitted freestanding memory primitives */
@@ -35,6 +39,7 @@ void *memset(void *dst, int c, size_t n) {
     for (size_t i = 0; i < n; ++i) d[i] = v;
     return dst;
 }
+#endif
 
 /* Framebuffers: internal ARGB8888, canvas RGBA8888, live browser camera, and last captured photo */
 static uint32_t g_fb_argb[HUI_WIDTH * HUI_HEIGHT];

@@ -21,7 +21,7 @@
  * Output: text sections, then one binary block "== osd_rle ... raw N bytes follow\n" of little-endian
  * (u16 value, u16 run) pairs covering width*height pixels row by row, then "== verdict: ..." and "== done".
  */
-#include "../include/a1m2_400_hui_addrs.h"
+#include "hui_body_addrs.h"
 
 typedef unsigned char  u8;
 typedef unsigned short u16;
@@ -229,28 +229,28 @@ __attribute__((constructor)) static void hui_osd_main(void)
     i64 fd = sys_open(RESULT_PATH, F_NEW, 0644);
     if (fd < 0) return;
     out_fd = (int)fd;
-    puts_("hui_osd 2 A1M2_400 READ-ONLY\n");
+    puts_("hui_osd 2 " HUI_BODY_TAG_STR " READ-ONLY\n");
     read_maps();
     puts_("maps_bytes "); putdec((i64)maps_len); puts_(" mappings "); putdec(nmaps); puts_("\n");
 
     u64 app_lo = 0, app_hi = 0;
     int guards_ok = 0;
-    if (find_lib("/appFw.so", &app_lo, &app_hi) && app_hi - app_lo >= A1M2_APPFW_CAVE_END) {
-        const volatile u32 *h = (const volatile u32 *)(app_lo + A1M2_APPFW_PROCESS_INPUT_EVENT);
-        int stock = h[0] == A1M2_APPFW_HOOK_GUARD_W0, patched = h[0] == A1M2_APPFW_HOOK_BRANCH_TO_CAVE;
-        guards_ok = (stock || patched) && h[1] == A1M2_APPFW_HOOK_GUARD_W1 && h[2] == A1M2_APPFW_HOOK_GUARD_W2 &&
-                    h[3] == A1M2_APPFW_HOOK_GUARD_W3;
-        puts_("hook@0x1d22164 "); puts_(guards_ok ? (stock ? "STOCK\n" : "PATCHED\n") : "MISMATCH\n");
+    if (find_lib("/appFw.so", &app_lo, &app_hi) && app_hi - app_lo >= HUI_BODY_APPFW_CAVE_END) {
+        const volatile u32 *h = (const volatile u32 *)(app_lo + HUI_BODY_APPFW_PROCESS_INPUT_EVENT);
+        int stock = h[0] == HUI_BODY_APPFW_HOOK_GUARD_W0, patched = h[0] == HUI_BODY_APPFW_HOOK_BRANCH_TO_CAVE;
+        guards_ok = (stock || patched) && h[1] == HUI_BODY_APPFW_HOOK_GUARD_W1 && h[2] == HUI_BODY_APPFW_HOOK_GUARD_W2 &&
+                    h[3] == HUI_BODY_APPFW_HOOK_GUARD_W3;
+        puts_("hook@"); puthex64(HUI_BODY_APPFW_PROCESS_INPUT_EVENT); puts_(" "); puts_(guards_ok ? (stock ? "STOCK\n" : "PATCHED\n") : "MISMATCH\n");
     } else {
         puts_("!! appFw.so mapping missing or shorter than expected\n");
     }
     if (!guards_ok) {
-        puts_("== verdict: NOT READY (guards did not match A1 II 4.00)\n== done\n");
+        puts_("== verdict: NOT READY (guards did not match " HUI_BODY_TAG_STR ")\n== done\n");
         sys_close(out_fd); out_fd = -1;
         return;
     }
 
-    dlsym_fn fn_dlsym = (dlsym_fn)(app_lo + A1M2_APPFW_DLSYM_PLT);
+    dlsym_fn fn_dlsym = (dlsym_fn)(app_lo + HUI_BODY_APPFW_DLSYM_PLT);
     grm_get_on_bmp_fn get_bmp = (grm_get_on_bmp_fn)fn_dlsym(0, "GRM_screenGetOnBitmap");
     grm_q_fn get_sz   = (grm_q_fn)fn_dlsym(0, "GRM_bitmapGetSize");
     grm_q_fn get_row  = (grm_q_fn)fn_dlsym(0, "GRM_bitmapGetRowPixelCount");

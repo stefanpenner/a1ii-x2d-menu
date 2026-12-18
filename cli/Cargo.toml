@@ -2,9 +2,13 @@
 name = "voidsony"
 version = "0.1.0"
 edition = "2021"
-description = "VoidSony — RAM-only USB installer for the minimal dark-room menu on Sony α1 II (Ver. 4.00)"
+description = "VoidSony — Multi-body RAM-only USB installer for the minimal dark-room menu on Sony BIONZ XR cameras"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/stefanpenner/void-sony"
+
+[lib]
+name = "voidsony"
+path = "src/lib.rs"
 
 [[bin]]
 name = "voidsony"

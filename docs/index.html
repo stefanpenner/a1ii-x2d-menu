@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="mobile-web-app-capable" content="yes">
-  <title>VoidSony — Minimal Dark-Room Menu for Sony α1 II</title>
+  <title>VoidSony — Minimal Dark-Room Menu for Sony α1 II, α1 &amp; α7R V</title>
   <style>
     :root {
       color-scheme: dark;
@@ -703,6 +703,115 @@
       color: #ff9c6e;
     }
 
+    .badge.emu {
+      background: #221d0f;
+      border-color: rgba(245, 194, 66, 0.45);
+      color: var(--amber);
+    }
+
+    .bodies-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .body-pill {
+      background: var(--well);
+      border: 1px solid #242833;
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .body-pill-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .body-pill-meta {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      color: var(--muted);
+    }
+
+    .desktop-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      background: linear-gradient(135deg, rgba(242, 101, 34, 0.12) 0%, #0b0c10 65%);
+      border: 1px solid rgba(242, 101, 34, 0.35);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+    }
+
+    .desktop-banner-copy h3 {
+      margin: 0 0 4px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .desktop-banner-copy p {
+      margin: 0;
+      font-size: 0.78rem;
+      color: var(--muted);
+      line-height: 1.5;
+      max-width: 58ch;
+    }
+
+    .desktop-ctas {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .cta-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid #303542;
+      background: #1b1e26;
+      color: var(--text);
+      transition: border-color 120ms ease, background 120ms ease;
+    }
+
+    .cta-btn:hover {
+      border-color: #50586d;
+      background: #242834;
+    }
+
+    .cta-btn.primary {
+      background: var(--accent);
+      border-color: #ff884d;
+      color: #ffffff;
+    }
+
+    .cta-btn.primary:hover {
+      background: #ff7533;
+    }
+
+    @media (max-width: 780px) {
+      .bodies-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
     .install-lead {
       margin: 0 0 16px;
       color: var(--muted);
@@ -930,10 +1039,10 @@
 <body>
   <header>
     <div>
-      <h1>VoidSony<span class="subtitle">Minimal Dark-Room Menu &amp; RAM-Only Overlay for Sony α1 II</span></h1>
+      <h1>VoidSony<span class="subtitle">Minimal Dark-Room Menu &amp; RAM-Only Overlay for Sony α1 II, α1 &amp; α7R V</span></h1>
     </div>
     <nav class="header-links" aria-label="Links">
-      <a class="install-link" href="#install">Run on Your α1 II</a>
+      <a class="install-link" href="#install">Download App / Install</a>
       <a href="https://github.com/stefanpenner/void-sony" target="_blank" rel="noopener">GitHub &rarr;</a>
     </nav>
   </header>
@@ -1082,23 +1191,61 @@
     </div>
   </main>
 
-  <section class="install-card" id="install" aria-label="Run on a physical Sony A1 II">
+  <section class="install-card" id="install" aria-label="Run VoidSony on Sony BIONZ XR cameras">
     <div class="install-head">
-      <h2>Run VoidSony on Your Sony α1 II</h2>
+      <h2>Run VoidSony on Your Sony Camera</h2>
       <div class="install-badges">
-        <span class="badge warn">ILCE-1M2 · Ver. 4.00</span>
+        <span class="badge warn">α1 II · α1 · α7R V (Ver. 4.00)</span>
         <span class="badge safe">RAM-Only · Zero Flash Writes</span>
         <span class="badge safe">Battery Pull = 100% Stock</span>
       </div>
     </div>
     <p class="install-lead">
-      This isn't a mockup — the exact C99 menu you just tapped above runs natively on a physical <strong>Sony α1 II (Ver. 4.00)</strong>. VoidSony loads strictly into temporary camera RAM over USB, never modifies flash or settings, and vanishes completely after a 10-second battery pull.
+      This isn't a mockup — the exact C99 menu you just tapped above runs natively on Sony BIONZ XR cameras. VoidSony loads strictly into temporary camera RAM over USB, never modifies flash or settings, and vanishes completely after a 10-second battery pull.
     </p>
+
+    <div class="bodies-grid">
+      <div class="body-pill">
+        <div class="body-pill-top">
+          <span>Sony α1 II</span>
+          <span class="badge safe">Verified on HW</span>
+        </div>
+        <div class="body-pill-meta">ILCE-1M2 · Ver. 4.00 · --body a1m2_400</div>
+      </div>
+      <div class="body-pill">
+        <div class="body-pill-top">
+          <span>Sony α1</span>
+          <span class="badge emu">Emulated · Test Ready</span>
+        </div>
+        <div class="body-pill-meta">ILCE-1 · Ver. 4.00 · --body a1_400</div>
+      </div>
+      <div class="body-pill">
+        <div class="body-pill-top">
+          <span>Sony α7R V</span>
+          <span class="badge emu">Emulated · Test Ready</span>
+        </div>
+        <div class="body-pill-meta">ILCE-7RM5 · Ver. 4.00 · --body a7r5_400</div>
+      </div>
+    </div>
+
+    <div class="desktop-banner">
+      <div class="desktop-banner-copy">
+        <h3>VoidSony Desktop App (Native macOS &amp; Windows)</h3>
+        <p>
+          Try the live C99 emulator and install to your α1 II, α1, or α7R V in one native Rust app (AppKit on macOS, Win32 on Windows — zero Electron/WebView). Includes automatic updates via <strong>Sparkle</strong> on macOS.
+        </p>
+      </div>
+      <div class="desktop-ctas">
+        <a class="cta-btn primary" href="https://github.com/stefanpenner/void-sony/releases/latest" target="_blank" rel="noopener">Download for macOS (.dmg)</a>
+        <a class="cta-btn" href="https://github.com/stefanpenner/void-sony/releases/latest" target="_blank" rel="noopener">Download for Windows (.zip)</a>
+      </div>
+    </div>
+
     <ol class="install-steps">
       <li class="install-step">
-        <div class="step-title"><span class="step-num">1</span>Install the CLI</div>
+        <div class="step-title"><span class="step-num">1</span>Or use the CLI</div>
         <p>
-          Downloads a prebuilt, SHA-256-verified standalone binary (macOS &amp; Linux — no Rust or Python needed):
+          Downloads a prebuilt, SHA-256-verified standalone multi-body binary (macOS &amp; Linux — no Rust or Python needed):
         </p>
         <div class="code-wrap">
           <button type="button" class="copy-btn">Copy</button>
@@ -1106,33 +1253,33 @@
         </div>
         <div class="install-note">
           Windows PowerShell: <code>irm https://iamstef.net/void-sony/install.ps1 | iex</code> ·
-          Or download directly from <a href="https://github.com/stefanpenner/void-sony/releases/latest" target="_blank" rel="noopener">GitHub Releases</a>.
-          Want to preview first? Run <code>voidsony install --dry-run</code>.
+          Preview all bodies offline: <code>voidsony install --body all --dry-run</code>.
         </div>
       </li>
       <li class="install-step">
-        <div class="step-title"><span class="step-num">2</span>Connect your α1 II</div>
+        <div class="step-title"><span class="step-num">2</span>Connect your camera</div>
         <p>
           Confirm <strong>Ver. 4.00</strong> in <em>Setup &rarr; Version</em>. Switch to <strong>STILL</strong> (P/A/S/M), set <strong>USB Connection Mode &rarr; Mass Storage (MSC)</strong>, and connect USB-C.
         </p>
-        <div class="install-note">macOS asks for your password to release Apple's Mass Storage driver. On Windows, bind the camera to <code>libusb-win32</code> with Zadig.</div>
+        <div class="install-note">macOS asks for admin authorization to release Apple's Mass Storage driver. On Windows, bind the camera to <code>libusb-win32</code> with Zadig.</div>
       </li>
       <li class="install-step">
-        <div class="step-title"><span class="step-num">3</span>Load into RAM</div>
+        <div class="step-title"><span class="step-num">3</span>Check &amp; Load into RAM</div>
         <div class="code-wrap">
           <button type="button" class="copy-btn">Copy</button>
-          <pre><code>voidsony install   # load into RAM
-voidsony revert    # back to stock</code></pre>
+          <pre><code>voidsony check --body a1     # read-only check first
+voidsony install --body a1   # load into RAM
+voidsony revert --body a1    # back to stock</code></pre>
         </div>
         <p>
           Unplug USB when done. <strong>Short-press MENU</strong> for VoidSony; <strong>long-press MENU</strong> anytime for Sony's stock menu.
         </p>
-        <div class="install-note">Run <code>voidsony check</code> first if you'd like a strictly read-only check.</div>
+        <div class="install-note">Aliases: <code>a1ii</code>, <code>a1</code>, <code>a7rv</code> — or omit <code>--body</code> to auto-detect over USB.</div>
       </li>
     </ol>
     <div class="install-foot">
       <span>Experimental, open-source, and unaffiliated with Sony or Hasselblad. Pull the battery for 10 s anytime to return to stock.</span>
-      <a href="https://github.com/stefanpenner/void-sony/blob/main/x2d_menu/docs/A1II_FIRST_TRY.md" target="_blank" rel="noopener">Safety &amp; technical notes &rarr;</a>
+      <a href="https://github.com/stefanpenner/void-sony/blob/main/x2d_menu/docs/MULTI_BODY_GUIDE.md" target="_blank" rel="noopener">Multi-body tester &amp; safety guide &rarr;</a>
     </div>
   </section>
 

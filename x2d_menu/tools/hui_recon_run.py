@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Sony A1 II (ILCE-1M2, fw 4.00) — Strictly READ-ONLY HUI Recon Runner & Unicorn Emulator.
+"""Multi-Body Sony BIONZ XR — Strictly READ-ONLY HUI Recon Runner & Unicorn Emulator.
 
 Usage:
-  python x2d_menu/tools/hui_recon_run.py --selftest     # Emulate compiled libJit_a1m2_hui_recon.so in Unicorn ARM64
-  python x2d_menu/tools/hui_recon_run.py --dry-run      # Static safety & SHA-256 audit of libJit_a1m2_hui_recon.so
-  python x2d_menu/tools/hui_recon_run.py --go --firmware-shown 4.00   # Run over USB service mode (RAM-only, read-only)
+  python x2d_menu/tools/hui_recon_run.py --selftest [--body <id> | --all]
+  python x2d_menu/tools/hui_recon_run.py --dry-run  [--body <id> | --all]
+  python x2d_menu/tools/hui_recon_run.py --go --body <id> --firmware-shown 4.00
 
 SAFETY (AGENTS.md):
   - RAM-only USB service mode ONLY. Never writes flash, /etc/ld.so.preload, /setting/, or Backup.bin.
@@ -25,14 +25,68 @@ import unicorn as U
 import unicorn.arm64_const as A
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-PROBE_SO = REPO_ROOT / "x2d_menu" / "probe" / "libJit_a1m2_hui_recon.so"
-FW_APPFW = Path(os.environ.get("A1M2_FW_APPFW", "/Users/stef/src/ArcaneLantern/a1ii-work/extracted/a1m2_400/firmware.tar_unpacked/0700_part_image/dev/nflasha15_unpacked/lib/appFw.so"))
-APPFW_SHA256 = "d04cc70b41382a147ef5c67d7e86ba706d66526aee17619767b07cbb416b77ca"
+sys.path.insert(0, str(REPO_ROOT / "x2d_menu" / "bodies"))
+import registry as REG  # noqa: E402
 
 FORBIDDEN_STRINGS = (
     b"ld.so.preload", b"Backup_write", b"mkdosfs", b"uc_mkfs", b"pformat",
     b"/dev/nflash", b"/dev/mmcb", b"reboot", b"poweroff", b"insmod", b"rmmod",
 )
+
+# Pinned default (a1m2_400) — updated dynamically via select_body(body_id) for any registered body.
+ACTIVE_BODY = REG.load_body(REG.DEFAULT_BODY_ID)
+PROBE_SO = REPO_ROOT / "x2d_menu" / "probe" / "libJit_a1m2_hui_recon.so"
+FW_APPFW = ACTIVE_BODY.appfw_path()
+APPFW_SHA256 = ACTIVE_BODY.require_addrs()["binaries"]["appFw.so"]["sha256"]
+RECON_PIN = "2ff3ae775a3c17eb6921933dd707d195c63e5bfa3eb2796a0f1734c7a4f39ded"   # hui_recon v2 (a1m2_400)
+RECON_LEVEL = 1301              # outside every level the CT6 runner knows: none of its level-specific code runs
+FIRMWARE, MODEL = ACTIVE_BODY.firmware, ACTIVE_BODY.model
+BODY_TAG = ACTIVE_BODY.tag
+HOOK_VA = REG.parse_int(ACTIVE_BODY.hook_info("process_input_event")["va"])
+ISO_VA = REG.parse_int(ACTIVE_BODY.require_addrs()["anchors"]["get_iso_sensitivity"]["va"])
+DLSYM_VA = ACTIVE_BODY.dlsym_plt()
+SYSMODE_VA = REG.parse_int(ACTIVE_BODY.require_addrs()["accessors"]["SYSTEM_MODE"]["va"])
+CAVE_VA = ACTIVE_BODY.cave_start()
+MAP_END = (ACTIVE_BODY.cave_end() + 0xFFF) & ~0xFFF
+
+BODY_ALIASES = {
+    "a1ii": "a1m2_400", "a1m2": "a1m2_400", "ilce-1m2": "a1m2_400",
+    "a1": "a1_400", "ilce-1": "a1_400",
+    "a7rv": "a7r5_400", "a7r5": "a7r5_400", "ilce-7rm5": "a7r5_400",
+}
+
+
+def resolve_body_id(query: str) -> str:
+    q = query.strip().lower()
+    return BODY_ALIASES.get(q, query.strip())
+
+
+def select_body(body_id: str) -> REG.BodySpec:
+    global ACTIVE_BODY, PROBE_SO, FW_APPFW, APPFW_SHA256, RECON_PIN, FIRMWARE, MODEL, BODY_TAG
+    global HOOK_VA, ISO_VA, DLSYM_VA, SYSMODE_VA, CAVE_VA, MAP_END
+    bid = resolve_body_id(body_id)
+    body = REG.load_body(bid)
+    addrs = body.require_addrs()
+    pins = body.load_pins(verify_files=False)
+    ACTIVE_BODY = body
+    if bid == REG.DEFAULT_BODY_ID:
+        PROBE_SO = REPO_ROOT / "x2d_menu" / "probe" / "libJit_a1m2_hui_recon.so"
+    else:
+        PROBE_SO = body.build_dir / pins["recon"]["file"]
+    RECON_PIN = pins["recon"]["sha256"]
+    FW_APPFW = body.appfw_path()
+    APPFW_SHA256 = addrs["binaries"]["appFw.so"]["sha256"]
+    FIRMWARE = body.firmware
+    MODEL = body.model
+    BODY_TAG = body.tag
+    HOOK_VA = REG.parse_int(addrs["hooks"]["process_input_event"]["va"])
+    iso = addrs["anchors"].get("get_iso_sensitivity")
+    ISO_VA = REG.parse_int(iso["va"]) if isinstance(iso, dict) and iso.get("va") else None
+    DLSYM_VA = body.dlsym_plt()
+    SYSMODE_VA = REG.parse_int(addrs["accessors"]["SYSTEM_MODE"]["va"])
+    CAVE_VA = body.cave_start()
+    MAP_END = (body.cave_end() + 0xFFF) & ~0xFFF
+    return body
 
 
 def audit_probe_elf(so_bytes: bytes) -> dict:
@@ -67,7 +121,6 @@ def load_elf_into_unicorn(mu: U.Uc, so_bytes: bytes, base: int) -> int:
     for seg in e.iter_segments():
         if seg["p_type"] == "PT_LOAD":
             mu.mem_write(base + seg["p_vaddr"], seg.data())
-    # Apply R_AARCH64_RELATIVE relocations
     rela = e.get_section_by_name(".rela.dyn")
     if rela:
         for r in rela.iter_relocations():
@@ -92,47 +145,45 @@ def run_probe_in_unicorn(so_bytes: bytes, tamper_guard: bool = False, preexist_r
     mu.mem_map(SENTINEL_LR, 0x1000)
     mu.mem_map(STUB_BASE, 0x10000)
 
-    # Map only the exact appFw.so pages touched by the recon probe
+    addrs = ACTIVE_BODY.require_addrs()
+    anchors = addrs["anchors"]
     appfw_bytes = FW_APPFW.read_bytes() if FW_APPFW.exists() else None
-    app_pages = {
-        0x0155F000,  # dlsym PLT (0x155fe80)
-        0x01D22000,  # process_input_event (0x1d22164)
-        0x02398000,  # get_wb_temp (0x2398378)
-        0x0268E000,  # system_mode_acc (0x268eb3c)
-        0x02C3A000,  # get_iso_sensitivity (0x2c3a794)
-        0x02C3B000,  # get_file_format / get_shoot_mode (0x2c3b59c, 0x2c3b870)
-        0x04D0D000,  # cave 0x4d0d8b0..0x4d0e000
-    }
-    for pg in sorted(app_pages):
+
+    page_vas = [DLSYM_VA, HOOK_VA, SYSMODE_VA, CAVE_VA]
+    for k in ("get_wb_temp", "get_file_format", "get_shoot_mode_switch"):
+        if anchors.get(k):
+            page_vas.append(REG.parse_int(anchors[k]))
+    if ISO_VA is not None:
+        page_vas.append(ISO_VA)
+
+    for pg in sorted({va & ~0xFFF for va in page_vas}):
         mu.mem_map(APP_BASE + pg, 0x1000)
         if appfw_bytes:
             mu.mem_write(APP_BASE + pg, appfw_bytes[pg:pg + 0x1000])
         else:
-            # Fallback minimal guards if extracted firmware absent
-            if pg == 0x01D22000:
-                mu.mem_write(APP_BASE + 0x1D22164, struct.pack("<4I", 0xD11203FF, 0xA9BA7BFD, 0x910003FD, 0xA90153F3))
-            elif pg == 0x02C3A000:
-                mu.mem_write(APP_BASE + 0x2C3A794, struct.pack("<4I", 0xA9B57BFD, 0x910003FD, 0x9102A3A5, 0xA90153F3))
+            if pg == (HOOK_VA & ~0xFFF):
+                gw = [REG.parse_int(w) for w in addrs["hooks"]["process_input_event"]["guard_words"]]
+                mu.mem_write(APP_BASE + HOOK_VA, struct.pack("<4I", *gw[:4]))
+            elif ISO_VA is not None and pg == (ISO_VA & ~0xFFF):
+                gw = [REG.parse_int(w) for w in anchors["get_iso_sensitivity"]["guard_words"]]
+                mu.mem_write(APP_BASE + ISO_VA, struct.pack("<4I", *gw[:4]))
 
     if tamper_guard:
-        mu.mem_write(APP_BASE + 0x1D22164, struct.pack("<I", 0xDEADBEEF))
+        mu.mem_write(APP_BASE + HOOK_VA, struct.pack("<I", 0xDEADBEEF))
 
-    # Fake data page for sysmode/bitmap/rect. Values are the ones the real A1 II 4.00 reported on 2026-12-09
-    # (tests/fixtures/a1m2_400_hui_recon_v2_20261209.txt): system_mode 4 in STILL, OSD 640x480 fmt 1, 614400 bytes,
-    # and GRM_bitmapGetRectangle returning a pointer 0xd4 bytes into the bitmap object.
     DATA_VA = STUB_BASE + 0x8000
     BMP_VA = DATA_VA + 0x100
     mu.mem_write(DATA_VA + 0x00, struct.pack("<I", HW["system_mode"]))
-    mu.mem_write(BMP_VA + HW["rect_offset"], struct.pack("<4h", 0, 0, HW["w"], HW["h"]))  # rect record inside the bitmap
+    mu.mem_write(BMP_VA + HW["rect_offset"], struct.pack("<4h", 0, 0, HW["w"], HW["h"]))
 
+    map_end = MAP_END
     maps_text = (
-        f"{APP_BASE:x}-{APP_BASE + 0x4d0e000:x} r-xp 00000000 08:01 100 /usr/lib/appFw.so\n"
+        f"{APP_BASE:x}-{APP_BASE + map_end:x} r-xp 00000000 08:01 100 /usr/lib/appFw.so\n"
         f"58000000-582c0000 r-xp 00000000 08:01 101 /usr/lib/libObj.so\n"
         f"59000000-59020000 r-xp 00000000 08:01 102 /usr/lib/libgpe.so\n"
         f"5a000000-5a060000 r-xp 00000000 08:01 103 /usr/lib/libsencore.so\n"
     ).encode()
 
-    # Build a synthetic linux_dirent64 buffer for /dev
     def make_dirents(names):
         out = bytearray()
         for idx, nm in enumerate(names, 1):
@@ -160,7 +211,6 @@ def run_probe_in_unicorn(so_bytes: bytes, tamper_guard: bool = False, preexist_r
         "_ZNK2ux6gfxeng14GraphicsEngine20getFramebufferHeightEv": STUB_BASE + 0x1C0,
         "_ZN2ux6gfxeng14GraphicsEngine15drawFramebufferEv": STUB_BASE + 0x1D0,
     }
-    # Fill stub area with `ret` (0xd65f03c0) just in case
     for off in range(0, 0x400, 4):
         mu.mem_write(STUB_BASE + off, struct.pack("<I", 0xD65F03C0))
 
@@ -189,7 +239,7 @@ def run_probe_in_unicorn(so_bytes: bytes, tamper_guard: bool = False, preexist_r
             calls.append(("openat", path, flags))
             if path == "/tmp_wbshd/readcheck_result.txt":
                 if preexist_result:
-                    mu_.reg_write(A.UC_ARM64_REG_X0, (-17) & 0xFFFFFFFFFFFFFFFF)  # -EEXIST
+                    mu_.reg_write(A.UC_ARM64_REG_X0, (-17) & 0xFFFFFFFFFFFFFFFF)
                     return
                 fd = next_fd[0]; next_fd[0] += 1
                 open_fds[fd] = ("write", path, bytearray())
@@ -235,16 +285,15 @@ def run_probe_in_unicorn(so_bytes: bytes, tamper_guard: bool = False, preexist_r
             raise AssertionError(f"Forbidden syscall {nr} in strictly read-only recon probe!")
 
     def on_code(mu_, addr, size, _):
-        if addr == APP_BASE + 0x0155FE80:  # dlsym
+        if addr == APP_BASE + DLSYM_VA:  # dlsym
             sym = read_cstr(mu_.reg_read(A.UC_ARM64_REG_X1))
             calls.append(("dlsym", sym))
             ret(dlsym_stubs.get(sym, 0))
-        elif addr == APP_BASE + 0x0268EB3C:  # system_mode_acc
+        elif addr == APP_BASE + SYSMODE_VA:  # system_mode_acc
             calls.append(("system_mode_acc",))
             ret(DATA_VA + 0x00)
-        elif APP_BASE <= addr < APP_BASE + 0x4D0E000:
+        elif APP_BASE <= addr < APP_BASE + map_end:
             # Allowlist: the probe may enter appFw.so ONLY at dlsym's PLT and system_mode_acc (both handled above).
-            # v2 dropped the setting getters (w1 index bug, model-access scope); any other entry fails the test.
             calls.append(("FORBIDDEN_GETTER", hex(addr - APP_BASE)))
             raise AssertionError(f"probe executed appFw.so code outside the allowlist at {addr - APP_BASE:#x}")
         elif addr == STUB_BASE + 0x100:  # GRM_screenGetOnBitmap
@@ -261,7 +310,6 @@ def run_probe_in_unicorn(so_bytes: bytes, tamper_guard: bool = False, preexist_r
             mu_.mem_write(mu_.reg_read(A.UC_ARM64_REG_X1), struct.pack("<h", HW["w"]))
             ret(0)
         elif addr == STUB_BASE + 0x140:  # GRM_bitmapGetRectangle
-            # Hardware: a pointer into the bitmap object. rect_inline: the record itself (an invalid pointer if dereferenced).
             out = struct.pack("<4h", 0, 0, 640, 480) if rect_inline else struct.pack("<Q", BMP_VA + HW["rect_offset"])
             mu_.mem_write(mu_.reg_read(A.UC_ARM64_REG_X1), out + (b"\xa5" * 8 if wide_stores else b""))
             ret(0)
@@ -292,15 +340,15 @@ FORBIDDEN_GETTERS = ("FORBIDDEN_GETTER",)
 
 
 def probe_unit_tests(so: bytes) -> list:
-    """The probe on its own, in Unicorn on the real appFw.so 4.00 pages. Returns PASS lines; raises on failure."""
+    """The probe on its own, in Unicorn on the real appFw.so pages. Returns PASS lines; raises on failure."""
     done = []
     info = audit_probe_elf(so)
-    done.append(f"[audit] size={info['size']} bytes sha256={info['sha256'][:16]}... undefs=0, no forbidden strings")
+    done.append(f"[audit] {ACTIVE_BODY.id} size={info['size']} bytes sha256={info['sha256'][:16]}... undefs=0, no forbidden strings")
 
     files, calls = run_probe_in_unicorn(so)
     assert list(files.keys()) == [RESULT]
     txt = files[RESULT].decode()
-    assert txt.startswith("hui_recon 2 A1M2_400 READ-ONLY\n"), txt[:60]
+    assert txt.startswith(f"hui_recon 2 {BODY_TAG} READ-ONLY\n"), txt[:60]
     assert "== verdict: READY" in txt and "== done" in txt, txt
     assert "gfx_fb_dims = 640x480" in txt
     assert "bmp_format rc=0 fmt=1 " in txt and "bmp_size rc=0 bytes=614400" in txt
@@ -309,7 +357,7 @@ def probe_unit_tests(so: bytes) -> list:
     assert "/dev/fb0" in txt and "/dev/gpe0" in txt
     assert not any(c[0] in FORBIDDEN_GETTERS for c in calls), calls
     assert "get_iso_sensitivity()" not in txt and "get_file_format" not in txt
-    done.append("[emu-1] stock A1 II 4.00 -> VERDICT READY, OSD dims/format/stride read, system_mode read, ZERO setting getters called")
+    done.append(f"[emu-1] stock {BODY_TAG} -> VERDICT READY, OSD dims/format/stride read, system_mode read, ZERO setting getters called")
 
     files, calls = run_probe_in_unicorn(so, rect_inline=True, wide_stores=True)
     txt = files[RESULT].decode()
@@ -331,24 +379,18 @@ def probe_unit_tests(so: bytes) -> list:
 
 
 def selftest() -> int:
+    require_real_firmware()
     for line in probe_unit_tests(PROBE_SO.read_bytes()):
         print("PASS  " + line)
     lib = use_ct6()
     for line in session_selftest(lib):
         print("PASS  [session] " + line)
-    print("all checks passed; nothing was sent to any device")
+    print(f"all checks passed for {ACTIVE_BODY.id}; nothing was sent to any device")
     return 0
 
 
 # ------------------------------------------------------------ USB service session (the kit's CT6 runner)
-#
-# The probe is sent exactly as the kit's own read-only helpers are (a1m2_run.py check/dump): the CT6 guard allows one
-# SET_FILE2 of the pinned bytes to /tmp/jiritsu/libJit.so, the camera loads it once, the runner deletes it in the same
-# session, and fetches /tmp_wbshd/readcheck_result.txt. Nothing else can be sent: the guard refuses every other packet.
 
-RECON_PIN = "bea68bad158d3d78c6d7a6ed9bd1397ebbc5a05f6e7ce157c55e7f62ee5dfabe"   # hui_recon v2 (2026-12-09)
-RECON_LEVEL = 1301              # outside every level the CT6 runner knows: none of its level-specific code runs
-FIRMWARE, MODEL = "4.00", "ILCE-1M2"
 CT6_DIR = REPO_ROOT / "windows" / "tools" / "camera_tests" / "CT6_memory_read_check"
 _R = None
 
@@ -360,7 +402,7 @@ def _ct6():
             if str(p) not in sys.path:
                 sys.path.insert(0, str(p))
         import ct6_level1_run as R  # type: ignore
-        import a1m2_run as M  # type: ignore    (the A1 II kit: DeviceInfo.xml known answer, simulated camera)
+        import a1m2_run as M  # type: ignore
         _R = (R, M)
     return _R
 
@@ -371,10 +413,11 @@ def check_result(data: bytes) -> dict:
     lines = text.split("\n")
     pick = lambda start: next((ln.strip() for ln in lines if ln.strip().startswith(start)), None)
     verdict = next((ln for ln in lines if ln.startswith("== verdict: ")), "no verdict line")
-    hook = pick("hook@0x1d22164:") or ""
+    hook = pick(f"hook@{HOOK_VA:#x}:") or pick("hook@") or ""
+    iso_line = pick(f"iso_getter@{ISO_VA:#x}:") if ISO_VA is not None else pick("iso_getter@")
     s3 = {"header": lines[0] if lines else "", "verdict": verdict, "ready": verdict == "== verdict: READY",
           "hook": "STOCK" if hook.endswith("STOCK") else "PATCHED" if hook.endswith("PATCHED") else "MISMATCH" if hook else "not read",
-          "iso_guard": pick("iso_getter@0x2c3a794:"), "cave_nonzero_bytes": pick("cave_nonzero_bytes:"),
+          "iso_guard": iso_line, "cave_nonzero_bytes": pick("cave_nonzero_bytes:"),
           "libraries": [ln.strip() for ln in lines if ln.startswith("  /") and ".so" in ln],
           "dev_nodes": [ln.strip() for ln in lines if ln.startswith("  /dev/")],
           "gfx_fb_dims": pick("gfx_fb_dims"), "on_bitmap": pick("on_bitmap"), "bmp_format": pick("bmp_format"),
@@ -382,7 +425,7 @@ def check_result(data: bytes) -> dict:
           "bmp_phys": pick("bmp_phys"), "system_mode": pick("system_mode"),
           "problem_lines": [ln for ln in lines if ln.startswith("!!")]}
     return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(),
-            "header_ok": s3["header"] == "hui_recon 2 A1M2_400 READ-ONLY", "euid": "not read",
+            "header_ok": s3["header"] == f"hui_recon 2 {BODY_TAG} READ-ONLY", "euid": "not read",
             "sections": [ln for ln in lines if ln.startswith("== ")], "problems": len(s3["problem_lines"]),
             "complete": "== done" in lines[-3:], "s3": s3}
 
@@ -412,9 +455,9 @@ def use_ct6(probe=None) -> bytes:
     so, pin = probe.so(), probe.pin()
     R.LEVEL, R.DESIGN, R.LIB, R.LIB_SHA256 = probe.level, "og4k_data_v1", so, pin
     R.check_result, R.known_answer, R.run_helper, R.make_sim = probe.check_result, M.known_answer, probe.run_helper, M.make_sim
-    R.KNOWN_LIBS = {pin: so.name}                      # a copy left by a cut-off session of this probe is deleted, then the run goes on
+    R.KNOWN_LIBS = {pin: so.name}
     R.c.EXPECTED_FIRMWARE = FIRMWARE
-    lib = R.library()                                  # refuses unless the file's SHA-256 equals the pin
+    lib = R.library()
     audit_probe_elf(lib)
     return lib
 
@@ -459,8 +502,9 @@ def session_selftest(lib: bytes, probe=None) -> list:
 
 def report(session, facts) -> None:
     f = facts["s3"]
-    lines = ["A1 II 4.00 HUI recon (read-only), %s" % time.strftime("%Y-%m-%d %H:%M:%S"), f["header"], f["verdict"],
-             "hook 0x1d22164: %s; %s; cave %s" % (f["hook"], f["iso_guard"], f["cave_nonzero_bytes"])]
+    lines = [f"{ACTIVE_BODY.name} ({MODEL} {FIRMWARE}) HUI recon (read-only), %s" % time.strftime("%Y-%m-%d %H:%M:%S"),
+             f["header"], f["verdict"],
+             f"hook {HOOK_VA:#x}: %s; %s; cave %s" % (f["hook"], f["iso_guard"], f["cave_nonzero_bytes"])]
     lines += ["libraries: " + "; ".join(f["libraries"]), "dev nodes: " + ", ".join(f["dev_nodes"])]
     for k in ("gfx_fb_dims", "on_bitmap", "bmp_format", "bmp_size", "bmp_row_pixels", "bmp_rect", "bmp_phys", "system_mode"):
         lines.append("%-15s %s" % (k, f[k]))
@@ -471,12 +515,12 @@ def report(session, facts) -> None:
 
 
 def require_real_firmware() -> None:
-    """Refuse unless the extracted appFw.so 4.00 is present and is the pinned file (the emulation then uses its real bytes)."""
+    """Refuse unless the extracted appFw.so is present and matches the pinned SHA-256."""
     if not FW_APPFW.is_file():
-        raise SystemExit(f"Refused: the extracted appFw.so 4.00 is not at {FW_APPFW}; the emulation gate needs its real bytes. Nothing was sent.")
+        raise SystemExit(f"Refused: the extracted appFw.so for {ACTIVE_BODY.id} is not at {FW_APPFW}; the emulation gate needs its real bytes. Nothing was sent.")
     h = hashlib.sha256(FW_APPFW.read_bytes()).hexdigest()
     if h != APPFW_SHA256:
-        raise SystemExit(f"Refused: {FW_APPFW} has SHA-256 {h}, not the 4.00 file {APPFW_SHA256}. Nothing was sent.")
+        raise SystemExit(f"Refused: {FW_APPFW} has SHA-256 {h}, not {APPFW_SHA256}. Nothing was sent.")
 
 
 def run_usb(firmware_shown: str, clear_result: str | None, remove_only: bool = False, probe=None) -> int:
@@ -525,24 +569,36 @@ RECON = Probe("hui_recon_v2", lambda: PROBE_SO, lambda: RECON_PIN, RECON_LEVEL,
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="A1 II 4.00 Read-Only HUI Recon Runner")
+    ap = argparse.ArgumentParser(description="Multi-Body Sony BIONZ XR Read-Only HUI Recon Runner")
+    ap.add_argument("--body", default=REG.DEFAULT_BODY_ID, help=f"Camera body ID or alias (default: {REG.DEFAULT_BODY_ID})")
+    ap.add_argument("--all", action="store_true", help="With --selftest or --dry-run: run across all mapped bodies")
     ap.add_argument("--selftest", action="store_true", help="Probe in Unicorn on real appFw.so pages + the whole USB session on the simulated camera")
     ap.add_argument("--dry-run", action="store_true", help="Pin check, safety audit, and the exact packets a live run would send")
-    ap.add_argument("--go", action="store_true", help="Execute the read-only recon probe on a physical A1 II via USB service mode")
+    ap.add_argument("--go", action="store_true", help="Execute the read-only recon probe on a physical camera via USB service mode")
     ap.add_argument("--remove-only", action="store_true", help="With --go: only delete a copy of this probe left on the camera by a cut-off session")
-    ap.add_argument("--firmware-shown", default="", help="Must be 4.00 when using --go")
+    ap.add_argument("--firmware-shown", default="", help="Camera firmware version shown in Setup -> Version (e.g. 4.00)")
     ap.add_argument("--clear-result", default=None, help="SHA-256 of a result already saved here, to delete from the RAM disk before the run")
     args = ap.parse_args()
 
+    targets = [b.id for b in REG.list_bodies(ready_only=True)] if args.all else [args.body]
     if args.selftest:
-        return selftest()
+        for bid in targets:
+            select_body(bid)
+            selftest()
+        return 0
     if args.dry_run:
         R, _ = _ct6()
-        lib = use_ct6()
-        print(f"DRY-RUN PASS: {PROBE_SO.name} {len(lib)} bytes, SHA-256 {RECON_PIN} (pinned)")
-        print("\n".join(R.dry_run_lines(lib)))
+        for bid in targets:
+            select_body(bid)
+            lib = use_ct6()
+            print(f"DRY-RUN PASS ({ACTIVE_BODY.id}): {PROBE_SO.name} {len(lib)} bytes, SHA-256 {RECON_PIN} (pinned)")
+            if len(targets) == 1:
+                print("\n".join(R.dry_run_lines(lib)))
         return 0
     if args.go:
+        if args.all:
+            raise SystemExit("Refused: --all cannot be used with --go.")
+        select_body(args.body)
         return run_usb(args.firmware_shown, args.clear_result, args.remove_only)
     ap.print_help()
     return 1
