@@ -1,6 +1,7 @@
 use crate::crypto::{sha1_faulty, sha256_bytes, sha256_hex};
 use crate::pins::{
-    known_lib_name, PinnedLib, StepKind, DEVICE_INFO_XML, SENSER_KEYS_SHA1, SENSER_KEYS_SHA256,
+    known_lib_name, PinnedLib, StepKind, DEVICE_INFO_LEN, DEVICE_INFO_SHA256, SENSER_KEYS_SHA1,
+    SENSER_KEYS_SHA256,
 };
 use std::collections::HashMap;
 
@@ -133,6 +134,8 @@ pub struct GuardedSession<'a> {
     active_lib: Option<PinnedLib>,
     writes_this_step: usize,
     allow_result_delete: bool,
+    expected_device_info_len: usize,
+    expected_device_info_sha256: String,
 }
 
 impl<'a> Drop for GuardedSession<'a> {
@@ -143,6 +146,22 @@ impl<'a> Drop for GuardedSession<'a> {
 
 impl<'a> GuardedSession<'a> {
     pub fn open(tr: &'a mut dyn Transport) -> Result<Self, String> {
+        Self::open_with_device_info(tr, DEVICE_INFO_LEN, DEVICE_INFO_SHA256.to_string())
+    }
+
+    pub fn open_for_sim(tr: &'a mut dyn Transport) -> Result<Self, String> {
+        Self::open_with_device_info(
+            tr,
+            SIM_DEVICE_INFO_XML.len(),
+            sha256_hex(SIM_DEVICE_INFO_XML),
+        )
+    }
+
+    fn open_with_device_info(
+        tr: &'a mut dyn Transport,
+        expected_device_info_len: usize,
+        expected_device_info_sha256: String,
+    ) -> Result<Self, String> {
         senser_start(tr);
         if let Err(e) = senser_authenticate(tr) {
             senser_stop(tr);
@@ -155,6 +174,8 @@ impl<'a> GuardedSession<'a> {
             active_lib: None,
             writes_this_step: 0,
             allow_result_delete: false,
+            expected_device_info_len,
+            expected_device_info_sha256,
         })
     }
 
@@ -355,15 +376,16 @@ impl<'a> GuardedSession<'a> {
     ) -> Result<StepOutcome, String> {
         self.begin_step(lib);
 
-        // 1. Known-answer DeviceInfo.xml check (must match Ver. 4.00)
+        // 1. Known-answer DeviceInfo.xml check (length + SHA-256 only; no Sony XML embedded)
         let di = self
             .read_file(PATH_KNOWN)?
             .ok_or_else(|| "camera returned no DeviceInfo.xml; nothing was sent".to_string())?;
-        if di != DEVICE_INFO_XML {
+        let di_sha = sha256_hex(&di);
+        if di.len() != self.expected_device_info_len || di_sha != self.expected_device_info_sha256 {
             return Err(format!(
                 "DeviceInfo.xml does not match A1 II Ver. 4.00 (got {} B, sha256 {}); nothing was sent",
                 di.len(),
-                &sha256_hex(&di)[..16]
+                &di_sha[..16]
             ));
         }
 
@@ -521,10 +543,13 @@ pub struct SimCamera {
     pub uploaded_shas: Vec<String>,
 }
 
+pub const SIM_DEVICE_INFO_XML: &[u8] =
+    b"<?xml version=\"1.0\"?><DeviceInfo><Model>ILCE-1M2-SIM</Model><Version>4.00</Version></DeviceInfo>\n";
+
 impl SimCamera {
     pub fn new_a1m2_400() -> Self {
         let mut fs = HashMap::new();
-        fs.insert(PATH_KNOWN.to_vec(), DEVICE_INFO_XML.to_vec());
+        fs.insert(PATH_KNOWN.to_vec(), SIM_DEVICE_INFO_XML.to_vec());
         Self {
             pid: 0x0336,
             authed: false,
@@ -715,7 +740,7 @@ mod tests {
         let mut sim = SimCamera::new_a1m2_400();
         let mut clear: Option<String> = None;
         {
-            let mut sess = GuardedSession::open(&mut sim).unwrap();
+            let mut sess = GuardedSession::open_for_sim(&mut sim).unwrap();
             for step in &plan {
                 let out = sess.run_step(*step, clear.as_deref()).unwrap();
                 assert!(out.ok, "step {} failed: {}", step.key, out.summary);
@@ -729,7 +754,7 @@ mod tests {
         // Revert in a second session clearing the last saved result SHA
         let rev_plan = plan_for("revert").unwrap();
         {
-            let mut sess = GuardedSession::open(&mut sim).unwrap();
+            let mut sess = GuardedSession::open_for_sim(&mut sim).unwrap();
             let out = sess.run_step(rev_plan[0], clear.as_deref()).unwrap();
             assert!(out.ok, "revert failed: {}", out.summary);
         }
@@ -742,7 +767,7 @@ mod tests {
         let mut sim = SimCamera::new_a1m2_400();
         sim.fs.insert(PATH_KNOWN.to_vec(), b"<wrong camera/>".to_vec());
         let err = {
-            let mut sess = GuardedSession::open(&mut sim).unwrap();
+            let mut sess = GuardedSession::open_for_sim(&mut sim).unwrap();
             sess.run_step(LIB_RECON, None).err().unwrap()
         };
         assert!(err.contains("DeviceInfo.xml"));
@@ -755,7 +780,7 @@ mod tests {
         let mut sim = SimCamera::new_a1m2_400();
         sim.fs.insert(PATH_LIB.to_vec(), b"someone else's lib".to_vec());
         let err = {
-            let mut sess = GuardedSession::open(&mut sim).unwrap();
+            let mut sess = GuardedSession::open_for_sim(&mut sim).unwrap();
             sess.run_step(LIB_RECON, None).err().unwrap()
         };
         assert!(err.contains("unrecognized"));

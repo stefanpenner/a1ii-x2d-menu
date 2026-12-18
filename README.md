@@ -80,9 +80,11 @@ voidsony revert    # restore stock in RAM (or pull the battery for 10 s)
 ./macos/hui_putback_ramonly.command
 ```
 
-## Credits & Disclaimer
+## Credits, Licensing & Disclaimer
 
-This is an unofficial, experimental project and is **not affiliated with or endorsed by Sony Corporation or Hasselblad AB**. No Sony firmware binaries or proprietary fonts are distributed here.
+VoidSony is licensed under the [GNU GPL v3.0](LICENSE) (`voidsony-verifier` is dual-licensed `MIT OR Apache-2.0` for Unicorn `GPL-2.0` compatibility). Full third-party license texts and notices (including SIL OFL 1.1 for Inter, MIT for Sony-PMCA-RE, and LGPL-2.1 for libusb) are in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
+This is an unofficial, experimental project and is **not affiliated with or endorsed by Sony Corporation or Hasselblad AB**. No Sony firmware binaries, `DeviceInfo.xml` payloads, or proprietary fonts are distributed inside the `voidsony` binary.
 
 - **[ArcaneLantern/a1ii-open-gate-test](https://github.com/ArcaneLantern/a1ii-open-gate-test)** (GPLv3) — A1 II Ver. 4.00 RAM-only USB runner, `process_input_event` hook research, and [AGENTS.md](AGENTS.md) safety rules.
 - **[ma1co/Sony-PMCA-RE](https://github.com/ma1co/Sony-PMCA-RE)** (MIT) — Sony Senser USB service-mode library (`windows/tools/third_party/sony-pmca-re`).

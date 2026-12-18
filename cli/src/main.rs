@@ -120,9 +120,14 @@ fn run_plan_on(
     tr: &mut dyn Transport,
     mut clear_sha: Option<String>,
     save_cache: bool,
+    is_sim: bool,
 ) -> Result<(), String> {
     let plan = plan_for(action)?;
-    let mut session = GuardedSession::open(tr)?;
+    let mut session = if is_sim {
+        GuardedSession::open_for_sim(tr)?
+    } else {
+        GuardedSession::open(tr)?
+    };
     let total = plan.len();
     for (idx, step) in plan.iter().enumerate() {
         println!(
@@ -213,7 +218,7 @@ fn run() -> Result<(), String> {
             &OVERLAY_SHA256[..16]
         );
         let mut sim = SimCamera::new_a1m2_400();
-        run_plan_on(&cmd, &mut sim, None, false)?;
+        run_plan_on(&cmd, &mut sim, None, false, true)?;
         println!("\nDRY-RUN PASS: all {} steps verified on simulated α1 II.", plan.len());
         return Ok(());
     }
@@ -234,7 +239,7 @@ fn run() -> Result<(), String> {
         return Err(format!("sudo exited with status {code}"));
     }
     let mut tr = usb::connect_service_mode()?;
-    run_plan_on(&cmd, &mut tr, initial_clear, true)?;
+    run_plan_on(&cmd, &mut tr, initial_clear, true, false)?;
 
     match cmd.as_str() {
         "install" => {

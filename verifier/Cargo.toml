@@ -3,7 +3,7 @@ name = "voidsony-verifier"
 version = "0.1.0"
 edition = "2021"
 description = "VoidSony offline ARM64 Unicorn emulator, static firmware verifier, and build codegen"
-license = "GPL-3.0-or-later"
+license = "MIT OR Apache-2.0"
 
 [[bin]]
 name = "voidsony-verifier"
