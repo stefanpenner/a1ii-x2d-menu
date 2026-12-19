@@ -231,11 +231,11 @@ if [[ -n "$NOTARY_PROFILE" ]]; then
         exit 1
     fi
     echo "Notarizing VoidSony.app with Apple (profile: $NOTARY_PROFILE)..."
-    TMP_NOTARY_ZIP="$(mktemp "${TMPDIR:-/tmp}/voidsony-notary.XXXXXX.zip")"
-    rm -f "$TMP_NOTARY_ZIP"
+    TMP_NOTARY_DIR="$(mktemp -d "${TMPDIR:-/tmp}/voidsony-notary.XXXXXX")"
+    TMP_NOTARY_ZIP="$TMP_NOTARY_DIR/VoidSony.zip"
     ditto -c -k --keepParent "$APP_DIR" "$TMP_NOTARY_ZIP"
     xcrun notarytool submit "$TMP_NOTARY_ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
-    rm -f "$TMP_NOTARY_ZIP"
+    rm -rf "$TMP_NOTARY_DIR"
     echo "Stapling notarization ticket to VoidSony.app..."
     xcrun stapler staple "$APP_DIR"
     xcrun stapler validate "$APP_DIR"
