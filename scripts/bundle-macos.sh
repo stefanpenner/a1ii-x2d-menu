@@ -15,6 +15,7 @@ set -euo pipefail
 #   --feed-url <https://...>    Sparkle SUFeedURL (default: GitHub latest release appcast.xml)
 #   --ed-key <base64>           Sparkle SUPublicEDKey (or env SPARKLE_PUBLIC_ED_KEY)
 #   --sign <identity>           codesign identity (default: auto-detected Developer ID, else "-" ad-hoc)
+#   --notarize <profile>        Notarize & staple .app and .dmg via xcrun notarytool keychain profile
 #   --target <triple>           Rust target triple (default: host target)
 #   --zip                       Also create dist/VoidSony-<version>-macos-<arch>.zip (for Sparkle updates)
 #   --dmg                       Also create dist/VoidSony-<version>-macos-<arch>.dmg (drag-to-Applications)
@@ -36,6 +37,7 @@ SPARKLE_FRAMEWORK="${SPARKLE_FRAMEWORK:-}"
 FEED_URL="${SPARKLE_FEED_URL:-https://github.com/stefanpenner/void-sony/releases/latest/download/appcast.xml}"
 ED_KEY="${SPARKLE_PUBLIC_ED_KEY:-}"
 SIGN_IDENTITY="${CODESIGN_IDENTITY:-}"
+NOTARY_PROFILE="${NOTARY_PROFILE:-}"
 RUST_TARGET=""
 MAKE_ZIP=0
 MAKE_DMG=0
@@ -50,6 +52,7 @@ while [[ $# -gt 0 ]]; do
         --feed-url) FEED_URL="$2"; shift 2 ;;
         --ed-key) ED_KEY="$2"; shift 2 ;;
         --sign) SIGN_IDENTITY="$2"; shift 2 ;;
+        --notarize) NOTARY_PROFILE="$2"; shift 2 ;;
         --target) RUST_TARGET="$2"; shift 2 ;;
         --zip) MAKE_ZIP=1; shift ;;
         --dmg) MAKE_DMG=1; shift ;;
@@ -220,7 +223,24 @@ if [[ -d "$APP_DIR/Contents/Frameworks/Sparkle.framework" ]]; then
     done
 fi
 codesign "${SIGN_ARGS[@]}" "$APP_DIR"
-codesign --verify --deep --strict "$APP_DIR"
+codesign --verify --deep --strict --verbose=2 "$APP_DIR"
+
+if [[ -n "$NOTARY_PROFILE" ]]; then
+    if [[ "$SIGN_IDENTITY" == "-" ]]; then
+        echo "error: --notarize requires a Developer ID Application signing identity (not ad-hoc '-')" >&2
+        exit 1
+    fi
+    echo "Notarizing VoidSony.app with Apple (profile: $NOTARY_PROFILE)..."
+    TMP_NOTARY_ZIP="$(mktemp "${TMPDIR:-/tmp}/voidsony-notary.XXXXXX.zip")"
+    rm -f "$TMP_NOTARY_ZIP"
+    ditto -c -k --keepParent "$APP_DIR" "$TMP_NOTARY_ZIP"
+    xcrun notarytool submit "$TMP_NOTARY_ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
+    rm -f "$TMP_NOTARY_ZIP"
+    echo "Stapling notarization ticket to VoidSony.app..."
+    xcrun stapler staple "$APP_DIR"
+    xcrun stapler validate "$APP_DIR"
+    spctl --assess --type execute --verbose=4 "$APP_DIR"
+fi
 
 echo "Built: $APP_DIR"
 
@@ -239,5 +259,17 @@ if [[ "$MAKE_DMG" -eq 1 ]]; then
     rm -f "$DMG_PATH"
     hdiutil create -volname "VoidSony" -srcfolder "$STAGE_DIR" -ov -format UDZO "$DMG_PATH" >/dev/null
     rm -rf "$STAGE_DIR"
+    if [[ "$SIGN_IDENTITY" != "-" ]]; then
+        echo "Code-signing DMG..."
+        codesign --force --sign "$SIGN_IDENTITY" --timestamp "$DMG_PATH"
+    fi
+    if [[ -n "$NOTARY_PROFILE" ]]; then
+        echo "Notarizing DMG with Apple (profile: $NOTARY_PROFILE)..."
+        xcrun notarytool submit "$DMG_PATH" --keychain-profile "$NOTARY_PROFILE" --wait
+        echo "Stapling notarization ticket to DMG..."
+        xcrun stapler staple "$DMG_PATH"
+        xcrun stapler validate "$DMG_PATH"
+        spctl --assess --type open --context context:primary-signature --verbose=4 "$DMG_PATH"
+    fi
     echo "Packaged: $DMG_PATH"
 fi
