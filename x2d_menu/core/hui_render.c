@@ -2187,6 +2187,660 @@ static void render_find_modal(hui_surface_t *s, const hui_state_t *st, const hui
     }
 }
 
+/* ============================================================================
+ * 3 LEGIT FIELD-READY LAYOUT MODES (Right-Thumb, Direct Rings, Cinema Home)
+ * ============================================================================ */
+
+/* ---- Shared Geometry & Mapping: Right-Thumb Telephoto Deck ---- */
+
+hui_rect_t hui_layout_rt_tab(int idx) {
+    int i = hui_clampi(idx, 0, 3);
+    hui_rect_t r = {HUI_RT_DOCK_X + i * 52, 0, 52, 42};
+    return r;
+}
+
+hui_rect_t hui_layout_rt_close(void) {
+    hui_rect_t r = {HUI_WIDTH - 48, 0, 48, 42};
+    return r;
+}
+
+hui_rect_t hui_layout_rt_row(int row) {
+    int i = hui_clampi(row, 0, HUI_RT_ROWS - 1);
+    hui_rect_t r = {HUI_RT_DOCK_X, 44 + i * 72, HUI_RT_DOCK_W, 72};
+    return r;
+}
+
+hui_rect_t hui_layout_rt_row_detail(int row) {
+    hui_rect_t b = hui_layout_rt_row(row);
+    hui_rect_t r = {b.x + b.w - 42, b.y, 42, b.h};
+    return r;
+}
+
+hui_rect_t hui_layout_rt_scrub_minus(void) {
+    hui_rect_t r = {HUI_RT_DOCK_X + 6, 430, 44, 42};
+    return r;
+}
+
+hui_rect_t hui_layout_rt_scrub_track(void) {
+    hui_rect_t r = {HUI_RT_DOCK_X + 54, 430, 148, 42};
+    return r;
+}
+
+hui_rect_t hui_layout_rt_scrub_plus(void) {
+    hui_rect_t r = {HUI_RT_DOCK_X + 206, 430, 44, 42};
+    return r;
+}
+
+hui_setting_id_t hui_rt_row_setting(const hui_state_t *st, int row) {
+    int r = hui_clampi(row, 0, HUI_RT_ROWS - 1);
+    hui_tab_t tab = st ? st->active_tab : HUI_TAB_CONTROL;
+    if (tab == HUI_TAB_CONTROL) {
+        static const hui_setting_id_t k_exp[5] = {
+            HUI_SET_SHUTTER, HUI_SET_APERTURE, HUI_SET_ISO, HUI_SET_EV_COMP, HUI_SET_WHITE_BALANCE
+        };
+        return k_exp[r];
+    }
+    if (tab == HUI_TAB_CAPTURE) {
+        static const hui_setting_id_t k_cap[5] = {
+            HUI_SET_DRIVE_MODE, HUI_SET_SHUTTER_TYPE, HUI_SET_FILE_FORMAT, HUI_SET_METERING, HUI_SET_CREATIVE_LOOK
+        };
+        return k_cap[r];
+    }
+    if (tab == HUI_TAB_FOCUS) {
+        static const hui_setting_id_t k_foc[5] = {
+            HUI_SET_AF_MODE, HUI_SET_SUBJECT_REC, HUI_SET_FOCUS_AREA, HUI_SET_TRACKING_SENS, HUI_SET_PEAKING_LEVEL
+        };
+        return k_foc[r];
+    }
+    if (tab == HUI_TAB_VIDEO) {
+        static const hui_setting_id_t k_vid[5] = {
+            HUI_SET_VIDEO_RES, HUI_SET_VIDEO_FPS, HUI_SET_VIDEO_CODEC, HUI_SET_PICTURE_PROFILE, HUI_SET_STEADYSHOT
+        };
+        return k_vid[r];
+    }
+    static const hui_setting_id_t k_sys[5] = {
+        HUI_SET_BRIGHTNESS, HUI_SET_SILENT_MODE, HUI_SET_GRID_LINES, HUI_SET_STORAGE_INFO, HUI_SET_PROFILES_MR
+    };
+    return k_sys[r];
+}
+
+/* ---- Shared Geometry & Mapping: Direct-Ring Exposure Deck ---- */
+
+hui_rect_t hui_layout_dr_close(void) {
+    hui_rect_t r = {HUI_WIDTH - 56, 0, 56, 40};
+    return r;
+}
+
+hui_rect_t hui_layout_dr_barrel(int idx) {
+    int i = hui_clampi(idx, 0, HUI_DR_BARRELS - 1);
+    hui_rect_t r = {0, 44 + i * 86, HUI_WIDTH, 86};
+    return r;
+}
+
+hui_rect_t hui_layout_dr_lock_btn(int idx) {
+    hui_rect_t b = hui_layout_dr_barrel(idx);
+    hui_rect_t r = {12, b.y + 16, 86, 54};
+    return r;
+}
+
+hui_rect_t hui_layout_dr_scale_well(int idx) {
+    hui_rect_t b = hui_layout_dr_barrel(idx);
+    hui_rect_t r = {264, b.y + 10, 364, 66};
+    return r;
+}
+
+hui_rect_t hui_layout_dr_bottom_pad(int idx) {
+    int i = hui_clampi(idx, 0, 3);
+    hui_rect_t r = {i * 160, 396, 160, 84};
+    return r;
+}
+
+hui_setting_id_t hui_dr_barrel_setting(int idx) {
+    static const hui_setting_id_t k_barrels[HUI_DR_BARRELS] = {
+        HUI_SET_SHUTTER, HUI_SET_APERTURE, HUI_SET_ISO, HUI_SET_EV_COMP
+    };
+    return k_barrels[hui_clampi(idx, 0, HUI_DR_BARRELS - 1)];
+}
+
+/* ---- Shared Geometry & Mapping: Cinema Home Status Board ---- */
+
+hui_rect_t hui_layout_ch_close(void) {
+    hui_rect_t r = {HUI_WIDTH - 56, 0, 56, 42};
+    return r;
+}
+
+hui_rect_t hui_layout_ch_tile(int idx) {
+    int i = hui_clampi(idx, 0, HUI_CH_TILES - 1);
+    int col = i % 3;
+    int row = i / 3;
+    int x0 = (col == 0) ? 0 : (col == 1 ? 213 : 427);
+    int w  = (col == 1) ? 214 : 213;
+    hui_rect_t r = {x0, 46 + row * 156, w, 156};
+    return r;
+}
+
+hui_rect_t hui_layout_ch_tape_minus(void) {
+    hui_rect_t r = {8, 396, 48, 72};
+    return r;
+}
+
+hui_rect_t hui_layout_ch_tape_slot(int idx) {
+    int i = hui_clampi(idx, 0, HUI_CH_TAPE_SLOTS - 1);
+    hui_rect_t r = {62 + i * 88, 396, 84, 72};
+    return r;
+}
+
+hui_rect_t hui_layout_ch_tape_plus(void) {
+    hui_rect_t r = {502, 396, 48, 72};
+    return r;
+}
+
+hui_rect_t hui_layout_ch_tape_pro(void) {
+    hui_rect_t r = {556, 396, 76, 72};
+    return r;
+}
+
+hui_setting_id_t hui_ch_tile_setting(int idx) {
+    static const hui_setting_id_t k_cinema[HUI_CH_TILES] = {
+        HUI_SET_VIDEO_FPS,
+        HUI_SET_SHUTTER,
+        HUI_SET_ISO,
+        HUI_SET_WB_KELVIN,
+        HUI_SET_SUBJECT_REC,
+        HUI_SET_PICTURE_PROFILE
+    };
+    return k_cinema[hui_clampi(idx, 0, HUI_CH_TILES - 1)];
+}
+
+int hui_ch_get_tape_items(int tile_idx, hui_preset_item_t *out, int max_items) {
+    if (!out || max_items <= 0) return 0;
+    int n = max_items < HUI_CH_TAPE_SLOTS ? max_items : HUI_CH_TAPE_SLOTS;
+    int t = hui_clampi(tile_idx, 0, HUI_CH_TILES - 1);
+
+    if (t == 0) { /* FPS: 24p / 25p / 30p / 60p / 120p */
+        static const hui_preset_item_t k_fps[5] = {
+            {"24p", 0}, {"25p", 1}, {"30p", 2}, {"60p", 3}, {"120p", 4}
+        };
+        for (int i = 0; i < n; ++i) out[i] = k_fps[i];
+        return n;
+    }
+    if (t == 1) { /* Shutter: 1/50, 1/60, 1/125, 1/250, 1/1000 */
+        static const hui_preset_item_t k_ss[5] = {
+            {"1/50", 32}, {"1/60", 33}, {"1/125", 36}, {"1/250", 39}, {"1/1000", 45}
+        };
+        for (int i = 0; i < n; ++i) out[i] = k_ss[i];
+        return n;
+    }
+    if (t == 2) { /* EI / ISO: AUTO, 100, 800 (Base1), 2500 (Base2), 6400 */
+        static const hui_preset_item_t k_iso[5] = {
+            {"AUTO", 0}, {"100", 4}, {"800", 13}, {"2500", 18}, {"6400", 22}
+        };
+        for (int i = 0; i < n; ++i) out[i] = k_iso[i];
+        return n;
+    }
+    if (t == 3) { /* WB Kelvin: 3200K, 4300K, 5600K, 6500K, 7500K */
+        static const hui_preset_item_t k_wb[5] = {
+            {"3200K", 7}, {"4300K", 18}, {"5600K", 31}, {"6500K", 40}, {"7500K", 50}
+        };
+        for (int i = 0; i < n; ++i) out[i] = k_wb[i];
+        return n;
+    }
+    if (t == 4) { /* Subject Rec: Auto, Human, Animal, Bird, Off */
+        static const hui_preset_item_t k_sub[5] = {
+            {"Auto", 1}, {"Human", 2}, {"Animal", 3}, {"Bird", 4}, {"Off", 0}
+        };
+        for (int i = 0; i < n; ++i) out[i] = k_sub[i];
+        return n;
+    }
+    /* Look / Picture Profile: Off, S-Log3, S-Cine, HLG, LUT */
+    static const hui_preset_item_t k_pp[5] = {
+        {"Off", 0}, {"S-Log3", 1}, {"S-Cine", 2}, {"HLG", 3}, {"LUT", 4}
+    };
+    for (int i = 0; i < n; ++i) out[i] = k_pp[i];
+    return n;
+}
+
+/* ---- Engraved Mechanical Vernier Renderer (shared by Direct Rings & Right-Thumb Scrub) ---- */
+
+static void draw_inline_vernier(hui_surface_t *s, hui_rect_t well,
+                                const hui_state_t *st, hui_setting_id_t sid,
+                                bool lit, bool dimmed_auto, bool show_labels,
+                                const hui_theme_colors_t *pal) {
+    if (sid == HUI_SET_WHITE_BALANCE) sid = HUI_SET_WB_KELVIN;
+    int cnt = hui_setting_count(sid);
+    int cur = hui_clampi(hui_setting_get(st, sid), 0, cnt > 0 ? cnt - 1 : 0);
+
+    int rad = pal->card_radius > 4 ? 4 : pal->card_radius;
+    hui_draw_panel(s, well, rad, pal->surface_well,
+                   lit ? pal->accent : pal->border, lit ? 1.5f : 1.0f);
+
+    hui_rect_t inner = {well.x + 2, well.y + 2, well.w - 4, well.h - 4};
+    hui_set_clip(s, inner);
+
+    int cx = well.x + well.w / 2;
+    int step_px = (cnt <= 12) ? 28 : (show_labels ? 24 : 18);
+    int base_y = well.y + well.h - 10;
+
+    if (cnt > 1) {
+        int half_vis = (well.w / 2) / step_px + 2;
+        for (int delta = -half_vis; delta <= half_vis; ++delta) {
+            int idx = cur + delta;
+            if (idx < 0 || idx >= cnt) continue;
+            int tx = cx + delta * step_px;
+            bool major = (cnt <= 10) || hui_setting_is_major_tick(sid, idx);
+            int th = major ? (show_labels ? 22 : 16) : (show_labels ? 12 : 9);
+            uint32_t tcol = (delta == 0)
+                ? (dimmed_auto ? pal->text_tertiary : pal->accent)
+                : (major ? (dimmed_auto ? pal->border_bright : pal->text_second)
+                         : pal->border_bright);
+            hui_vline(s, tx, base_y - th, th, tcol);
+
+            int dx_c = tx - cx;
+            if (dx_c < 0) dx_c = -dx_c;
+            if (show_labels && major && dx_c >= 30 && (tx > well.x + 30) && (tx < well.x + well.w - 30)) {
+                int stride = hui_setting_major_stride(sid);
+                if (stride <= 1 && (delta % 2) != 0) continue;
+                char lbl[16];
+                hui_setting_format_index(sid, idx, lbl, (int)sizeof(lbl));
+                hui_rect_t lr = {tx - 34, well.y + 5, 68, 18};
+                hui_draw_text_aligned(s, HUI_FONT_LABEL, lr, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
+                                      dimmed_auto ? pal->text_tertiary : pal->text_second, lbl, 0);
+            }
+        }
+    }
+
+    /* Center fixed mechanical needle + top caret */
+    uint32_t needle = dimmed_auto ? pal->text_tertiary : pal->accent;
+    hui_rect_t nbar = {cx - 1, well.y + 4, 2, well.h - 8};
+    hui_fill_rect(s, nbar, needle);
+    hui_rect_t cap1 = {cx - 5, well.y + 2, 10, 3};
+    hui_rect_t cap2 = {cx - 3, well.y + 5, 6, 2};
+    hui_fill_rect(s, cap1, needle);
+    hui_fill_rect(s, cap2, needle);
+
+    hui_reset_clip(s);
+}
+
+/* ---- Layout 1 Renderer: Right-Thumb Telephoto Deck ---- */
+
+static void render_layout_right_thumb(hui_surface_t *s, const hui_state_t *st, const hui_theme_colors_t *pal) {
+    /* Left 60% (x=0..383) stays LIVE VIEW! Draw only a whisper-quiet viewfinder readout strip. */
+    uint32_t hud_bg = (pal->bg_chrome & 0x00FFFFFFu) | 0xCC000000u;
+    hui_rect_t top_pill = {12, 12, 232, 28};
+    hui_draw_panel(s, top_pill, pal->card_radius > 4 ? 4 : 0, hud_bg, pal->border, 1.0f);
+    char vf_top[48];
+    hui_str_copy(vf_top, (int)sizeof(vf_top), hui_shoot_mode_str(st->cam.shoot_mode));
+    hui_str_cat(vf_top, (int)sizeof(vf_top), " · ");
+    char af_s[16], drv_s[16];
+    hui_setting_format_value(st, HUI_SET_AF_MODE, af_s, (int)sizeof(af_s));
+    hui_setting_format_value(st, HUI_SET_DRIVE_MODE, drv_s, (int)sizeof(drv_s));
+    hui_str_cat(vf_top, (int)sizeof(vf_top), af_s);
+    hui_str_cat(vf_top, (int)sizeof(vf_top), " · ");
+    hui_str_cat(vf_top, (int)sizeof(vf_top), drv_s);
+    hui_rect_t top_txt = {top_pill.x + 10, top_pill.y, top_pill.w - 20, top_pill.h};
+    hui_draw_text_aligned(s, HUI_FONT_LABEL, top_txt, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
+                          pal->text_primary, vf_top, 0);
+
+    /* Bottom-left quiet exposure summary over live view */
+    hui_rect_t bot_pill = {12, 440, 296, 28};
+    hui_draw_panel(s, bot_pill, pal->card_radius > 4 ? 4 : 0, hud_bg, pal->border, 1.0f);
+    char ss_s[16], ap_s[16], iso_s[16], vf_bot[64];
+    hui_setting_format_value(st, HUI_SET_SHUTTER, ss_s, (int)sizeof(ss_s));
+    hui_setting_format_value(st, HUI_SET_APERTURE, ap_s, (int)sizeof(ap_s));
+    hui_setting_format_value(st, HUI_SET_ISO, iso_s, (int)sizeof(iso_s));
+    hui_str_copy(vf_bot, (int)sizeof(vf_bot), ss_s);
+    hui_str_cat(vf_bot, (int)sizeof(vf_bot), "   ");
+    hui_str_cat(vf_bot, (int)sizeof(vf_bot), ap_s);
+    hui_str_cat(vf_bot, (int)sizeof(vf_bot), "   ISO ");
+    hui_str_cat(vf_bot, (int)sizeof(vf_bot), iso_s);
+    hui_rect_t bot_txt = {bot_pill.x + 10, bot_pill.y, bot_pill.w - 20, bot_pill.h};
+    hui_draw_text_aligned(s, HUI_FONT_LABEL, bot_txt, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
+                          pal->text_primary, vf_bot, 0);
+
+    /* Right-thumb panel backdrop (x = 384..639) */
+    hui_rect_t panel = {HUI_RT_DOCK_X, 0, HUI_RT_DOCK_W, HUI_HEIGHT};
+    hui_fill_rect(s, panel, pal->bg_canvas);
+    hui_vline(s, HUI_RT_DOCK_X, 0, HUI_HEIGHT, pal->border_bright);
+
+    /* Top compact 4-tab bar + Close X */
+    static const char *const k_rt_tabs[4] = {"EXP", "CAP", "AF", "VID"};
+    for (int i = 0; i < 4; ++i) {
+        hui_rect_t tr = hui_layout_rt_tab(i);
+        bool active = ((int)st->active_tab == i);
+        if (active) {
+            hui_fill_rect(s, tr, pal->surface_focus);
+            hui_rect_t bar = {tr.x + 6, tr.y + tr.h - 2, tr.w - 12, 2};
+            hui_fill_rect(s, bar, pal->accent);
+        }
+        hui_draw_text_aligned(s, HUI_FONT_LABEL, tr, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
+                              active ? pal->text_primary : pal->text_tertiary, k_rt_tabs[i], 0);
+    }
+    hui_rect_t cl = hui_layout_rt_close();
+    hui_vline(s, cl.x, 8, cl.h - 16, pal->border);
+    hui_draw_icon(s, HUI_ICON_CLOSE, cl.x + cl.w / 2, cl.y + cl.h / 2, 13, pal->text_second);
+    hui_hline(s, HUI_RT_DOCK_X, 42, HUI_RT_DOCK_W, pal->border);
+
+    /* 5 Stacked Right-Thumb Control Rows */
+    int fi = hui_clampi(st->focused_tile, 0, HUI_RT_ROWS - 1);
+    for (int i = 0; i < HUI_RT_ROWS; ++i) {
+        hui_rect_t r = hui_layout_rt_row(i);
+        hui_setting_id_t sid = hui_rt_row_setting(st, i);
+        bool focused = (i == fi);
+
+        hui_rect_t box = {r.x + 4, r.y + 2, r.w - 8, r.h - 4};
+        draw_card_box_state(s, box, focused ? pal->surface_focus : pal->surface, focused, true, pal);
+
+        hui_rect_t lbl_r = {box.x + 12, box.y + 8, box.w - 50, 18};
+        hui_draw_text_aligned(s, HUI_FONT_LABEL, lbl_r, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
+                              focused ? pal->accent : pal->text_tertiary, hui_setting_title(sid), 0);
+
+        char val[32];
+        hui_setting_format_value(st, sid, val, (int)sizeof(val));
+        hui_rect_t val_r = {box.x + 12, box.y + 28, box.w - 50, 32};
+        hui_draw_text_fit(s, HUI_FONT_VALUE_MD, HUI_FONT_BODY, val_r, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
+                          pal->text_primary, val, 0);
+
+        /* Right-edge chevron to open full L2/L3 picker */
+        hui_rect_t chv_r = {box.x + box.w - 34, box.y, 30, box.h};
+        hui_draw_text_aligned(s, HUI_FONT_VALUE_MD, chv_r, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
+                              focused ? pal->accent : pal->text_tertiary, "›", 0);
+
+        /* Subtle scale progress hairline inside scale rows (inset clear of reticle corners) */
+        if (hui_setting_is_scale(sid)) {
+            float n01 = setting_norm01(st, sid);
+            int bw = box.w - 36;
+            hui_rect_t trk = {box.x + 18, box.y + box.h - 7, bw, 2};
+            hui_fill_rect(s, trk, pal->border);
+            int fw = (int)((float)bw * n01);
+            if (fw < 2) fw = 2;
+            hui_rect_t fill = {box.x + 18, box.y + box.h - 7, fw, 2};
+            hui_fill_rect(s, fill, focused ? pal->accent : pal->text_tertiary);
+        }
+    }
+
+    /* Bottom Right-Thumb Scrub Bar for focused row */
+    hui_hline(s, HUI_RT_DOCK_X, 406, HUI_RT_DOCK_W, pal->border);
+    hui_setting_id_t cur_sid = hui_rt_row_setting(st, fi);
+    hui_rect_t shdr = {HUI_RT_DOCK_X + 10, 410, HUI_RT_DOCK_W - 20, 16};
+    hui_draw_text_aligned(s, HUI_FONT_LABEL, shdr, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
+                          pal->text_second, hui_setting_title(cur_sid), 0);
+    hui_draw_text_aligned(s, HUI_FONT_LABEL, shdr, HUI_ALIGN_RIGHT, HUI_VALIGN_MIDDLE,
+                          pal->text_tertiary, "SCRUB / DIAL", 0);
+
+    hui_rect_t mbtn = hui_layout_rt_scrub_minus();
+    hui_rect_t trk  = hui_layout_rt_scrub_track();
+    hui_rect_t pbtn = hui_layout_rt_scrub_plus();
+    int br = pal->card_radius > 4 ? 4 : pal->card_radius;
+    hui_draw_panel(s, mbtn, br, pal->surface_lift, pal->border_bright, 1.0f);
+    hui_draw_text_aligned(s, HUI_FONT_VALUE_MD, mbtn, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
+                          pal->text_primary, "‹", 0);
+    hui_draw_panel(s, pbtn, br, pal->surface_lift, pal->border_bright, 1.0f);
+    hui_draw_text_aligned(s, HUI_FONT_VALUE_MD, pbtn, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
+                          pal->text_primary, "›", 0);
+
+    draw_inline_vernier(s, trk, st, cur_sid, st->root_drag_active, false, false, pal);
+}
+
+/* ---- Layout 2 Renderer: Direct-Ring Exposure Deck (Leica SL / Hasselblad Barrel Lock) ---- */
+
+static bool dr_barrel_is_auto(const hui_state_t *st, int idx) {
+    if (idx == 0) return (st->cam.shoot_mode == HUI_MODE_A || st->cam.shoot_mode == HUI_MODE_P);
+    if (idx == 1) return (st->cam.shoot_mode == HUI_MODE_S || st->cam.shoot_mode == HUI_MODE_P);
+    if (idx == 2) return (st->cam.iso_idx == 0);
+    return false;
+}
+
+static void render_layout_direct_rings(hui_surface_t *s, const hui_state_t *st, const hui_theme_colors_t *pal) {
+    /* Top minimal telemetry header */
+    hui_rect_t hdr = {0, 0, HUI_WIDTH, 40};
+    hui_fill_rect(s, hdr, pal->bg_chrome);
+    hui_hline(s, 0, 40, HUI_WIDTH, pal->border);
+
+    const char *mode_txt = "MANUAL";
+    if (st->cam.shoot_mode == HUI_MODE_MOVIE) mode_txt = "MOVIE";
+    else if (st->cam.shoot_mode == HUI_MODE_P) mode_txt = "PROGRAM";
+    else if (st->cam.shoot_mode == HUI_MODE_A) mode_txt = "A-PRIO";
+    else if (st->cam.shoot_mode == HUI_MODE_S) mode_txt = "S-PRIO";
+    else if (st->cam.iso_idx == 0) mode_txt = "M · AUTO ISO";
+
+    hui_rect_t mb = {12, 6, 136, 28};
+    int rad = pal->card_radius > 4 ? 4 : pal->card_radius;
+    hui_draw_panel(s, mb, rad, pal->accent, pal->accent, 1.0f);
+    hui_draw_text_aligned(s, HUI_FONT_LABEL, mb, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
+                          theme_accent_ink(pal), mode_txt, 0);
+
+    char lens_bat[64];
+    hui_str_copy(lens_bat, (int)sizeof(lens_bat), st->cam.lens_name);
+    hui_str_cat(lens_bat, (int)sizeof(lens_bat), "   ·   ");
+    char bs[12];
+    hui_int_to_str(st->cam.battery_pct, bs, (int)sizeof(bs));
+    hui_str_cat(lens_bat, (int)sizeof(lens_bat), bs);
+    hui_str_cat(lens_bat, (int)sizeof(lens_bat), "%");
+    hui_rect_t lb_r = {160, 0, 416, 40};
+    hui_draw_text_aligned(s, HUI_FONT_LABEL, lb_r, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
+                          pal->text_second, lens_bat, 0);
+
+    hui_rect_t cl = hui_layout_dr_close();
+    hui_vline(s, cl.x, 8, 24, pal->border);
+    hui_draw_icon(s, HUI_ICON_CLOSE, cl.x + cl.w / 2, cl.y + cl.h / 2, 13, pal->text_second);
+
+    /* 4 Giant Engraved Mechanical Barrels */
+    static const char *const k_ring_lbl[HUI_DR_BARRELS] = {"SHUTTER", "APERTURE", "ISO", "EV COMP"};
+    int fi = hui_clampi(st->focused_tile, 0, 7);
+
+    for (int i = 0; i < HUI_DR_BARRELS; ++i) {
+        hui_rect_t row = hui_layout_dr_barrel(i);
+        hui_setting_id_t sid = hui_dr_barrel_setting(i);
+        bool focused = (fi == i);
+        bool is_auto = dr_barrel_is_auto(st, i);
+
+        hui_fill_rect(s, row, focused ? pal->surface_focus : pal->surface);
+        hui_hline(s, 0, row.y + row.h - 1, HUI_WIDTH, pal->border);
+        if (focused) {
+            hui_rect_t lbar = {0, row.y, 3, row.h - 1};
+            hui_fill_rect(s, lbar, pal->accent);
+        }
+
+        /* Left LOCK / AUTO (or 0.0 reset for EV) tactile toggle pill */
+        hui_rect_t lbtn = hui_layout_dr_lock_btn(i);
+        if (i < 3) {
+            uint32_t bg = is_auto ? pal->amber_bg : pal->surface_well;
+            uint32_t bd = is_auto ? pal->amber : (focused ? pal->accent : pal->border_bright);
+            uint32_t tc = is_auto ? pal->amber : pal->text_primary;
+            hui_draw_panel(s, lbtn, rad, bg, bd, 1.2f);
+            hui_fill_circle(s, (float)(lbtn.x + 16), (float)(lbtn.y + lbtn.h / 2), 3.5f,
+                            is_auto ? pal->amber : pal->accent);
+            hui_rect_t lt = {lbtn.x + 22, lbtn.y, lbtn.w - 26, lbtn.h};
+            hui_draw_text_aligned(s, HUI_FONT_LABEL, lt, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
+                                  tc, is_auto ? "AUTO" : "LOCK", 0);
+        } else {
+            bool nonzero = (st->cam.ev_idx != 15);
+            hui_draw_panel(s, lbtn, rad, nonzero ? pal->surface_lift : pal->surface_well,
+                           nonzero ? pal->border_bright : pal->border, 1.0f);
+            hui_draw_text_aligned(s, HUI_FONT_LABEL, lbtn, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
+                                  nonzero ? pal->text_primary : pal->text_tertiary, "ZERO", 0);
+        }
+
+        /* Center Value Readout */
+        hui_rect_t lbl_r = {110, row.y + 12, 144, 18};
+        hui_draw_text_aligned(s, HUI_FONT_LABEL, lbl_r, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
+                              focused ? pal->accent : pal->text_tertiary, k_ring_lbl[i], 0);
+        char val[32];
+        hui_setting_format_value(st, sid, val, (int)sizeof(val));
+        hui_rect_t val_r = {110, row.y + 32, 146, 40};
+        hui_draw_text_fit(s, HUI_FONT_VALUE_MD, HUI_FONT_BODY, val_r, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
+                          is_auto ? pal->amber : pal->text_primary, val, 0);
+
+        /* Right Engraved Vernier Barrel */
+        hui_rect_t well = hui_layout_dr_scale_well(i);
+        draw_inline_vernier(s, well, st, sid, focused, is_auto, true, pal);
+    }
+
+    /* Bottom 4 Direct Utility Pads */
+    hui_hline(s, 0, 394, HUI_WIDTH, pal->border_bright);
+    static const char *const k_pad_lbl[4] = {"WHITE BAL", "AF MODE", "DRIVE", "ALL MENUS"};
+    for (int i = 0; i < 4; ++i) {
+        hui_rect_t pr = hui_layout_dr_bottom_pad(i);
+        bool focused = (fi == 4 + i);
+        hui_rect_t box = {pr.x + 4, pr.y + 6, pr.w - 8, pr.h - 12};
+        draw_card_box_state(s, box, focused ? pal->surface_focus : pal->surface, focused, false, pal);
+
+        hui_rect_t lr = {box.x + 12, box.y + 10, box.w - 24, 18};
+        hui_draw_text_aligned(s, HUI_FONT_LABEL, lr, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
+                              focused ? pal->accent : pal->text_tertiary, k_pad_lbl[i], 0);
+
+        char pv[32];
+        if (i == 0)      hui_setting_format_value(st, HUI_SET_WHITE_BALANCE, pv, (int)sizeof(pv));
+        else if (i == 1) hui_setting_format_value(st, HUI_SET_AF_MODE, pv, (int)sizeof(pv));
+        else if (i == 2) hui_setting_format_value(st, HUI_SET_DRIVE_MODE, pv, (int)sizeof(pv));
+        else             hui_str_copy(pv, (int)sizeof(pv), "HUB ›");
+
+        hui_rect_t vr = {box.x + 12, box.y + 30, box.w - 24, 34};
+        hui_draw_text_fit(s, HUI_FONT_BODY, HUI_FONT_LABEL, vr, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
+                          pal->text_primary, pv, 0);
+    }
+}
+
+/* ---- Layout 3 Renderer: Cinema Home Status Board (ARRI / RED Home + Bottom Tape) ---- */
+
+static void render_layout_cinema_home(hui_surface_t *s, const hui_state_t *st, const hui_theme_colors_t *pal) {
+    /* Top Cinema Status Bar */
+    hui_rect_t hdr = {0, 0, HUI_WIDTH, 42};
+    hui_fill_rect(s, hdr, pal->bg_chrome);
+    hui_hline(s, 0, 42, HUI_WIDTH, pal->border);
+
+    char fmt_s[64], res_s[16], cod_s[16], pp_s[20];
+    hui_setting_format_value(st, HUI_SET_VIDEO_RES, res_s, (int)sizeof(res_s));
+    hui_setting_format_value(st, HUI_SET_VIDEO_CODEC, cod_s, (int)sizeof(cod_s));
+    hui_setting_format_value(st, HUI_SET_PICTURE_PROFILE, pp_s, (int)sizeof(pp_s));
+    hui_str_copy(fmt_s, (int)sizeof(fmt_s), res_s);
+    hui_str_cat(fmt_s, (int)sizeof(fmt_s), " · ");
+    hui_str_cat(fmt_s, (int)sizeof(fmt_s), cod_s);
+    hui_str_cat(fmt_s, (int)sizeof(fmt_s), " · ");
+    hui_str_cat(fmt_s, (int)sizeof(fmt_s), pp_s);
+    hui_rect_t fl = {14, 0, 360, 42};
+    hui_draw_text_aligned(s, HUI_FONT_LABEL, fl, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
+                          pal->text_primary, fmt_s, 0);
+
+    char stat_s[48], m_s[12], b_s[12];
+    hui_int_to_str(st->cam.slot[0].rem_video_min, m_s, (int)sizeof(m_s));
+    hui_int_to_str(st->cam.battery_pct, b_s, (int)sizeof(b_s));
+    hui_str_copy(stat_s, (int)sizeof(stat_s), "CF-A ");
+    hui_str_cat(stat_s, (int)sizeof(stat_s), m_s);
+    hui_str_cat(stat_s, (int)sizeof(stat_s), "m  ·  ");
+    hui_str_cat(stat_s, (int)sizeof(stat_s), b_s);
+    hui_str_cat(stat_s, (int)sizeof(stat_s), "%");
+    hui_rect_t sr = {380, 0, 196, 42};
+    hui_draw_text_aligned(s, HUI_FONT_LABEL, sr, HUI_ALIGN_RIGHT, HUI_VALIGN_MIDDLE,
+                          pal->text_second, stat_s, 0);
+
+    hui_rect_t cl = hui_layout_ch_close();
+    hui_vline(s, cl.x, 9, 24, pal->border);
+    hui_draw_icon(s, HUI_ICON_CLOSE, cl.x + cl.w / 2, cl.y + cl.h / 2, 13, pal->text_second);
+
+    /* Main 2x3 Giant Arm's-Length Cinema Status Tiles */
+    static const char *const k_ch_lbl[HUI_CH_TILES] = {
+        "FPS", "SHUTTER", "EI / ISO", "WHITE BAL", "AF / SUBJECT", "LOOK / LOG"
+    };
+    int fi = hui_clampi(st->focused_tile, 0, HUI_CH_TILES - 1);
+
+    for (int i = 0; i < HUI_CH_TILES; ++i) {
+        hui_rect_t tr = hui_layout_ch_tile(i);
+        hui_setting_id_t sid = hui_ch_tile_setting(i);
+        bool focused = (i == fi);
+
+        int ins = pal->tile_inset > 0 ? pal->tile_inset : 2;
+        hui_rect_t box = {tr.x + ins, tr.y + ins, tr.w - ins * 2, tr.h - ins * 2};
+        draw_card_box_state(s, box, focused ? pal->surface_focus : pal->surface, focused, true, pal);
+
+        hui_rect_t lbl_r = {box.x + 14, box.y + 12, box.w - 28, 20};
+        hui_draw_text_aligned(s, HUI_FONT_LABEL, lbl_r, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
+                              focused ? pal->accent : pal->text_tertiary, k_ch_lbl[i], 0);
+
+        char val[32];
+        hui_setting_format_value(st, sid, val, (int)sizeof(val));
+        hui_rect_t val_r = {box.x + 12, box.y + 42, box.w - 24, 62};
+        hui_draw_text_fit(s, HUI_FONT_VALUE_LG, HUI_FONT_VALUE_MD, val_r,
+                          pal->center_tiles ? HUI_ALIGN_CENTER : HUI_ALIGN_LEFT,
+                          HUI_VALIGN_MIDDLE, pal->text_primary, val, 0);
+
+        /* Contextual secondary telemetry line */
+        char sub[32];
+        sub[0] = '\0';
+        if (i == 0) {
+            hui_setting_format_value(st, HUI_SET_VIDEO_RES, sub, (int)sizeof(sub));
+        } else if (i == 1) {
+            if (st->cam.shutter_idx == 32 && st->cam.video_fps_idx == 0) hui_str_copy(sub, (int)sizeof(sub), "180° · 24p SYNC");
+            else if (st->cam.shutter_idx == 33 && st->cam.video_fps_idx == 2) hui_str_copy(sub, (int)sizeof(sub), "180° · 30p SYNC");
+            else if (st->cam.shutter_idx == 36 && st->cam.video_fps_idx == 3) hui_str_copy(sub, (int)sizeof(sub), "180° · 60p SYNC");
+            else hui_setting_format_value(st, HUI_SET_APERTURE, sub, (int)sizeof(sub));
+        } else if (i == 2) {
+            if (st->cam.iso_idx == 13) hui_str_copy(sub, (int)sizeof(sub), "DUAL BASE LO");
+            else if (st->cam.iso_idx == 18) hui_str_copy(sub, (int)sizeof(sub), "DUAL BASE HI");
+            else hui_str_copy(sub, (int)sizeof(sub), "CINE EI");
+        } else if (i == 3) {
+            hui_format_wb_shift(st, sub, (int)sizeof(sub));
+        } else if (i == 4) {
+            hui_setting_format_value(st, HUI_SET_AF_MODE, sub, (int)sizeof(sub));
+        } else {
+            hui_setting_format_value(st, HUI_SET_STEADYSHOT, sub, (int)sizeof(sub));
+        }
+        uint32_t sub_col = (i == 2 && (st->cam.iso_idx == 13 || st->cam.iso_idx == 18))
+            ? pal->green : pal->text_second;
+        hui_rect_t sub_r = {box.x + 14, box.y + box.h - 32, box.w - 28, 22};
+        hui_draw_text_aligned(s, HUI_FONT_LABEL, sub_r,
+                              pal->center_tiles ? HUI_ALIGN_CENTER : HUI_ALIGN_LEFT,
+                              HUI_VALIGN_MIDDLE, sub_col, sub, 0);
+    }
+
+    /* Bottom Always-Ready Inline 1-Tap Picker Tape */
+    hui_rect_t tape_bg = {0, 362, HUI_WIDTH, HUI_HEIGHT - 362};
+    hui_fill_rect(s, tape_bg, pal->bg_chrome);
+    hui_hline(s, 0, 362, HUI_WIDTH, pal->border_bright);
+
+    hui_setting_id_t active_sid = hui_ch_tile_setting(fi);
+    char thdr[48];
+    hui_str_copy(thdr, (int)sizeof(thdr), "TAPE · ");
+    hui_str_cat(thdr, (int)sizeof(thdr), k_ch_lbl[fi]);
+    hui_rect_t th_l = {12, 368, 280, 22};
+    hui_draw_text_aligned(s, HUI_FONT_LABEL, th_l, HUI_ALIGN_LEFT, HUI_VALIGN_MIDDLE,
+                          pal->accent, thdr, 0);
+    hui_rect_t th_r = {300, 368, 328, 22};
+    hui_draw_text_aligned(s, HUI_FONT_LABEL, th_r, HUI_ALIGN_RIGHT, HUI_VALIGN_MIDDLE,
+                          pal->text_tertiary, "1-TAP COMMIT · DIAL TO STEP", 0);
+
+    int br = pal->card_radius > 4 ? 4 : pal->card_radius;
+    hui_rect_t mbtn = hui_layout_ch_tape_minus();
+    hui_rect_t pbtn = hui_layout_ch_tape_plus();
+    hui_rect_t prob = hui_layout_ch_tape_pro();
+    hui_draw_panel(s, mbtn, br, pal->surface_lift, pal->border_bright, 1.0f);
+    hui_draw_text_aligned(s, HUI_FONT_VALUE_MD, mbtn, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
+                          pal->text_primary, "‹", 0);
+    hui_draw_panel(s, pbtn, br, pal->surface_lift, pal->border_bright, 1.0f);
+    hui_draw_text_aligned(s, HUI_FONT_VALUE_MD, pbtn, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
+                          pal->text_primary, "›", 0);
+    hui_draw_panel(s, prob, br, pal->surface_focus, pal->border_bright, 1.0f);
+    hui_draw_text_aligned(s, HUI_FONT_LABEL, prob, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
+                          pal->text_primary, "PRO ›", 0);
+
+    hui_preset_item_t items[HUI_CH_TAPE_SLOTS];
+    int cnt = hui_ch_get_tape_items(fi, items, HUI_CH_TAPE_SLOTS);
+    int cur_val = hui_setting_get(st, active_sid);
+    for (int i = 0; i < cnt; ++i) {
+        hui_rect_t sr2 = hui_layout_ch_tape_slot(i);
+        bool match = (cur_val == items[i].value_idx);
+        if (match) {
+            hui_draw_panel(s, sr2, br, pal->accent, pal->accent, 1.5f);
+            hui_draw_text_fit(s, HUI_FONT_BODY, HUI_FONT_LABEL, sr2, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
+                              theme_accent_ink(pal), items[i].label, 0);
+        } else {
+            hui_draw_panel(s, sr2, br, pal->surface, pal->border_bright, 1.0f);
+            hui_draw_text_fit(s, HUI_FONT_BODY, HUI_FONT_LABEL, sr2, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
+                              pal->text_primary, items[i].label, 0);
+        }
+    }
+}
+
 /* ---- Main Frame Render Entrypoints ---- */
 
 void hui_render_clipped(const hui_state_t *st, hui_pixel_t *fb_argb8888, hui_rect_t dirty_r) {
@@ -2204,10 +2858,15 @@ void hui_render_clipped(const hui_state_t *st, hui_pixel_t *fb_argb8888, hui_rec
     if (surf.clip.w <= 0 || surf.clip.h <= 0) return;
 
     const hui_theme_colors_t *pal = hui_theme_palette((hui_theme_t)st->cam.theme_idx);
-    if (surf.clip.x == 0 && surf.clip.y == 0 && surf.clip.w == HUI_WIDTH && surf.clip.h == HUI_HEIGHT) {
-        hui_clear(&surf, pal->bg_canvas);
-    } else {
-        hui_fill_rect(&surf, surf.clip, pal->bg_canvas);
+    bool keep_live_left = (st->modal == HUI_MODAL_NONE &&
+                           st->cam.layout_idx == HUI_LAYOUT_RIGHT_THUMB);
+
+    if (!keep_live_left) {
+        if (surf.clip.x == 0 && surf.clip.y == 0 && surf.clip.w == HUI_WIDTH && surf.clip.h == HUI_HEIGHT) {
+            hui_clear(&surf, pal->bg_canvas);
+        } else {
+            hui_fill_rect(&surf, surf.clip, pal->bg_canvas);
+        }
     }
 
     if (st->modal == HUI_MODAL_PICKER_SCALE) {
@@ -2224,6 +2883,12 @@ void hui_render_clipped(const hui_state_t *st, hui_pixel_t *fb_argb8888, hui_rec
         render_find_modal(&surf, st, pal);
     } else if (st->modal == HUI_MODAL_HUB) {
         render_hub_modal(&surf, st, pal);
+    } else if (st->cam.layout_idx == HUI_LAYOUT_RIGHT_THUMB) {
+        render_layout_right_thumb(&surf, st, pal);
+    } else if (st->cam.layout_idx == HUI_LAYOUT_DIRECT_RINGS) {
+        render_layout_direct_rings(&surf, st, pal);
+    } else if (st->cam.layout_idx == HUI_LAYOUT_CINEMA_HOME) {
+        render_layout_cinema_home(&surf, st, pal);
     } else {
         hui_rect_t c = surf.clip;
         for (int i = 0; i < 6; ++i) {

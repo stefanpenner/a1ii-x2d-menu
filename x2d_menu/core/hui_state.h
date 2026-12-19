@@ -57,6 +57,13 @@ typedef struct {
     int                  find_focus;
     int                  hub_focus;
 
+    /* Root-level inline scrub drag (Right-Thumb & Direct-Ring barrels; isolated from L2/L3 sheet drag) */
+    bool                 root_drag_active;
+    int                  root_drag_slot;
+    int                  root_drag_start_x;
+    int                  root_drag_start_val;
+    bool                 root_drag_moved;
+
     /* Non-blocking feedback toast */
     char                 toast_text[64];
     int                  toast_ticks;      /* > 0 while visible */
@@ -141,8 +148,10 @@ void hui_state_set_overlay(hui_state_t *st, bool open);
 bool hui_fsm_apply(hui_state_t *st, hui_fsm_event_t ev);
 bool hui_state_is_dragging(const hui_state_t *st);
 
-/* Theme palette */
+/* Theme palette & Layout Modes */
 const hui_theme_colors_t *hui_theme_palette(hui_theme_t theme);
+const char               *hui_layout_mode_name(hui_layout_mode_t mode);
+void                      hui_set_layout_mode(hui_state_t *st, hui_layout_mode_t mode);
 
 /* Feedback toast & Speed-Edit timers */
 void hui_show_toast(hui_state_t *st, const char *msg);

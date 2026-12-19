@@ -1018,6 +1018,8 @@ def test_overlay_live_camera_bridge(body: BodySpec, ov_bytes: bytes, appfw_bytes
     assert api_calls == [("inc_lcd_bright",)], f"Unexpected LCD brightness calls: {api_calls}"
     tap(512, 28)
     vdf_calls.clear()
+    # Row 0 is UI Style (HUI_SET_THEME); Row 1 is Live-View Overlay (HUI_SET_OSD_ALPHA)
+    assert send_ev(EV_DOWN) == 1
     assert send_ev(EV_ENTER) == 1
     assert vdf_calls == [("vdf_osd_alpha", 80)], f"OSD alpha VDF not called: {vdf_calls}"
 

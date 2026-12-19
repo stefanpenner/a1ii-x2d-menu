@@ -122,6 +122,15 @@ typedef enum {
     HUI_L0_MODE_COUNT = 3
 } hui_l0_hud_mode_t;
 
+/* 4 Selectable Field-Ready Camera UI Layout Modes */
+typedef enum {
+    HUI_LAYOUT_STANDARD     = 0, /* 2x3 Void Matrix + Bottom Tab Rail */
+    HUI_LAYOUT_RIGHT_THUMB  = 1, /* Telephoto One-Handed Deck: Live View left 60%, Thumb Rail right 40% */
+    HUI_LAYOUT_DIRECT_RINGS = 2, /* Direct-Ring Exposure Deck: 4 Engraved Stop Barrels + LOCK/AUTO */
+    HUI_LAYOUT_CINEMA_HOME  = 3, /* Cinema Home Status Board: 6 Giant Status Tiles + Inline Bottom Tape */
+    HUI_LAYOUT_COUNT        = 4
+} hui_layout_mode_t;
+
 /* 5 Flat HUI Screens (L1) */
 typedef enum {
     HUI_TAB_CONTROL = 0,
@@ -462,6 +471,8 @@ typedef struct {
     /* System, Display, Profiles & Hardware */
     int brightness_idx;
     int theme_idx;
+    int layout_idx;          /* hui_layout_mode_t (0=Standard, 1=Right-Thumb, 2=Direct Rings, 3=Cinema Home) */
+    int saved_manual_iso_idx;/* Last non-AUTO ISO index for Direct-Ring AUTO/LOCK toggle */
     int evf_fps_idx;
     int finder_mon_idx;
     int silent_mode;

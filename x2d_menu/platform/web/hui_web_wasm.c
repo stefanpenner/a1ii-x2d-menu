@@ -451,8 +451,14 @@ WASM_EXPORT void hui_web_set_live_cam(int enabled) {
     g_live_cam_active = (enabled != 0);
     g_st.dirty = true;
 }
+WASM_EXPORT int hui_web_needs_live_bg(void) {
+    if (!g_power_on || g_playback) return 0;
+    if (!g_st.overlay_open) return 1;
+    if (g_st.modal == HUI_MODAL_NONE && g_st.cam.layout_idx == HUI_LAYOUT_RIGHT_THUMB) return 1;
+    return 0;
+}
 WASM_EXPORT void hui_web_mark_cam_frame(void) {
-    if (g_live_cam_active && g_power_on && !g_playback && g_st.fsm_screen == HUI_FSM_NONE) {
+    if (g_live_cam_active && hui_web_needs_live_bg()) {
         g_st.dirty = true;
     }
 }
@@ -560,6 +566,20 @@ WASM_EXPORT int hui_web_render(void) {
     } else if (!g_st.overlay_open) {
         render_simulated_liveview(&g_st, g_fb_argb);
     } else {
+        if (g_st.modal == HUI_MODAL_NONE && g_st.cam.layout_idx == HUI_LAYOUT_RIGHT_THUMB) {
+            /* Keep real live viewfinder / webcam visible on the left 60% in Telephoto Right-Thumb mode */
+            if (g_live_cam_active) {
+                render_camera_rgba_to_argb(g_cam_rgba, g_fb_argb, g_st.cam.ev_idx, g_st.cam.wb_kelvin_idx);
+            } else {
+                render_scene_backdrop(g_fb_argb);
+            }
+            /* Subtle AF tracking box in the visible left viewfinder region */
+            hui_surface_t lvs;
+            hui_surface_init(&lvs, g_fb_argb, HUI_WIDTH, HUI_HEIGHT);
+            hui_rect_t af_box = {160, 208, 64, 64};
+            hui_stroke_round_rect(&lvs, af_box, 2, g_af_lock_ticks > 0 ? 2.4f : 1.4f,
+                                  g_af_lock_ticks > 0 ? 0xFF33FF88u : 0xCC55DDAAu);
+        }
         hui_render(&g_st, g_fb_argb);
     }
     convert_argb_to_rgba(g_fb_argb, g_fb_rgba, g_rgba4444_preview);
@@ -988,6 +1008,31 @@ WASM_EXPORT void hui_web_open_hub(void) {
     hui_open_hub(&g_st);
 }
 
+WASM_EXPORT int hui_web_get_layout(void) {
+    return g_st.cam.layout_idx;
+}
+
+WASM_EXPORT void hui_web_set_layout(int idx) {
+    if (!g_power_on || g_playback) return;
+    if (idx < 0 || idx >= HUI_LAYOUT_COUNT) return;
+    hui_set_layout_mode(&g_st, (hui_layout_mode_t)idx);
+    if (!g_st.overlay_open && !g_recording) {
+        hui_state_set_overlay(&g_st, true);
+    } else if (g_st.modal != HUI_MODAL_NONE) {
+        hui_close_modal(&g_st);
+    }
+    char msg[64];
+    hui_str_copy(msg, (int)sizeof(msg), "Layout -> ");
+    hui_str_cat(msg, (int)sizeof(msg), hui_layout_mode_name((hui_layout_mode_t)g_st.cam.layout_idx));
+    set_log_str(msg);
+    g_st.dirty = true;
+}
+
+WASM_EXPORT void hui_web_cycle_layout(void) {
+    if (!g_power_on || g_playback) return;
+    hui_web_set_layout((g_st.cam.layout_idx + 1) % HUI_LAYOUT_COUNT);
+}
+
 WASM_EXPORT int hui_web_get_theme(void) {
     return g_st.cam.theme_idx;
 }
@@ -1050,8 +1095,55 @@ WASM_EXPORT int hui_web_hover_test(int x, int y) {
         return (y >= bot_y) ? 1 : 0;
     }
 
-    /* L1 Root Grid */
+    /* L1 Root Grid (Standard, Right-Thumb, Direct Rings, Cinema Home) */
     if (g_st.modal == HUI_MODAL_NONE) {
+        if (g_st.cam.layout_idx == HUI_LAYOUT_RIGHT_THUMB) {
+            if (x < HUI_RT_DOCK_X) return 1;
+            if (hui_rect_contains(hui_layout_rt_close(), x, y)) return 1;
+            for (int i = 0; i < 4; ++i) {
+                if (hui_rect_contains(hui_layout_rt_tab(i), x, y)) return 1;
+            }
+            if (hui_rect_contains(hui_layout_rt_scrub_minus(), x, y)) return 1;
+            if (hui_rect_contains(hui_layout_rt_scrub_plus(), x, y)) return 1;
+            if (hui_rect_contains(hui_layout_rt_scrub_track(), x, y)) return 2;
+            for (int i = 0; i < HUI_RT_ROWS; ++i) {
+                if (hui_rect_contains(hui_layout_rt_row(i), x, y)) {
+                    int kind = hui_rect_contains(hui_layout_rt_row_detail(i), x, y) ? 1 : 2;
+                    return set_focus_hover(&g_st.focused_tile, i, kind);
+                }
+            }
+            return 0;
+        }
+        if (g_st.cam.layout_idx == HUI_LAYOUT_DIRECT_RINGS) {
+            if (hui_rect_contains(hui_layout_dr_close(), x, y)) return 1;
+            for (int i = 0; i < HUI_DR_BARRELS; ++i) {
+                if (hui_rect_contains(hui_layout_dr_barrel(i), x, y)) {
+                    int kind = hui_rect_contains(hui_layout_dr_scale_well(i), x, y) ? 2 : 1;
+                    return set_focus_hover(&g_st.focused_tile, i, kind);
+                }
+            }
+            for (int i = 0; i < 4; ++i) {
+                if (hui_rect_contains(hui_layout_dr_bottom_pad(i), x, y)) {
+                    return set_focus_hover(&g_st.focused_tile, 4 + i, 1);
+                }
+            }
+            return 0;
+        }
+        if (g_st.cam.layout_idx == HUI_LAYOUT_CINEMA_HOME) {
+            if (hui_rect_contains(hui_layout_ch_close(), x, y)) return 1;
+            if (hui_rect_contains(hui_layout_ch_tape_minus(), x, y)) return 1;
+            if (hui_rect_contains(hui_layout_ch_tape_plus(), x, y)) return 1;
+            if (hui_rect_contains(hui_layout_ch_tape_pro(), x, y)) return 1;
+            for (int i = 0; i < HUI_CH_TAPE_SLOTS; ++i) {
+                if (hui_rect_contains(hui_layout_ch_tape_slot(i), x, y)) return 1;
+            }
+            for (int i = 0; i < HUI_CH_TILES; ++i) {
+                if (hui_rect_contains(hui_layout_ch_tile(i), x, y)) {
+                    return set_focus_hover(&g_st.focused_tile, i, 1);
+                }
+            }
+            return 0;
+        }
         if (y >= HUI_DOCK_Y) {
             if (hui_rect_contains(hui_layout_close_btn(), x, y)) return 1;
             for (int i = 0; i < HUI_TAB_COUNT; ++i) {

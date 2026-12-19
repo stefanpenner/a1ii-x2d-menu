@@ -913,8 +913,10 @@ static void hui_default_camera_state(hui_camera_state_t *c) {
     c->timecode_mode_idx  = 0; /* Free Run */
     c->tally_lamp         = 1;
 
-    c->brightness_idx    = 2; /* 0 */
-    c->theme_idx         = HUI_THEME_SIGNAL;
+    c->brightness_idx       = 2; /* 0 */
+    c->theme_idx            = HUI_THEME_SIGNAL;
+    c->layout_idx           = HUI_LAYOUT_STANDARD;
+    c->saved_manual_iso_idx = 13; /* ISO 800 */
     c->evf_fps_idx       = 1; /* 120 fps */
     c->finder_mon_idx    = 0; /* Auto */
     c->silent_mode       = 1; /* On */
@@ -981,6 +983,36 @@ static void clear_all_drags(hui_state_t *st) {
     st->dragging_l3_fader = false;
     st->l3_drag_row       = -1;
     st->drag_px_accum     = 0;
+    st->root_drag_active  = false;
+    st->root_drag_slot    = -1;
+    st->root_drag_moved   = false;
+}
+
+const char *hui_layout_mode_name(hui_layout_mode_t mode) {
+    switch (mode) {
+    case HUI_LAYOUT_STANDARD:     return "Standard";
+    case HUI_LAYOUT_RIGHT_THUMB:  return "Right-Thumb";
+    case HUI_LAYOUT_DIRECT_RINGS: return "Direct Rings";
+    case HUI_LAYOUT_CINEMA_HOME:  return "Cinema Home";
+    default:                      return "Standard";
+    }
+}
+
+void hui_set_layout_mode(hui_state_t *st, hui_layout_mode_t mode) {
+    if (!st) return;
+    int m = hui_clampi((int)mode, 0, HUI_LAYOUT_COUNT - 1);
+    clear_all_drags(st);
+    st->cam.layout_idx = m;
+    st->pressed_tile = -1;
+    /* Keep focused_tile within valid range for the target layout */
+    if (m == HUI_LAYOUT_RIGHT_THUMB) {
+        if (st->focused_tile < 0 || st->focused_tile >= 5) st->focused_tile = 0;
+    } else if (m == HUI_LAYOUT_DIRECT_RINGS) {
+        if (st->focused_tile < 0 || st->focused_tile >= 8) st->focused_tile = 0;
+    } else {
+        if (st->focused_tile < 0 || st->focused_tile >= 6) st->focused_tile = 0;
+    }
+    st->dirty = true;
 }
 
 static void clear_sheet_fields(hui_state_t *st) {

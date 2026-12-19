@@ -77,4 +77,39 @@ hui_rect_t hui_layout_find_card(int idx);
 /* Pixel spacing between ticks in scale picker */
 int hui_layout_scale_step_px(hui_setting_id_t id);
 
+/* ---- Field Layout Modes (Right-Thumb, Direct Rings, Cinema Home) ---- */
+/* Right-Thumb Telephoto Deck (x=0..383 live view, x=384..639 right-thumb dock) */
+#define HUI_RT_DOCK_X  384
+#define HUI_RT_DOCK_W  256
+#define HUI_RT_ROWS    5
+hui_rect_t       hui_layout_rt_tab(int idx);         /* 0..3 = EXP/CAP/AF/VID */
+hui_rect_t       hui_layout_rt_close(void);          /* top-right X */
+hui_rect_t       hui_layout_rt_row(int row);         /* 0..4 stacked right-thumb rows */
+hui_rect_t       hui_layout_rt_row_detail(int row);  /* right chevron hit zone */
+hui_rect_t       hui_layout_rt_scrub_minus(void);
+hui_rect_t       hui_layout_rt_scrub_track(void);
+hui_rect_t       hui_layout_rt_scrub_plus(void);
+hui_setting_id_t hui_rt_row_setting(const hui_state_t *st, int row);
+
+/* Direct-Ring Exposure Deck (4 engraved horizontal stop barrels + 4 bottom pads) */
+#define HUI_DR_BARRELS 4
+hui_rect_t       hui_layout_dr_close(void);
+hui_rect_t       hui_layout_dr_barrel(int idx);      /* 0=SS, 1=Aperture, 2=ISO, 3=EV */
+hui_rect_t       hui_layout_dr_lock_btn(int idx);    /* LOCK / AUTO or 0.0 reset pill */
+hui_rect_t       hui_layout_dr_scale_well(int idx);  /* Engraved draggable vernier barrel */
+hui_rect_t       hui_layout_dr_bottom_pad(int idx);  /* 0=WB, 1=AF, 2=DRIVE, 3=ALL MENUS */
+hui_setting_id_t hui_dr_barrel_setting(int idx);
+
+/* Cinema Home Status Board (2x3 giant status tiles + always-ready bottom picker tape) */
+#define HUI_CH_TILES      6
+#define HUI_CH_TAPE_SLOTS 5
+hui_rect_t       hui_layout_ch_close(void);
+hui_rect_t       hui_layout_ch_tile(int idx);        /* 0..5 giant status tiles */
+hui_rect_t       hui_layout_ch_tape_minus(void);
+hui_rect_t       hui_layout_ch_tape_slot(int idx);   /* 0..4 1-tap preset/option buttons */
+hui_rect_t       hui_layout_ch_tape_plus(void);
+hui_rect_t       hui_layout_ch_tape_pro(void);
+hui_setting_id_t hui_ch_tile_setting(int idx);
+int              hui_ch_get_tape_items(int tile_idx, hui_preset_item_t *out, int max_items);
+
 #endif /* HUI_RENDER_H */

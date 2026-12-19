@@ -286,6 +286,8 @@
       display: flex;
       align-items: center;
       justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
       margin-top: 8px;
       margin-bottom: 4px;
       flex-shrink: 0;
@@ -1464,6 +1466,49 @@
       </div>
 
       <div class="ui-style-bar">
+        <div class="ui-drop" id="layoutDrop" style="--style-accent: #6ECFB0;">
+          <button
+            type="button"
+            class="ui-drop-btn"
+            id="layoutDropBtn"
+            aria-haspopup="listbox"
+            aria-expanded="false"
+            aria-controls="layoutDropMenu"
+            aria-label="Camera UI Layout"
+            data-hint="Standard — Full-bleed 2×3 exposure matrix + 5-tab bottom dock (L to cycle)"
+          >
+            <span class="ui-drop-tag">Layout:</span>
+            <span class="ui-drop-seam" aria-hidden="true"></span>
+            <span class="ui-drop-dot" aria-hidden="true"></span>
+            <span class="ui-drop-name" id="layoutDropName">Standard</span>
+            <svg class="ui-drop-chev" viewBox="0 0 9 6" fill="none" aria-hidden="true">
+              <path d="M1 1.25L4.5 4.75L8 1.25" stroke="currentColor" stroke-width="1.3" stroke-linecap="square"/>
+            </svg>
+          </button>
+          <div class="ui-drop-menu" id="layoutDropMenu" role="listbox" aria-label="Camera UI Layout" tabindex="-1">
+            <button type="button" class="ui-drop-opt active" id="layoutDropOpt-0" role="option" aria-selected="true" data-layout-id="0" style="--opt-accent: #6ECFB0;" data-hint="Standard — Full-bleed 2×3 exposure matrix + 5-tab bottom dock">
+              <span class="ui-drop-opt-dot" aria-hidden="true"></span>
+              <span class="ui-drop-opt-name">Standard</span>
+              <span class="ui-drop-opt-meta">2×3 · Tabs</span>
+            </button>
+            <button type="button" class="ui-drop-opt" id="layoutDropOpt-1" role="option" aria-selected="false" data-layout-id="1" style="--opt-accent: #66AAFF;" data-hint="Right-Thumb — Telephoto one-handed rail on right 40%, live viewfinder open on left 60%">
+              <span class="ui-drop-opt-dot" aria-hidden="true"></span>
+              <span class="ui-drop-opt-name">Right-Thumb</span>
+              <span class="ui-drop-opt-meta">Telephoto · Live</span>
+            </button>
+            <button type="button" class="ui-drop-opt" id="layoutDropOpt-2" role="option" aria-selected="false" data-layout-id="2" style="--opt-accent: #FFAA22;" data-hint="Direct Rings — 4 engraved mechanical stop barrels with per-ring LOCK / AUTO">
+              <span class="ui-drop-opt-dot" aria-hidden="true"></span>
+              <span class="ui-drop-opt-name">Direct Rings</span>
+              <span class="ui-drop-opt-meta">Barrels · Lock</span>
+            </button>
+            <button type="button" class="ui-drop-opt" id="layoutDropOpt-3" role="option" aria-selected="false" data-layout-id="3" style="--opt-accent: #EE4444;" data-hint="Cinema Home — 6 giant arm's-length status tiles + always-ready 1-tap bottom tape">
+              <span class="ui-drop-opt-dot" aria-hidden="true"></span>
+              <span class="ui-drop-opt-name">Cinema Home</span>
+              <span class="ui-drop-opt-meta">Status · Tape</span>
+            </button>
+          </div>
+        </div>
+
         <div class="ui-drop" id="uiDrop" style="--style-accent: #66AAFF;">
           <button
             type="button"
@@ -1602,7 +1647,7 @@
               <div class="monitor-housing hinge-4axis" id="monitorHousing">
                 <div class="lcd-well">
                   <canvas id="lcd" width="640" height="480" aria-label="VoidSony 640x480 Camera Touchscreen"></canvas>
-                  <div id="loading" class="loading-overlay">Loading hui_menu.wasm?v=d8e927a8d1cd…</div>
+                  <div id="loading" class="loading-overlay">Loading hui_menu.wasm?v=15fc42048f93…</div>
                 </div>
               </div>
             </div>
@@ -1673,7 +1718,7 @@
           <span class="status-dot" id="status-dot"></span>
           <span id="log-text">Ready — click the camera screen or any hardware control</span>
         </span>
-        <span class="kbd"><span>Scroll</span> dials &nbsp;·&nbsp; <span>M</span> Menu &nbsp;·&nbsp; <span>T</span> Style &nbsp;·&nbsp; <span>Space</span> Shutter</span>
+        <span class="kbd"><span>Scroll</span> dials &nbsp;·&nbsp; <span>M</span> Menu &nbsp;·&nbsp; <span>L</span> Layout &nbsp;·&nbsp; <span>T</span> Theme &nbsp;·&nbsp; <span>Space</span> Shutter</span>
       </div>
 
       <video id="cam-video" playsinline muted autoplay style="position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:-9999px;top:0"></video>
@@ -2163,13 +2208,13 @@
     /* ── LOAD REAL C99 VOIDSONY WASM ENGINE ── */
     let wasm;
     try {
-      const resp = await fetch("./hui_menu.wasm?v=d8e927a8d1cd", { cache: "no-cache" });
+      const resp = await fetch("./hui_menu.wasm?v=15fc42048f93", { cache: "no-cache" });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const bytes = await resp.arrayBuffer();
       const mod = await WebAssembly.instantiate(bytes, {});
       wasm = mod.instance.exports;
     } catch (err) {
-      loadingEl.textContent = `Could not load hui_menu.wasm?v=d8e927a8d1cd (${err.message}). Serve this folder over HTTP.`;
+      loadingEl.textContent = `Could not load hui_menu.wasm?v=15fc42048f93 (${err.message}). Serve this folder over HTTP.`;
       return;
     }
 
@@ -2271,7 +2316,7 @@
 
     function pumpCameraFrame() {
       if (!camStream || camVideo.readyState < 2) return;
-      if (!wasm.hui_web_is_power_on() || wasm.hui_web_is_open() || wasm.hui_web_is_playback()) return;
+      if (wasm.hui_web_needs_live_bg ? !wasm.hui_web_needs_live_bg() : (!wasm.hui_web_is_power_on() || wasm.hui_web_is_open() || wasm.hui_web_is_playback())) return;
       const vw = camVideo.videoWidth;
       const vh = camVideo.videoHeight;
       if (!vw || !vh) return;
@@ -2321,6 +2366,92 @@
 
     const MODE_NAMES = ["M", "A", "S", "P", "1", "2", "3", "4"];
     const SMQ_NAMES = ["STILL", "MOVIE", "S&Q"];
+    const UI_LAYOUTS = [
+      { id: 0, name: "Standard",     accent: "#6ECFB0", hint: "Standard — Full-bleed 2×3 exposure matrix + 5-tab bottom dock" },
+      { id: 1, name: "Right-Thumb",  accent: "#66AAFF", hint: "Right-Thumb — Telephoto one-handed rail on right 40%, live viewfinder open on left 60%" },
+      { id: 2, name: "Direct Rings", accent: "#FFAA22", hint: "Direct Rings — 4 engraved mechanical stop barrels with per-ring LOCK / AUTO" },
+      { id: 3, name: "Cinema Home",  accent: "#EE4444", hint: "Cinema Home — 6 giant arm's-length status tiles + always-ready 1-tap bottom tape" },
+    ];
+    const layoutDrop = document.getElementById("layoutDrop");
+    const layoutDropBtn = document.getElementById("layoutDropBtn");
+    const layoutDropMenu = document.getElementById("layoutDropMenu");
+    const layoutDropName = document.getElementById("layoutDropName");
+    const layoutDropOpts = layoutDropMenu ? Array.from(layoutDropMenu.querySelectorAll(".ui-drop-opt")) : [];
+    let currentUiLayout = 0;
+    let layoutDropOpen = false;
+    let layoutDropFocusIdx = 0;
+
+    function setLayoutDropFocus(idx, moveDomFocus = false) {
+      const n = UI_LAYOUTS.length;
+      layoutDropFocusIdx = ((idx % n) + n) % n;
+      layoutDropOpts.forEach((opt, i) => {
+        opt.classList.toggle("focused", layoutDropOpen && i === layoutDropFocusIdx);
+      });
+      if (layoutDropMenu && layoutDropOpts[layoutDropFocusIdx]) {
+        layoutDropMenu.setAttribute("aria-activedescendant", layoutDropOpts[layoutDropFocusIdx].id);
+        if (moveDomFocus) layoutDropOpts[layoutDropFocusIdx].focus();
+      }
+    }
+
+    function openLayoutDrop(focusIdx = currentUiLayout, moveDomFocus = false) {
+      if (!layoutDrop || !layoutDropBtn) return;
+      closeUiDrop(false);
+      layoutDropOpen = true;
+      layoutDrop.classList.add("open");
+      layoutDropBtn.setAttribute("aria-expanded", "true");
+      setLayoutDropFocus(focusIdx, moveDomFocus);
+    }
+
+    function closeLayoutDrop(restoreFocus = false) {
+      if (!layoutDropOpen) return;
+      layoutDropOpen = false;
+      if (layoutDrop) layoutDrop.classList.remove("open");
+      if (layoutDropBtn) layoutDropBtn.setAttribute("aria-expanded", "false");
+      if (layoutDropMenu) layoutDropMenu.removeAttribute("aria-activedescendant");
+      layoutDropOpts.forEach((opt) => opt.classList.remove("focused"));
+      if (restoreFocus && layoutDropBtn) {
+        layoutDropBtn.focus();
+      } else if (layoutDrop && document.activeElement && layoutDrop.contains(document.activeElement)) {
+        document.activeElement.blur();
+      }
+    }
+
+    function updateUiLayoutDropdown(idx) {
+      const n = UI_LAYOUTS.length;
+      const clamped = Number.isInteger(idx) && idx >= 0 && idx < n ? idx : 0;
+      const curr = UI_LAYOUTS[clamped];
+      currentUiLayout = clamped;
+      if (layoutDrop) layoutDrop.style.setProperty("--style-accent", curr.accent);
+      if (layoutDropName) layoutDropName.textContent = curr.name;
+      if (layoutDropBtn) layoutDropBtn.dataset.hint = curr.hint;
+      layoutDropOpts.forEach((opt, i) => {
+        const isActive = i === clamped;
+        opt.classList.toggle("active", isActive);
+        opt.setAttribute("aria-selected", isActive ? "true" : "false");
+      });
+      if (layoutDropOpen) setLayoutDropFocus(clamped, false);
+    }
+
+    function setUiLayout(idx) {
+      const n = UI_LAYOUTS.length;
+      const target = ((idx % n) + n) % n;
+      dismissTryCue();
+      if (wasm && wasm.hui_web_set_layout) {
+        wasm.hui_web_set_layout(target);
+      }
+      const actual = wasm && wasm.hui_web_get_layout ? wasm.hui_web_get_layout() : target;
+      updateUiLayoutDropdown(actual);
+      present();
+      if (actual === target && UI_LAYOUTS[actual]) {
+        logEl.textContent = UI_LAYOUTS[actual].hint;
+      }
+    }
+
+    function stepUiLayout(delta) {
+      if (!delta) return;
+      setUiLayout(currentUiLayout + (delta > 0 ? 1 : -1));
+    }
+
     const UI_STYLES = [
       { id: 0, name: "Blue Void",   accent: "#66AAFF", hint: "Blue Void — Pitch-black Void with #66AAFF optical blue reticles" },
       { id: 1, name: "Orange Void", accent: "#FF6611", hint: "Orange Void — Pitch-black Void with #FF6611 cinnabar-orange reticles" },
@@ -2356,6 +2487,7 @@
 
     function openUiDrop(focusIdx = currentUiStyle, moveDomFocus = false) {
       if (!uiDrop || !uiDropBtn) return;
+      closeLayoutDrop(false);
       uiDropOpen = true;
       uiDrop.classList.add("open");
       uiDropBtn.setAttribute("aria-expanded", "true");
@@ -2447,6 +2579,12 @@
         const themeIdx = wasm.hui_web_get_theme();
         if (themeIdx !== currentUiStyle) {
           updateUiStyleDropdown(themeIdx);
+        }
+      }
+      if (wasm && wasm.hui_web_get_layout) {
+        const layoutIdx = wasm.hui_web_get_layout();
+        if (layoutIdx !== currentUiLayout) {
+          updateUiLayoutDropdown(layoutIdx);
         }
       }
     }
@@ -2730,10 +2868,47 @@
       present();
     });
 
+    // Wire Custom Obsidian Layout Dropdown
+    if (layoutDrop && layoutDropBtn && layoutDropMenu) {
+      layoutDropBtn.addEventListener("click", (e) => {
+        if (layoutDropOpen) closeLayoutDrop(e.detail === 0);
+        else openLayoutDrop(currentUiLayout, e.detail === 0);
+      });
+      layoutDropBtn.addEventListener("keydown", (e) => {
+        if (layoutDropOpen) return;
+        if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter") {
+          e.preventDefault();
+          e.stopPropagation();
+          openLayoutDrop(currentUiLayout, true);
+        }
+      });
+      layoutDropOpts.forEach((opt, idx) => {
+        opt.addEventListener("mouseenter", () => {
+          if (layoutDropOpen) setLayoutDropFocus(idx, false);
+        });
+        opt.addEventListener("click", (e) => {
+          setUiLayout(idx);
+          closeLayoutDrop(e.detail === 0);
+        });
+      });
+      function handleOutsideLayoutDrop(e) {
+        if (layoutDropOpen && !layoutDrop.contains(e.target)) closeLayoutDrop(false);
+      }
+      document.addEventListener("pointerdown", handleOutsideLayoutDrop);
+      document.addEventListener("click", handleOutsideLayoutDrop);
+    }
+
     // Wire Custom Obsidian UI Style Dropdown
     if (uiDrop && uiDropBtn && uiDropMenu) {
       uiDropBtn.addEventListener("click", (e) => {
-        if (uiDropOpen) {
+        if (layoutDropOpen) {
+        if (k === "Escape") { e.preventDefault(); closeLayoutDrop(true); return; }
+        if (k === "ArrowDown") { e.preventDefault(); setLayoutDropFocus(layoutDropFocusIdx + 1, true); return; }
+        if (k === "ArrowUp") { e.preventDefault(); setLayoutDropFocus(layoutDropFocusIdx - 1, true); return; }
+        if (k === "Enter") { e.preventDefault(); setUiLayout(layoutDropFocusIdx); closeLayoutDrop(true); return; }
+        if (k === "Tab") { closeLayoutDrop(false); return; }
+      }
+      if (uiDropOpen) {
           closeUiDrop(e.detail === 0);
         } else {
           openUiDrop(currentUiStyle, e.detail === 0);
@@ -2787,13 +2962,16 @@
     document.getElementById("btn-reset").addEventListener("click", () => {
       overflowMenu.classList.remove("show");
       closeUiDrop(false);
+      closeLayoutDrop(false);
       stopCamera();
       modeDialPos = 0;
       chk4444.checked = false;
       wasm.hui_web_set_rgba4444_preview(0);
       wasm.hui_web_init();
       if (wasm && wasm.hui_web_set_theme) wasm.hui_web_set_theme(0);
+      if (wasm && wasm.hui_web_set_layout) wasm.hui_web_set_layout(0);
       updateUiStyleDropdown(0);
+      updateUiLayoutDropdown(0);
       present();
     });
     document.getElementById("btn-bug").addEventListener("click", () => {
@@ -2808,6 +2986,13 @@
       const tgt = e.target;
       if (tgt && (tgt.tagName === "INPUT" || tgt.tagName === "TEXTAREA" || tgt.tagName === "SELECT" || tgt.isContentEditable)) return;
       const k = e.key;
+      if (layoutDropOpen) {
+        if (k === "Escape") { e.preventDefault(); closeLayoutDrop(true); return; }
+        if (k === "ArrowDown") { e.preventDefault(); setLayoutDropFocus(layoutDropFocusIdx + 1, true); return; }
+        if (k === "ArrowUp") { e.preventDefault(); setLayoutDropFocus(layoutDropFocusIdx - 1, true); return; }
+        if (k === "Enter") { e.preventDefault(); setUiLayout(layoutDropFocusIdx); closeLayoutDrop(true); return; }
+        if (k === "Tab") { closeLayoutDrop(false); return; }
+      }
       if (uiDropOpen) {
         if (k === "Escape") {
           e.preventDefault();
@@ -2854,6 +3039,9 @@
       else if (k === "v" || k === "V") wasm.hui_web_playback();
       else if (k === "t" || k === "T") {
         stepUiStyle(e.shiftKey ? -1 : 1);
+      }
+      else if (k === "l" || k === "L") {
+        stepUiLayout(e.shiftKey ? -1 : 1);
       }
       else if (k === "ArrowUp") wasm.hui_web_event(EVT.UP);
       else if (k === "ArrowDown") wasm.hui_web_event(EVT.DOWN);

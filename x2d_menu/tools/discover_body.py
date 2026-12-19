@@ -374,11 +374,22 @@ def discover_libobj(path: Path) -> dict[str, Any]:
     ins = list(MD.disasm(data[on_bmp:on_bmp + 32], on_bmp))
     grm_sing = next(int(i.op_str.lstrip("#"), 16) for i in ins if i.mnemonic == "bl")
 
-    # Known constant relative offsets inside Sony's libObj GRM class (verified across a1m2/a1/a7r5)
-    # Also verify by scanning around grm_sing + 0x3c0..0x580 for exact patterns!
+    # Anchor grm_set_freeze from grm_singleton and grm_set_visible/grm_present from
+    # exported GRM_fbrmRegisterDrawCompletionCb's internal callee (handles bodies whose
+    # GRM class omits one 0x24-byte helper before grm_set_visible, e.g. a6700).
     grm_frz = grm_sing + 0x3C0
-    grm_vis = grm_sing + 0x3FC
-    grm_prs = grm_sing + 0x560
+    reg_cb_va = dynsym["GRM_fbrmRegisterDrawCompletionCb"]
+    reg_bls = [
+        int(i.op_str.lstrip("#"), 16)
+        for i in MD.disasm(data[reg_cb_va:reg_cb_va + 40], reg_cb_va)
+        if i.mnemonic == "bl"
+    ]
+    assert len(reg_bls) >= 2 and reg_bls[0] == grm_sing, (
+        f"GRM_fbrmRegisterDrawCompletionCb mismatch at {reg_cb_va:#x}: {reg_bls}"
+    )
+    reg_cb = reg_bls[1]
+    grm_vis = reg_cb - 0x94
+    grm_prs = reg_cb + 0xD0
 
     # Verify grm_set_freeze starts with `ldr x0, [x0, #8]; b ...` and grm_present starts with `stp x29, x30; uxtb w1, w1`
     frz_ins = list(MD.disasm(data[grm_frz:grm_frz + 8], grm_frz))
@@ -522,10 +533,13 @@ def discover_body(body: R.BodySpec, fw_override: str | None = None) -> dict[str,
     nins = list(MD.disasm(idx.data[name_fn:name_fn + 0x48], name_fn))
     base_id = None
     got_addrs = []
+    stride = None
     pages: dict[str, int] = {}
     for i in nins:
         if i.mnemonic == "mov" and "#-" in i.op_str:
             base_id = int(i.op_str.split("#-")[1], 0)
+        elif i.mnemonic == "mov" and i.op_str.startswith("x2, #"):
+            stride = int(i.op_str.split("#")[1], 0)
         elif i.mnemonic == "adrp":
             r, imm = i.op_str.split(", ")
             pages[r] = int(imm.lstrip("#"), 16)
@@ -534,19 +548,34 @@ def discover_body(body: R.BodySpec, fw_override: str | None = None) -> dict[str,
             reg, off_v = parts[0].strip(), int(parts[1].strip().lstrip("#"), 0)
             if reg in pages:
                 got_addrs.append(pages[reg] + off_v)
-    assert base_id is not None and len(got_addrs) >= 3
-    vals = [idx.relocs.get(ga, struct.unpack_from("<Q", idx.data, idx.va_to_off(ga))[0]) for ga in got_addrs[:3]]
-    cnt_va, ent_va, str_va = vals
-    cnt = struct.unpack_from("<Q", idx.data, idx.va_to_off(cnt_va))[0]
-    ep_off = idx.va_to_off(ent_va)
+        elif i.mnemonic == "ret":
+            break
+    assert base_id is not None and len(got_addrs) >= 2
     api_id_to_name: dict[int, str] = {}
-    for k in range(cnt):
-        soff = struct.unpack_from("<i", idx.data, ep_off + k * 16 + 12)[0]
-        sva = str_va + soff
-        if 0 <= sva < idx.seg0_end:
-            end = idx.data.find(b"\x00", sva, sva + 120)
-            if end > sva:
-                api_id_to_name[base_id + k] = idx.data[sva:end].decode("ascii", "ignore")
+    if len(got_addrs) >= 3:
+        vals = [idx.relocs.get(ga, struct.unpack_from("<Q", idx.data, idx.va_to_off(ga))[0]) for ga in got_addrs[:3]]
+        cnt_va, ent_va, str_va = vals
+        cnt = struct.unpack_from("<Q", idx.data, idx.va_to_off(cnt_va))[0]
+        ep_off = idx.va_to_off(ent_va)
+        for k in range(cnt):
+            soff = struct.unpack_from("<i", idx.data, ep_off + k * 16 + 12)[0]
+            sva = str_va + soff
+            if 0 <= sva < idx.seg0_end:
+                end = idx.data.find(b"\x00", sva, sva + 120)
+                if end > sva:
+                    api_id_to_name[base_id + k] = idx.data[sva:end].decode("ascii", "ignore")
+    else:
+        assert stride is not None and stride >= 16, f"Missing table stride in name_fn {name_fn:#x}"
+        vals = [idx.relocs.get(ga, struct.unpack_from("<Q", idx.data, idx.va_to_off(ga))[0]) for ga in got_addrs[:2]]
+        cnt_va, tbl_va = vals
+        cnt = struct.unpack_from("<Q", idx.data, idx.va_to_off(cnt_va))[0]
+        for k in range(cnt):
+            ptr_va = tbl_va + k * stride + 8
+            sva = idx.relocs.get(ptr_va, struct.unpack_from("<Q", idx.data, idx.va_to_off(ptr_va))[0])
+            if 0 <= sva < idx.seg0_end:
+                end = idx.data.find(b"\x00", sva, sva + 120)
+                if end > sva:
+                    api_id_to_name[base_id + k] = idx.data[sva:end].decode("ascii", "ignore")
 
     # Map every model_api wrapper & its detail function by canonical name
     wrapper_by_name: dict[str, int] = {}
