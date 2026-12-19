@@ -290,6 +290,43 @@ void hui_draw_card_badge_pal(hui_surface_t *s, int x, int y, int slot_num, int r
 }
 
 void hui_draw_toggle_pill_pal(hui_surface_t *s, int x, int y, bool on, const hui_theme_colors_t *pal) {
+    /* Carbon: crisp machined 2px ON/OFF rocker switch (#FF6611 ON fill) */
+    if (pal && pal->alpha_left_bar) {
+        hui_rect_t box = {x, y, 88, 34};
+        hui_draw_panel(s, box, 2, pal->surface_well, on ? pal->accent : pal->border_bright, 1.0f);
+        hui_vline(s, x + 44, y + 1, 32, pal->border);
+        hui_rect_t left  = {x + 2,  y + 2, 41, 30};
+        hui_rect_t right = {x + 45, y + 2, 41, 30};
+        if (on) {
+            hui_fill_rect(s, right, pal->accent);
+            hui_draw_text_aligned(s, HUI_FONT_LABEL, left,  HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
+                                  pal->text_tertiary, "OFF", 0);
+            hui_draw_text_aligned(s, HUI_FONT_LABEL, right, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
+                                  pal->bg_canvas, "ON", 0);
+        } else {
+            hui_fill_rect(s, left, pal->surface_focus);
+            hui_rect_t bar = {left.x, left.y, 2, left.h};
+            hui_fill_rect(s, bar, pal->border_bright);
+            hui_draw_text_aligned(s, HUI_FONT_LABEL, left,  HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
+                                  pal->text_primary, "OFF", 0);
+            hui_draw_text_aligned(s, HUI_FONT_LABEL, right, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE,
+                                  pal->text_tertiary, "ON", 0);
+        }
+        return;
+    }
+
+    /* Lumen: rounded capsule switch (radius=14, green when ON, crisp circular knob) */
+    if (pal && pal->pill_dock) {
+        hui_rect_t track = {x + 26, y + 3, 60, 28};
+        uint32_t tr_bg = on ? pal->green : pal->surface_lift;
+        uint32_t tr_bd = on ? pal->green : pal->border_bright;
+        hui_draw_panel(s, track, 14, tr_bg, tr_bd, 1.0f);
+        float kx = on ? (float)(track.x + track.w - 14) : (float)(track.x + 14);
+        float ky = (float)(track.y + 14);
+        hui_fill_circle(s, kx, ky, 11.0f, pal->text_primary);
+        return;
+    }
+
     hui_rect_t box = {x, y, 88, 34};
     uint32_t bg = pal ? pal->surface_well : HUI_COL_SURFACE_WELL;
     uint32_t bd = pal ? pal->border_bright : HUI_COL_BORDER_BRIGHT;
@@ -297,18 +334,27 @@ void hui_draw_toggle_pill_pal(hui_surface_t *s, int x, int y, bool on, const hui
     uint32_t fg_lo = pal ? pal->text_tertiary : HUI_COL_TEXT_TERTIARY;
     uint32_t act_bg = pal ? pal->surface_focus : HUI_COL_SURFACE_FOCUS;
     uint32_t accent = pal ? pal->accent : HUI_COL_ACCENT;
+    uint32_t on_ink = (pal && pal->is_night_red) ? pal->bg_canvas :
+                      (pal && (pal->is_light || pal->crimson_dot)) ? 0xFFFFFFFFu :
+                      (pal ? pal->bg_canvas : 0xFF000000u);
 
-    hui_draw_panel(s, box, 2, bg, bd, 1.0f);
-    hui_vline(s, x + 44, y + 1, 32, pal ? pal->border : HUI_COL_BORDER);
+    int rad = (pal && pal->card_radius > 0) ? (pal->card_radius > 6 ? 6 : pal->card_radius) : 0;
+    hui_draw_panel(s, box, rad, bg, bd, 1.0f);
+    if (rad == 0) {
+        hui_vline(s, x + 44, y + 1, 32, pal ? pal->border : HUI_COL_BORDER);
+    }
 
-    hui_rect_t left  = {x + 1,  y + 1, 43, 32};
-    hui_rect_t right = {x + 45, y + 1, 42, 32};
+    hui_rect_t left  = {x + 2,  y + 2, 41, 30};
+    hui_rect_t right = {x + 45, y + 2, 41, 30};
+    int in_rad = rad > 2 ? (rad - 2) : 0;
     if (on) {
-        hui_fill_rect(s, right, accent);
+        if (in_rad > 0) hui_fill_round_rect(s, right, in_rad, accent);
+        else            hui_fill_rect(s, right, accent);
         hui_draw_text_aligned(s, HUI_FONT_LABEL, left,  HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE, fg_lo, "OFF", 0);
-        hui_draw_text_aligned(s, HUI_FONT_LABEL, right, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE, pal ? pal->bg_canvas : 0xFF000000u, "ON", 0);
+        hui_draw_text_aligned(s, HUI_FONT_LABEL, right, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE, on_ink, "ON", 0);
     } else {
-        hui_fill_rect(s, left, act_bg);
+        if (in_rad > 0) hui_fill_round_rect(s, left, in_rad, act_bg);
+        else            hui_fill_rect(s, left, act_bg);
         hui_draw_text_aligned(s, HUI_FONT_LABEL, left,  HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE, fg_hi, "OFF", 0);
         hui_draw_text_aligned(s, HUI_FONT_LABEL, right, HUI_ALIGN_CENTER, HUI_VALIGN_MIDDLE, fg_lo, "ON",  0);
     }

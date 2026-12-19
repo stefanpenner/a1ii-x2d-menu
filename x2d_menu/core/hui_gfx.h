@@ -79,6 +79,8 @@ void hui_fill_triangle_aa(hui_surface_t *s, float x0, float y0,
 /* Optical Monolith Signature Primitives */
 void hui_draw_spectral_filament(hui_surface_t *s, int x, int y, int w, int h,
                                 uint8_t alpha, bool night_red);
+void hui_draw_spectral_filament_pal(hui_surface_t *s, int x, int y, int w, int h,
+                                    uint8_t alpha, const hui_theme_colors_t *pal);
 void hui_draw_vernier_fader(hui_surface_t *s, hui_rect_t r, float norm01,
                             bool bipolar, int tick_count, bool active,
                             const hui_theme_colors_t *pal);

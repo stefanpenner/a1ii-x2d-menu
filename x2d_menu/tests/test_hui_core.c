@@ -90,8 +90,7 @@ static void test_ranges_and_clamping(void) {
             id == HUI_SET_PROFILES_MR ||
             id == HUI_SET_CONTROLS_DIALS ||
             id == HUI_SET_CONNECTIVITY ||
-            id == HUI_SET_CAMERA_SAFETY ||
-            id == HUI_SET_THEME) {
+            id == HUI_SET_CAMERA_SAFETY) {
             ASSERT_TRUE(!hui_setting_set(&st, (hui_setting_id_t)id, 1));
             continue;
         }
@@ -514,76 +513,364 @@ static void test_32in_hci_ergonomics_and_bounds(void) {
     ASSERT_EQ(st.picker_setting, HUI_SET_SHUTTER);
 }
 
+static bool col_is_neutral_grey(uint32_t c) {
+    uint32_t r = (c >> 16) & 0xFFu;
+    uint32_t g = (c >> 8)  & 0xFFu;
+    uint32_t b =  c        & 0xFFu;
+    return (r == g) && (g == b);
+}
+
+static bool col_is_darkroom_safe(uint32_t c) {
+    uint32_t g = (c >> 8) & 0xFFu;
+    uint32_t b =  c       & 0xFFu;
+    return (g <= 0x22u) && (b <= 0x11u);
+}
+
+static void assert_fb_darkroom_safe(const uint32_t *fb) {
+    int violations = 0;
+    for (int i = 0; i < HUI_WIDTH * HUI_HEIGHT; ++i) {
+        if (!col_is_darkroom_safe(fb[i])) {
+            violations++;
+        }
+    }
+    ASSERT_EQ(violations, 0);
+}
+
+static void assert_palette_valid(const hui_theme_colors_t *p) {
+    ASSERT_TRUE(p != NULL);
+    /* Every channel of every palette field must be exact 4-bit RGBA4444 */
+    ASSERT_TRUE(col_is_rgba4444_exact(p->bg_canvas));
+    ASSERT_TRUE(col_is_rgba4444_exact(p->bg_chrome));
+    ASSERT_TRUE(col_is_rgba4444_exact(p->bg_hist));
+    ASSERT_TRUE(col_is_rgba4444_exact(p->surface));
+    ASSERT_TRUE(col_is_rgba4444_exact(p->surface_lift));
+    ASSERT_TRUE(col_is_rgba4444_exact(p->surface_focus));
+    ASSERT_TRUE(col_is_rgba4444_exact(p->surface_press));
+    ASSERT_TRUE(col_is_rgba4444_exact(p->surface_well));
+    ASSERT_TRUE(col_is_rgba4444_exact(p->border));
+    ASSERT_TRUE(col_is_rgba4444_exact(p->border_subtle));
+    ASSERT_TRUE(col_is_rgba4444_exact(p->border_bright));
+    ASSERT_TRUE(col_is_rgba4444_exact(p->accent));
+    ASSERT_TRUE(col_is_rgba4444_exact(p->accent_dim));
+    ASSERT_TRUE(col_is_rgba4444_exact(p->text_primary));
+    ASSERT_TRUE(col_is_rgba4444_exact(p->text_second));
+    ASSERT_TRUE(col_is_rgba4444_exact(p->text_tertiary));
+    ASSERT_TRUE(col_is_rgba4444_exact(p->green));
+    ASSERT_TRUE(col_is_rgba4444_exact(p->green_bg));
+    ASSERT_TRUE(col_is_rgba4444_exact(p->amber));
+    ASSERT_TRUE(col_is_rgba4444_exact(p->amber_bg));
+    ASSERT_TRUE(col_is_rgba4444_exact(p->teal));
+    ASSERT_TRUE(col_is_rgba4444_exact(p->teal_bg));
+    ASSERT_TRUE(col_is_rgba4444_exact(p->red));
+    ASSERT_TRUE(col_is_rgba4444_exact(p->red_bg));
+    ASSERT_TRUE(col_is_rgba4444_exact(p->toast_bg));
+
+    if (p->is_night_red) {
+        /* STRICT NIGHT-VISION RULE: G <= 0x22 && B <= 0x11 on EVERY field */
+        ASSERT_TRUE(col_is_darkroom_safe(p->bg_canvas));
+        ASSERT_TRUE(col_is_darkroom_safe(p->bg_chrome));
+        ASSERT_TRUE(col_is_darkroom_safe(p->bg_hist));
+        ASSERT_TRUE(col_is_darkroom_safe(p->surface));
+        ASSERT_TRUE(col_is_darkroom_safe(p->surface_lift));
+        ASSERT_TRUE(col_is_darkroom_safe(p->surface_focus));
+        ASSERT_TRUE(col_is_darkroom_safe(p->surface_press));
+        ASSERT_TRUE(col_is_darkroom_safe(p->surface_well));
+        ASSERT_TRUE(col_is_darkroom_safe(p->border));
+        ASSERT_TRUE(col_is_darkroom_safe(p->border_subtle));
+        ASSERT_TRUE(col_is_darkroom_safe(p->border_bright));
+        ASSERT_TRUE(col_is_darkroom_safe(p->accent));
+        ASSERT_TRUE(col_is_darkroom_safe(p->accent_dim));
+        ASSERT_TRUE(col_is_darkroom_safe(p->text_primary));
+        ASSERT_TRUE(col_is_darkroom_safe(p->text_second));
+        ASSERT_TRUE(col_is_darkroom_safe(p->text_tertiary));
+        ASSERT_TRUE(col_is_darkroom_safe(p->green));
+        ASSERT_TRUE(col_is_darkroom_safe(p->green_bg));
+        ASSERT_TRUE(col_is_darkroom_safe(p->amber));
+        ASSERT_TRUE(col_is_darkroom_safe(p->amber_bg));
+        ASSERT_TRUE(col_is_darkroom_safe(p->teal));
+        ASSERT_TRUE(col_is_darkroom_safe(p->teal_bg));
+        ASSERT_TRUE(col_is_darkroom_safe(p->red));
+        ASSERT_TRUE(col_is_darkroom_safe(p->red_bg));
+        ASSERT_TRUE(col_is_darkroom_safe(p->toast_bg));
+    } else {
+        /* ZERO blue cast in any neutral surface or grey text/border */
+        ASSERT_TRUE(col_is_neutral_grey(p->bg_canvas));
+        ASSERT_TRUE(col_is_neutral_grey(p->bg_chrome));
+        ASSERT_TRUE(col_is_neutral_grey(p->bg_hist));
+        ASSERT_TRUE(col_is_neutral_grey(p->surface));
+        ASSERT_TRUE(col_is_neutral_grey(p->surface_lift));
+        ASSERT_TRUE(col_is_neutral_grey(p->surface_focus));
+        ASSERT_TRUE(col_is_neutral_grey(p->surface_press));
+        ASSERT_TRUE(col_is_neutral_grey(p->surface_well));
+        ASSERT_TRUE(col_is_neutral_grey(p->border));
+        ASSERT_TRUE(col_is_neutral_grey(p->border_subtle));
+        ASSERT_TRUE(col_is_neutral_grey(p->border_bright));
+        ASSERT_TRUE(col_is_neutral_grey(p->text_primary));
+        ASSERT_TRUE(col_is_neutral_grey(p->text_second));
+        ASSERT_TRUE(col_is_neutral_grey(p->text_tertiary));
+        ASSERT_TRUE(col_is_neutral_grey(p->toast_bg));
+    }
+}
+
 static void test_themes_and_render_smoke(void) {
     static uint32_t fb[HUI_WIDTH * HUI_HEIGHT];
     hui_state_t st;
     hui_state_init(&st, NULL);
 
-    /* Obsidian Void is the sole default theme; UI Theme option removed from all menus */
-    const hui_theme_colors_t *p0 = hui_theme_palette(HUI_THEME_OBSIDIAN);
-    const hui_theme_colors_t *p1 = hui_theme_palette(HUI_THEME_SUNLIGHT);
-    const hui_theme_colors_t *p2 = hui_theme_palette(HUI_THEME_NIGHT_RED);
-    ASSERT_EQ((int)p0->bg_canvas, (int)0xFF000000u);
-    ASSERT_EQ((int)p0->bg_chrome, (int)0xFF000000u);
-    ASSERT_EQ((int)p0->surface,   (int)0xFF000000u);
-    ASSERT_TRUE(col_is_rgba4444_exact(p0->bg_canvas));
-    ASSERT_TRUE(col_is_rgba4444_exact(p0->surface));
-    ASSERT_TRUE(col_is_rgba4444_exact(p0->surface_focus));
-    ASSERT_TRUE(col_is_rgba4444_exact(p0->accent));
-    ASSERT_TRUE(col_is_rgba4444_exact(p0->text_second));
-    ASSERT_TRUE(p0 == p1 && p0 == p2);
-    ASSERT_TRUE(!p0->is_night_red);
-    ASSERT_EQ(hui_setting_count(HUI_SET_THEME), 1);
+    /* 9 Distinct Brand-Free Camera UI Design Languages:
+     * Signal, Studio, Lumen, Void, Carbon, Darkroom, Paper, Void Paper, Void Blue */
+    ASSERT_EQ(HUI_THEME_COUNT, 9);
+    ASSERT_EQ(HUI_THEME_OBSIDIAN,  HUI_THEME_SIGNAL);
+    ASSERT_EQ(HUI_THEME_SUNLIGHT,  HUI_THEME_PAPER);
+    ASSERT_EQ(HUI_THEME_NIGHT_RED, HUI_THEME_DARKROOM);
+
+    const hui_theme_colors_t *pals[HUI_THEME_COUNT];
+    for (int i = 0; i < HUI_THEME_COUNT; ++i) {
+        pals[i] = hui_theme_palette((hui_theme_t)i);
+        assert_palette_valid(pals[i]);
+        ASSERT_EQ(pals[i]->id, i);
+        ASSERT_EQ(pals[i]->is_night_red, (i == HUI_THEME_DARKROOM));
+        ASSERT_EQ(pals[i]->is_light,     (i == HUI_THEME_PAPER));
+    }
+    for (int i = 0; i < HUI_THEME_COUNT; ++i) {
+        for (int j = i + 1; j < HUI_THEME_COUNT; ++j) {
+            ASSERT_TRUE(pals[i] != pals[j]);
+        }
+    }
+    ASSERT_TRUE(hui_theme_palette((hui_theme_t)99) == pals[HUI_THEME_SIGNAL]);
+
+    const hui_theme_colors_t *p_signal   = pals[HUI_THEME_SIGNAL];
+    const hui_theme_colors_t *p_studio   = pals[HUI_THEME_STUDIO];
+    const hui_theme_colors_t *p_lumen    = pals[HUI_THEME_LUMEN];
+    const hui_theme_colors_t *p_void     = pals[HUI_THEME_VOID];
+    const hui_theme_colors_t *p_carbon   = pals[HUI_THEME_CARBON];
+    const hui_theme_colors_t *p_darkroom = pals[HUI_THEME_DARKROOM];
+    const hui_theme_colors_t *p_paper      = pals[HUI_THEME_PAPER];
+    const hui_theme_colors_t *p_void_paper = pals[HUI_THEME_VOID_PAPER];
+    const hui_theme_colors_t *p_void_blue  = pals[HUI_THEME_VOID_BLUE];
+
+    /* Structural design language tokens */
+    ASSERT_EQ(p_signal->card_radius, 0);
+    ASSERT_EQ(p_signal->tile_inset, 0);
+    ASSERT_TRUE(!p_signal->center_tiles && !p_signal->pill_dock && !p_signal->reticle_focus &&
+                !p_signal->caret_ruler && p_signal->crimson_dot && !p_signal->alpha_left_bar);
+    ASSERT_EQ((int)p_signal->accent, (int)0xFFEE2222u);
+
+    ASSERT_EQ(p_studio->card_radius, 6);
+    ASSERT_EQ(p_studio->tile_inset, 5);
+    ASSERT_TRUE(p_studio->center_tiles && !p_studio->pill_dock && !p_studio->reticle_focus &&
+                !p_studio->caret_ruler && !p_studio->crimson_dot && !p_studio->alpha_left_bar);
+    ASSERT_EQ((int)p_studio->accent, (int)0xFFFFAA22u);
+
+    ASSERT_EQ(p_lumen->card_radius, 12);
+    ASSERT_EQ(p_lumen->tile_inset, 5);
+    ASSERT_TRUE(p_lumen->center_tiles && p_lumen->pill_dock && !p_lumen->reticle_focus &&
+                p_lumen->caret_ruler && !p_lumen->crimson_dot && !p_lumen->alpha_left_bar);
+    ASSERT_EQ((int)p_lumen->accent, (int)0xFFFFDD22u);
+    ASSERT_EQ((int)p_lumen->green,  (int)0xFF33CC66u);
+
+    ASSERT_EQ(p_void->card_radius, 0);
+    ASSERT_EQ(p_void->tile_inset, 0);
+    ASSERT_TRUE(!p_void->center_tiles && !p_void->pill_dock && p_void->reticle_focus &&
+                !p_void->caret_ruler && !p_void->crimson_dot && !p_void->alpha_left_bar);
+    ASSERT_EQ((int)p_void->accent, (int)0xFFFFFFFFu);
+
+    ASSERT_EQ(p_carbon->card_radius, 2);
+    ASSERT_EQ(p_carbon->tile_inset, 3);
+    ASSERT_TRUE(!p_carbon->center_tiles && !p_carbon->pill_dock && !p_carbon->reticle_focus &&
+                !p_carbon->caret_ruler && !p_carbon->crimson_dot && p_carbon->alpha_left_bar);
+    ASSERT_EQ((int)p_carbon->accent, (int)0xFFFF6611u);
+    ASSERT_EQ((int)p_carbon->accent_dim, (int)0xFF331100u);
+
+    /* Darkroom: Zero-White Optical Safelight / Astro Night Vision */
+    ASSERT_EQ(p_darkroom->card_radius, 0);
+    ASSERT_EQ(p_darkroom->tile_inset, 0);
+    ASSERT_TRUE(p_darkroom->is_night_red && !p_darkroom->is_light);
+    ASSERT_TRUE(!p_darkroom->center_tiles && !p_darkroom->pill_dock && p_darkroom->reticle_focus &&
+                !p_darkroom->caret_ruler && !p_darkroom->crimson_dot && !p_darkroom->alpha_left_bar);
+    ASSERT_EQ((int)p_darkroom->accent, (int)0xFFFF2211u);
+    ASSERT_EQ((int)p_darkroom->text_primary, (int)0xFFEE2211u);
+
+    /* Paper: High-Contrast Matte Daylight Light Mode */
+    ASSERT_EQ(p_paper->card_radius, 4);
+    ASSERT_EQ(p_paper->tile_inset, 5);
+    ASSERT_TRUE(!p_paper->is_night_red && p_paper->is_light);
+    ASSERT_TRUE(!p_paper->center_tiles && !p_paper->pill_dock && !p_paper->reticle_focus &&
+                !p_paper->caret_ruler && p_paper->crimson_dot && !p_paper->alpha_left_bar);
+    ASSERT_EQ((int)p_paper->bg_canvas, (int)0xFFEEEEEEu);
+    ASSERT_EQ((int)p_paper->surface, (int)0xFFFFFFFFu);
+    ASSERT_EQ((int)p_paper->text_primary, (int)0xFF000000u);
+    ASSERT_EQ((int)p_paper->accent, (int)0xFFEE3322u);
+
+    /* Void Paper: Obsidian Dark-Polarity Twin of Paper */
+    ASSERT_EQ(p_void_paper->card_radius, 4);
+    ASSERT_EQ(p_void_paper->tile_inset, 5);
+    ASSERT_TRUE(!p_void_paper->is_night_red && !p_void_paper->is_light);
+    ASSERT_TRUE(!p_void_paper->center_tiles && !p_void_paper->pill_dock && !p_void_paper->reticle_focus &&
+                !p_void_paper->caret_ruler && p_void_paper->crimson_dot && !p_void_paper->alpha_left_bar);
+    ASSERT_EQ((int)p_void_paper->bg_canvas, (int)0xFF000000u);
+    ASSERT_EQ((int)p_void_paper->surface, (int)0xFF111111u);
+    ASSERT_EQ((int)p_void_paper->text_primary, (int)0xFFFFFFFFu);
+    ASSERT_EQ((int)p_void_paper->accent, (int)0xFFEE3322u);
+
+    /* Void Blue: Pure Achromatic Void + #66AAFF Optical Blue Reticles */
+    ASSERT_EQ(p_void_blue->card_radius, 0);
+    ASSERT_EQ(p_void_blue->tile_inset, 0);
+    ASSERT_TRUE(!p_void_blue->is_night_red && !p_void_blue->is_light);
+    ASSERT_TRUE(!p_void_blue->center_tiles && !p_void_blue->pill_dock && p_void_blue->reticle_focus &&
+                !p_void_blue->caret_ruler && !p_void_blue->crimson_dot && !p_void_blue->alpha_left_bar);
+    ASSERT_EQ((int)p_void_blue->bg_canvas, (int)0xFF000000u);
+    ASSERT_EQ((int)p_void_blue->accent, (int)0xFF66AAFFu);
+    ASSERT_EQ((int)p_void_blue->teal, (int)0xFF66AAFFu);
+
+    /* HUI_SET_THEME ("UI STYLE") wiring: count=9, brand-free options, L3 Display Pro row 0, Brightness inline, FIND */
+    ASSERT_STR_EQ(hui_setting_title(HUI_SET_THEME), "UI STYLE");
+    ASSERT_EQ(hui_setting_count(HUI_SET_THEME), 9);
+    hui_option_item_t t_opts[10];
+    ASSERT_EQ(hui_setting_get_options(HUI_SET_THEME, t_opts, 10), 9);
+    ASSERT_STR_EQ(t_opts[0].title, "Signal");
+    ASSERT_STR_EQ(t_opts[0].desc,  "Crimson · Hairline");
+    ASSERT_STR_EQ(t_opts[1].title, "Studio");
+    ASSERT_STR_EQ(t_opts[1].desc,  "Amber · Floating");
+    ASSERT_STR_EQ(t_opts[2].title, "Lumen");
+    ASSERT_STR_EQ(t_opts[2].desc,  "Yellow · Squircle");
+    ASSERT_STR_EQ(t_opts[3].title, "Void");
+    ASSERT_STR_EQ(t_opts[3].desc,  "Mono · Reticle");
+    ASSERT_STR_EQ(t_opts[4].title, "Carbon");
+    ASSERT_STR_EQ(t_opts[4].desc,  "Orange · Grid");
+    ASSERT_STR_EQ(t_opts[5].title, "Darkroom");
+    ASSERT_STR_EQ(t_opts[5].desc,  "Safelight · Night");
+    ASSERT_STR_EQ(t_opts[6].title, "Paper");
+    ASSERT_STR_EQ(t_opts[6].desc,  "Daylight · Matte");
+
+    /* Verify zero third-party brand names in theme names/subtitles */
+    for (int i = 0; i < 7; ++i) {
+        ASSERT_TRUE(strstr(t_opts[i].title, "Leica") == NULL && strstr(t_opts[i].desc, "Leica") == NULL);
+        ASSERT_TRUE(strstr(t_opts[i].title, "Hasselblad") == NULL && strstr(t_opts[i].desc, "Hasselblad") == NULL);
+        ASSERT_TRUE(strstr(t_opts[i].title, "Apple") == NULL && strstr(t_opts[i].desc, "Apple") == NULL);
+        ASSERT_TRUE(strstr(t_opts[i].title, "Sony") == NULL && strstr(t_opts[i].desc, "Sony") == NULL);
+    }
 
     hui_l3_item_t disp_items[HUI_MAX_L3_ROWS];
     int dcnt = hui_l3_sheet_get_items(&st, HUI_L3_DISPLAY_PRO, disp_items, HUI_MAX_L3_ROWS);
-    ASSERT_TRUE(dcnt >= 4);
-    for (int i = 0; i < dcnt; ++i) {
-        ASSERT_TRUE(disp_items[i].setting_id != HUI_SET_THEME);
-    }
+    ASSERT_TRUE(dcnt >= 5);
+    ASSERT_EQ(disp_items[0].setting_id, HUI_SET_THEME);
+
     hui_inline_ctrl_t b_inl[HUI_MAX_INLINE];
     int bcnt = hui_setting_get_inline_ctrls(HUI_SET_BRIGHTNESS, b_inl, HUI_MAX_INLINE);
+    bool has_theme_inline = false;
     for (int i = 0; i < bcnt; ++i) {
-        ASSERT_TRUE(b_inl[i].setting_id != HUI_SET_THEME);
+        if (b_inl[i].setting_id == HUI_SET_THEME) has_theme_inline = true;
     }
+    ASSERT_TRUE(has_theme_inline);
 
-    for (int t = 0; t < HUI_TAB_COUNT; ++t) {
-        hui_switch_tab(&st, (hui_tab_t)t);
+    hui_find_item_t hw_find[HUI_MAX_FIND_ITEMS];
+    int hw_cnt = hui_find_get_items(HUI_FIND_HARDWARE, hw_find, HUI_MAX_FIND_ITEMS);
+    bool has_theme_find = false;
+    for (int i = 0; i < hw_cnt; ++i) {
+        if (hw_find[i].target_setting == HUI_SET_THEME) {
+            has_theme_find = true;
+            ASSERT_STR_EQ(hw_find[i].subtitle, "Signal / Studio / Lumen / Void / Carbon / Darkroom / Paper / Void Paper / Blue Void");
+        }
+    }
+    ASSERT_TRUE(has_theme_find);
+
+    /* Smoke-render all 7 themes across L0, L1, L2 scale, L2 options, L3 sheet, Hub, and WB pad.
+     * For Darkroom, also verify ZERO leaked white/blue/green pixels across every full 640x480 frame! */
+    for (int th = 0; th < HUI_THEME_COUNT; ++th) {
+        bool check_darkroom = (th == HUI_THEME_DARKROOM);
+        hui_state_init(&st, NULL);
+        hui_setting_set(&st, HUI_SET_THEME, th);
+        ASSERT_EQ(st.cam.theme_idx, th);
+
+        for (int t = 0; t < HUI_TAB_COUNT; ++t) {
+            hui_switch_tab(&st, (hui_tab_t)t);
+            hui_render(&st, fb);
+            ASSERT_EQ((int)(fb[0] >> 24), 0xFF);
+            if (check_darkroom) assert_fb_darkroom_safe(fb);
+        }
+
+        hui_open_hub(&st);
         hui_render(&st, fb);
-        ASSERT_EQ((int)(fb[0] >> 24), 0xFF);
+        ASSERT_EQ((int)(fb[HUI_WIDTH * 200 + 200] >> 24), 0xFF);
+        if (check_darkroom) assert_fb_darkroom_safe(fb);
+
+        hui_open_setting_modal(&st, HUI_SET_SHUTTER);
+        hui_render(&st, fb);
+        ASSERT_EQ((int)(fb[HUI_WIDTH * 200 + 320] >> 24), 0xFF);
+        if (check_darkroom) assert_fb_darkroom_safe(fb);
+
+        hui_open_setting_modal(&st, HUI_SET_EV_COMP);
+        hui_render(&st, fb);
+        ASSERT_EQ((int)(fb[HUI_WIDTH * 120 + (HUI_WIDTH * 3) / 4] >> 24), 0xFF);
+        if (check_darkroom) assert_fb_darkroom_safe(fb);
+
+        hui_open_setting_modal(&st, HUI_SET_THEME);
+        hui_render(&st, fb);
+        ASSERT_EQ((int)(fb[HUI_WIDTH * 200 + 200] >> 24), 0xFF);
+        if (check_darkroom) assert_fb_darkroom_safe(fb);
+
+        hui_open_setting_modal(&st, HUI_SET_SUBJECT_REC);
+        hui_render(&st, fb);
+        ASSERT_EQ((int)(fb[HUI_WIDTH * 200 + 200] >> 24), 0xFF);
+        if (check_darkroom) assert_fb_darkroom_safe(fb);
+
+        hui_open_setting_modal(&st, HUI_SET_WHITE_BALANCE);
+        hui_render(&st, fb);
+        ASSERT_EQ((int)(fb[HUI_WIDTH * 200 + (HUI_WIDTH * 4) / 5] >> 24), 0xFF);
+        if (check_darkroom) assert_fb_darkroom_safe(fb);
+        st.wb_tint_view = true;
+        hui_render(&st, fb);
+        ASSERT_EQ((int)(fb[HUI_WIDTH * 240 + 200] >> 24), 0xFF);
+        if (check_darkroom) assert_fb_darkroom_safe(fb);
+        st.wb_tint_view = false;
+
+        hui_open_setting_modal(&st, HUI_SET_STORAGE_INFO);
+        hui_render(&st, fb);
+        ASSERT_EQ((int)(fb[HUI_WIDTH * 200 + 160] >> 24), 0xFF);
+        if (check_darkroom) assert_fb_darkroom_safe(fb);
+
+        hui_open_l3_sheet(&st, HUI_L3_DISPLAY_PRO, false);
+        hui_render(&st, fb);
+        ASSERT_EQ((int)(fb[HUI_WIDTH * 240 + (HUI_WIDTH / 2)] >> 24), 0xFF);
+        if (check_darkroom) assert_fb_darkroom_safe(fb);
+
+        hui_open_l3_sheet(&st, HUI_L3_VIDEO_LOG_OPTICS, false);
+        hui_render(&st, fb);
+        ASSERT_EQ((int)(fb[HUI_WIDTH * 240 + (HUI_WIDTH / 2)] >> 24), 0xFF);
+        if (check_darkroom) assert_fb_darkroom_safe(fb);
+
+        hui_open_profiles(&st);
+        hui_render(&st, fb);
+        ASSERT_EQ((int)(fb[HUI_WIDTH * 240 + 200] >> 24), 0xFF);
+        if (check_darkroom) assert_fb_darkroom_safe(fb);
+
+        hui_open_find(&st, HUI_FIND_HARDWARE);
+        hui_render(&st, fb);
+        ASSERT_EQ((int)(fb[HUI_WIDTH * 240 + 200] >> 24), 0xFF);
+        if (check_darkroom) assert_fb_darkroom_safe(fb);
+
+        hui_state_set_overlay(&st, false);
+        hui_render(&st, fb);
+        ASSERT_EQ((int)fb[0], 0);
+        st.l0_mode = HUI_L0_FULL;
+        hui_render_l0_hud(&st, fb);
+        hui_rect_t rb = hui_layout_l0_ribbon_pill(0);
+        ASSERT_EQ((int)(fb[HUI_WIDTH * (rb.y + rb.h / 2) + (rb.x + rb.w / 2)] >> 24), 0xFF);
+        if (check_darkroom) assert_fb_darkroom_safe(fb);
+        st.l0_mode = HUI_L0_MINIMAL;
+        hui_render(&st, fb);
+        hui_render_l0_hud(&st, fb);
+        if (check_darkroom) assert_fb_darkroom_safe(fb);
     }
 
-    /* Smoke render Hub, EV Histogram, WB Temp + Tint Pad, Storage RO, L3 Paginated Table, L0 HUD + Speed-Edit */
-    hui_open_hub(&st);
-    hui_render(&st, fb);
-    ASSERT_EQ((int)(fb[HUI_WIDTH * 200 + 200] >> 24), 0xFF);
-
-    hui_open_setting_modal(&st, HUI_SET_EV_COMP);
-    hui_render(&st, fb);
-    ASSERT_EQ((int)(fb[HUI_WIDTH * 120 + (HUI_WIDTH * 3) / 4] >> 24), 0xFF);
-
-    hui_open_setting_modal(&st, HUI_SET_WHITE_BALANCE);
-    hui_render(&st, fb);
-    ASSERT_EQ((int)(fb[HUI_WIDTH * 200 + (HUI_WIDTH * 4) / 5] >> 24), 0xFF);
-    st.wb_tint_view = true;
-    hui_render(&st, fb);
-    ASSERT_EQ((int)(fb[HUI_WIDTH * 240 + 200] >> 24), 0xFF);
-    st.wb_tint_view = false;
-
-    hui_open_setting_modal(&st, HUI_SET_STORAGE_INFO);
-    hui_render(&st, fb);
-    ASSERT_EQ((int)(fb[HUI_WIDTH * 200 + 160] >> 24), 0xFF);
-
-    hui_open_l3_sheet(&st, HUI_L3_VIDEO_LOG_OPTICS, false);
-    hui_render(&st, fb);
-    ASSERT_EQ((int)(fb[HUI_WIDTH * 240 + (HUI_WIDTH / 2)] >> 24), 0xFF);
-
-    /* Bit-exact proof: hui_render_clipped() must match full hui_render() across all 307,200 pixels */
-    {
+    /* Bit-exact proof: hui_render_clipped() must match full hui_render() across ALL 7 themes! */
+    for (int th = 0; th < HUI_THEME_COUNT; ++th) {
         static uint32_t fb_partial[HUI_WIDTH * HUI_HEIGHT];
         static uint32_t fb_full[HUI_WIDTH * HUI_HEIGHT];
         hui_state_t ps;
         hui_state_init(&ps, NULL);
+        hui_setting_set(&ps, HUI_SET_THEME, th);
         hui_render(&ps, fb_partial);
 
         /* 1) L1 single-tile dial scrub */
@@ -617,15 +904,6 @@ static void test_themes_and_render_smoke(void) {
         hui_render(&ps, fb_full);
         ASSERT_EQ(memcmp(fb_partial, fb_full, sizeof(fb_full)), 0);
     }
-
-    hui_state_set_overlay(&st, false);
-    hui_render(&st, fb);
-    ASSERT_EQ((int)fb[0], 0);
-    st.l0_mode = HUI_L0_FULL;
-    hui_render_l0_hud(&st, fb);
-    ASSERT_TRUE(!st.speed_edit_active);
-    hui_rect_t rb = hui_layout_l0_ribbon_pill(0);
-    ASSERT_EQ((int)(fb[HUI_WIDTH * (rb.y + rb.h / 2) + (rb.x + rb.w / 2)] >> 24), 0xFF);
 }
 
 static void test_scale_major_tick_snap_and_aperture_bounds(void) {
@@ -684,6 +962,37 @@ static void test_scale_major_tick_snap_and_aperture_bounds(void) {
     ASSERT_EQ(st.drag_px_accum, 0);
 }
 
+static void test_l3_no_clipped_segments_or_descs(void) {
+    hui_state_t st;
+    hui_state_init(&st, NULL);
+    /* Wide 4-option USB Connection and 5-option UI Style MUST use spacious ‹ Value › stepper */
+    hui_rect_t ctrl = hui_layout_l3_ctrl_col(0, 4);
+    ASSERT_TRUE(!hui_l3_use_segmented(HUI_SET_USB_MODE, ctrl.w));
+    ASSERT_TRUE(!hui_l3_use_segmented(HUI_SET_THEME, ctrl.w));
+    /* Compact 2-option Power Off Temp ("Standard" / "High") cleanly uses segmented bar */
+    ASSERT_TRUE(hui_l3_use_segmented(HUI_SET_AUTO_PWR_TEMP, ctrl.w));
+
+    /* Every L3 sheet's segmented options must fit comfortably without clipping */
+    for (int s = 1; s < HUI_L3_COUNT; ++s) {
+        hui_l3_item_t items[HUI_MAX_L3_ROWS];
+        int n = hui_l3_sheet_get_items(&st, (hui_l3_sheet_t)s, items, HUI_MAX_L3_ROWS);
+        for (int i = 0; i < n; ++i) {
+            if (items[i].kind != HUI_L3_ITEM_SETTING) continue;
+            hui_setting_id_t sid = items[i].setting_id;
+            if (!hui_setting_is_toggle(sid) && !hui_setting_is_l3_fader(sid) &&
+                hui_l3_use_segmented(sid, ctrl.w)) {
+                int cnt = hui_setting_count(sid);
+                int seg_w = ctrl.w / cnt;
+                for (int o = 0; o < cnt; ++o) {
+                    char lbl[32];
+                    hui_setting_format_index(sid, o, lbl, (int)sizeof(lbl));
+                    ASSERT_TRUE(hui_text_width(HUI_FONT_LABEL, lbl, 0) <= seg_w - 16);
+                }
+            }
+        }
+    }
+}
+
 int main(void) {
     test_ranges_and_clamping();
     test_l0_modes_speed_edit_and_unwind();
@@ -693,6 +1002,7 @@ int main(void) {
     test_32in_hci_ergonomics_and_bounds();
     test_themes_and_render_smoke();
     test_scale_major_tick_snap_and_aperture_bounds();
+    test_l3_no_clipped_segments_or_descs();
 
     printf("HUI Optical Monolith Unit Tests: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail == 0 ? 0 : 1;

@@ -1,6 +1,9 @@
 pub mod updater;
 
-use crate::emu::{Emulator, HuiEvt, EMU_HEIGHT, EMU_WIDTH};
+use crate::emu::{
+    Emulator, HuiEvt, EMU_HEIGHT, EMU_WIDTH, THEME_ACCENTS, THEME_COUNT, THEME_NAMES,
+    THEME_SUBTITLES,
+};
 use crate::installer::{Action, InstallerBridge};
 use std::cell::RefCell;
 use std::ffi::OsStr;
@@ -51,6 +54,21 @@ const LCD_X: i32 = RIG_X + MON_RX + 8; // 68
 const LCD_Y: i32 = RIG_Y + MON_RY + 8; // 206
 const LCD_W: i32 = 464;
 const LCD_H: i32 = 348;
+
+const THEME_DROP_RECT: RECT = RECT {
+    left: 256,
+    top: TOP_H + 7,
+    right: 444,
+    bottom: TOP_H + 31,
+};
+const THEME_MENU_RECT: RECT = RECT {
+    left: 234,
+    top: TOP_H + 34,
+    right: 462,
+    bottom: TOP_H + 314,
+};
+const THEME_MENU_PAD_Y: i32 = 5;
+const THEME_MENU_ROW_H: i32 = 30;
 
 const TIMER_ID: usize = 1;
 
@@ -227,6 +245,9 @@ struct WinState {
     has_interacted: bool,
     log_expanded: bool,
     dragging_lcd: bool,
+    theme_menu_open: bool,
+    theme_drop_hovered: bool,
+    theme_menu_hover: Option<usize>,
     hover_idx: Option<usize>,
     pressed_idx: Option<usize>,
     tracking_mouse: bool,
@@ -238,6 +259,7 @@ struct WinState {
     font_cta: HFONT,
     font_ui: HFONT,
     font_hw: HFONT,
+    font_menu_bold: HFONT,
     font_small: HFONT,
     font_mono: HFONT,
     last_log_count: usize,
@@ -342,9 +364,9 @@ fn build_buttons() -> Vec<UiButton> {
     let rx = STAGE_W + 26;
     let rw = RAIL_W - 52;
     add(rx, TOP_H + 330, 72, 20, "Log >", BtnKind::ToggleLog, BtnStyle::Link);
-    add(rx, CLIENT_H - 166, rw, 44, "Load VoidSony", BtnKind::PrimaryAct, BtnStyle::Primary);
-    add(rx, CLIENT_H - 114, rw, 36, "Run read-only check first", BtnKind::SecondaryAct, BtnStyle::Secondary);
-    add(rx + rw - 110, CLIENT_H - 68, 110, 20, "Unload over USB", BtnKind::UnloadAct, BtnStyle::Link);
+    add(rx, CLIENT_H - 178, rw, 44, "Load VoidSony", BtnKind::PrimaryAct, BtnStyle::Primary);
+    add(rx, CLIENT_H - 128, rw, 34, "Run read-only check first", BtnKind::SecondaryAct, BtnStyle::Secondary);
+    add(rx + rw - 110, CLIENT_H - 92, 110, 20, "Unload over USB", BtnKind::UnloadAct, BtnStyle::Link);
     add(rx + rw - 162, CLIENT_H - 27, 44, 18, "GitHub", BtnKind::OpenUrl("https://github.com/stefanpenner/void-sony"), BtnStyle::Link);
     add(rx + rw - 114, CLIENT_H - 27, 44, 18, "Twitter", BtnKind::OpenUrl("https://twitter.com/stefanpenner"), BtnStyle::Link);
     add(rx + rw - 66, CLIENT_H - 27, 66, 18, "Instagram", BtnKind::OpenUrl("https://instagram.com/stefanpenner"), BtnStyle::Link);
@@ -490,6 +512,182 @@ fn draw_text_wrap(hdc: HDC, mut r: RECT, text: &str, col: COLORREF, font: HFONT)
     }
 }
 
+fn pt_in_rect(r: RECT, x: i32, y: i32) -> bool {
+    x >= r.left && x < r.right && y >= r.top && y < r.bottom
+}
+
+fn hit_theme_menu_row(x: i32, y: i32) -> Option<usize> {
+    if x < THEME_MENU_RECT.left + 1 || x >= THEME_MENU_RECT.right - 1 {
+        return None;
+    }
+    let rel_y = y - (THEME_MENU_RECT.top + THEME_MENU_PAD_Y);
+    if rel_y < 0 {
+        return None;
+    }
+    let row = rel_y / THEME_MENU_ROW_H;
+    if row >= 0 && row < THEME_COUNT {
+        Some(row as usize)
+    } else {
+        None
+    }
+}
+
+fn theme_dot_fill(idx: usize) -> (u8, u8, u8) {
+    if idx == 7 {
+        (17, 17, 17)
+    } else {
+        THEME_ACCENTS[idx]
+    }
+}
+
+fn theme_dot_border(idx: usize) -> (u8, u8, u8) {
+    if idx == 6 || idx == 7 {
+        (238, 51, 34)
+    } else {
+        THEME_ACCENTS[idx]
+    }
+}
+
+fn draw_theme_dropdown(hdc: HDC, st: &WinState) {
+    let r = THEME_DROP_RECT;
+    let cur = st.emu.theme_idx().clamp(0, THEME_COUNT - 1) as usize;
+    let accent = theme_dot_fill(cur);
+    let mid_y = (r.top + r.bottom) / 2;
+
+    let bg = if st.theme_menu_open {
+        C_SURFACE
+    } else if st.theme_drop_hovered {
+        C_HOVER
+    } else {
+        C_OBSIDIAN
+    };
+    let border = if st.theme_menu_open || st.theme_drop_hovered {
+        C_CAD_HI
+    } else {
+        C_CAD
+    };
+    draw_box(hdc, r, c(bg), c(border));
+
+    // Left: "Theme:" label + 1 px seam divider
+    let div_x = r.left + 54;
+    draw_text(
+        hdc,
+        RECT { left: r.left + 1, top: r.top, right: div_x, bottom: r.bottom },
+        "Theme:",
+        c(C_INK_3),
+        st.font_hw,
+        DT_CENTER,
+    );
+    fill_solid(hdc, div_x, r.top + 1, div_x + 1, r.bottom - 1, c(C_SEAM));
+
+    // Middle: 5 px colored dot + active theme name
+    let dot_x = div_x + 9;
+    let dot_d = 5;
+    draw_circle(
+        hdc,
+        RECT {
+            left: dot_x,
+            top: mid_y - 2,
+            right: dot_x + dot_d,
+            bottom: mid_y - 2 + dot_d,
+        },
+        c(accent),
+        c(theme_dot_border(cur)),
+    );
+    draw_text(
+        hdc,
+        RECT {
+            left: dot_x + dot_d + 6,
+            top: r.top,
+            right: r.right - 22,
+            bottom: r.bottom,
+        },
+        THEME_NAMES[cur],
+        c(C_INK_1),
+        st.font_menu_bold,
+        DT_LEFT,
+    );
+
+    // Right: quiet vector caret (flips up when open)
+    let cx = r.right - 12;
+    let caret = if st.theme_menu_open {
+        [(cx - 3, mid_y + 1), (cx + 3, mid_y + 1), (cx, mid_y - 2)]
+    } else {
+        [(cx - 3, mid_y - 1), (cx + 3, mid_y - 1), (cx, mid_y + 2)]
+    };
+    draw_poly(hdc, &caret, c(C_INK_2), c(C_INK_2));
+}
+
+fn draw_theme_menu(hdc: HDC, st: &WinState) {
+    let r = THEME_MENU_RECT;
+    let cur = st.emu.theme_idx().clamp(0, THEME_COUNT - 1) as usize;
+
+    draw_box(hdc, r, c(C_OBSIDIAN), c(C_CAD_HI));
+
+    for i in 0..(THEME_COUNT as usize) {
+        let row_top = r.top + THEME_MENU_PAD_Y + (i as i32) * THEME_MENU_ROW_H;
+        let row_bot = row_top + THEME_MENU_ROW_H;
+        let row_l = r.left + 1;
+        let row_r = r.right - 1;
+        let mid_y = (row_top + row_bot) / 2;
+
+        let is_active = i == cur;
+        let is_hovered = st.theme_menu_hover == Some(i);
+
+        if is_hovered {
+            fill_solid(hdc, row_l, row_top, row_r, row_bot, c(C_HOVER));
+        } else if is_active {
+            fill_solid(hdc, row_l, row_top, row_r, row_bot, c(C_SURFACE));
+        }
+
+        if is_active {
+            fill_solid(hdc, row_l, row_top, row_l + 2, row_bot, c(THEME_ACCENTS[i]));
+        }
+
+        let dot_x = row_l + 11;
+        let dot_d = 5;
+        draw_circle(
+            hdc,
+            RECT {
+                left: dot_x,
+                top: mid_y - 2,
+                right: dot_x + dot_d,
+                bottom: mid_y - 2 + dot_d,
+            },
+            c(theme_dot_fill(i)),
+            c(theme_dot_border(i)),
+        );
+
+        draw_text(
+            hdc,
+            RECT {
+                left: dot_x + dot_d + 7,
+                top: row_top,
+                right: row_l + 110,
+                bottom: row_bot,
+            },
+            THEME_NAMES[i],
+            c(C_INK_1),
+            st.font_menu_bold,
+            DT_LEFT,
+        );
+
+        draw_text(
+            hdc,
+            RECT {
+                left: row_l + 104,
+                top: row_top,
+                right: row_r - 10,
+                bottom: row_bot,
+            },
+            THEME_SUBTITLES[i],
+            c(C_INK_3),
+            st.font_small,
+            DT_RIGHT,
+        );
+    }
+}
+
 fn paint_window(hdc: HDC, st: &mut WinState) {
     let snap = st.bridge.snapshot();
     let mode = compute_rail_mode(&snap);
@@ -525,15 +723,16 @@ fn paint_window(hdc: HDC, st: &mut WinState) {
 
     draw_text(
         hdc,
-        RECT { left: 24, top: TOP_H + 10, right: 320, bottom: TOP_H + 28 },
+        RECT { left: 24, top: TOP_H + 10, right: 254, bottom: TOP_H + 28 },
         &format!("{}  ·  {}", spec.code, spec.fw),
         c(C_INK_2),
         st.font_mono,
         DT_LEFT,
     );
+    draw_theme_dropdown(hdc, st);
     draw_text(
         hdc,
-        RECT { left: STAGE_W - 314, top: TOP_H + 10, right: STAGE_W - 24, bottom: TOP_H + 28 },
+        RECT { left: 442, top: TOP_H + 10, right: STAGE_W - 24, bottom: TOP_H + 28 },
         if st.has_interacted { spec.spec } else { "● Interactive — click screen or any button" },
         c(if st.has_interacted { C_INK_3 } else { C_SAGE }),
         st.font_small,
@@ -679,7 +878,7 @@ fn paint_window(hdc: HDC, st: &mut WinState) {
     fill_solid(hdc, 24, CLIENT_H - 22, 30, CLIENT_H - 16, c(dot_col));
     draw_text(
         hdc,
-        RECT { left: 38, top: CLIENT_H - 28, right: 460, bottom: CLIENT_H - 10 },
+        RECT { left: 38, top: CLIENT_H - 28, right: 438, bottom: CLIENT_H - 10 },
         &st.emu_hint,
         c(C_INK_2),
         st.font_small,
@@ -687,8 +886,8 @@ fn paint_window(hdc: HDC, st: &mut WinState) {
     );
     draw_text(
         hdc,
-        RECT { left: STAGE_W - 280, top: CLIENT_H - 28, right: STAGE_W - 24, bottom: CLIENT_H - 10 },
-        "Scroll dials · M Menu · Space Shutter",
+        RECT { left: STAGE_W - 310, top: CLIENT_H - 28, right: STAGE_W - 24, bottom: CLIENT_H - 10 },
+        "Scroll dials · M Menu · T Style · Space Shutter",
         c(C_INK_3),
         st.font_small,
         DT_RIGHT,
@@ -817,7 +1016,7 @@ fn paint_window(hdc: HDC, st: &mut WinState) {
     }
 
     let foot_msg = match mode {
-        RailMode::Disconnected => format!("Try the live {} controls and screen on the left before connecting.", spec.short),
+        RailMode::Disconnected => format!("Try the live {} controls on the left.", spec.short),
         RailMode::WrongUsbMode => "VoidSony connects only in USB Mass Storage (MSC) mode.".into(),
         RailMode::Connected => "Remove the battery for 10 s at any time to restore stock Sony.".into(),
         RailMode::Loading => "Use Zadig (libusb-win32) if Windows has not bound the USB device.".into(),
@@ -827,12 +1026,23 @@ fn paint_window(hdc: HDC, st: &mut WinState) {
     if !foot_msg.is_empty() {
         draw_text_wrap(
             hdc,
-            RECT { left: rx, top: CLIENT_H - 76, right: rx + rw, bottom: CLIENT_H - 40 },
+            RECT { left: rx, top: CLIENT_H - 96, right: rx + rw, bottom: CLIENT_H - 66 },
             &foot_msg,
             c(C_INK_3),
             st.font_small,
         );
     }
+    let warn_r = RECT { left: rx, top: CLIENT_H - 64, right: rx + rw, bottom: CLIENT_H - 40 };
+    draw_box(hdc, warn_r, rgb(28, 24, 14), rgb(74, 62, 32));
+    fill_solid(hdc, warn_r.left, warn_r.top, warn_r.left + 2, warn_r.bottom, c(C_AMBER));
+    draw_text(
+        hdc,
+        RECT { left: warn_r.left + 9, top: warn_r.top, right: warn_r.right - 6, bottom: warn_r.bottom },
+        "Experimental · No warranty · Use at your own risk.",
+        c(C_AMBER),
+        st.font_small,
+        DT_LEFT,
+    );
     fill_solid(hdc, rx, CLIENT_H - 34, rx + rw, CLIENT_H - 33, c(C_SEAM));
     draw_text(
         hdc,
@@ -957,6 +1167,11 @@ fn paint_window(hdc: HDC, st: &mut WinState) {
                 draw_text(hdc, btn.rect, &label, c(if hovered || pressed { C_BLUE } else { C_INK_2 }), st.font_small, DT_CENTER);
             }
         }
+    }
+
+    // 8. Custom Obsidian Theme Dropdown Menu Overlay (painted LAST)
+    if st.theme_menu_open {
+        draw_theme_menu(hdc, st);
     }
 }
 
@@ -1104,6 +1319,32 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                         let _ = TrackMouseEvent(&mut tme);
                         st.tracking_mouse = true;
                     }
+                    if st.theme_menu_open {
+                        let menu_hover = hit_theme_menu_row(x, y);
+                        let over_drop = pt_in_rect(THEME_DROP_RECT, x, y);
+                        let cur = LoadCursorW(
+                            None,
+                            if menu_hover.is_some() || over_drop { IDC_HAND } else { IDC_ARROW },
+                        )
+                        .unwrap_or_default();
+                        let _ = SetCursor(cur);
+                        let mut dirty = false;
+                        if menu_hover != st.theme_menu_hover {
+                            st.theme_menu_hover = menu_hover;
+                            dirty = true;
+                        }
+                        if over_drop != st.theme_drop_hovered {
+                            st.theme_drop_hovered = over_drop;
+                            dirty = true;
+                        }
+                        if st.hover_idx.take().is_some() {
+                            dirty = true;
+                        }
+                        if dirty {
+                            let _ = InvalidateRect(hwnd, None, false);
+                        }
+                        return;
+                    }
                     if st.dragging_lcd {
                         let (lx, ly) = map_lcd_coords(x, y);
                         st.emu.touch_move(lx, ly);
@@ -1114,19 +1355,31 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                         return;
                     }
                     let over_lcd = x >= LCD_X && x < LCD_X + LCD_W && y >= LCD_Y && y < LCD_Y + LCD_H;
-                    let new_hover = if over_lcd { None } else { hit_button(st, x, y) };
+                    let over_drop = !over_lcd && pt_in_rect(THEME_DROP_RECT, x, y);
+                    let new_hover = if over_lcd || over_drop { None } else { hit_button(st, x, y) };
                     if over_lcd {
                         let (lx, ly) = map_lcd_coords(x, y);
                         let kind = st.emu.hover_test(lx, ly);
                         let cur = LoadCursorW(None, if kind > 0 { IDC_HAND } else { IDC_ARROW }).unwrap_or_default();
                         let _ = SetCursor(cur);
                         let _ = InvalidateRect(hwnd, None, false);
+                    } else if over_drop {
+                        let cur = LoadCursorW(None, IDC_HAND).unwrap_or_default();
+                        let _ = SetCursor(cur);
                     } else {
                         let cur = LoadCursorW(None, if new_hover.is_some() { IDC_HAND } else { IDC_ARROW }).unwrap_or_default();
                         let _ = SetCursor(cur);
                     }
+                    let mut dirty = false;
+                    if over_drop != st.theme_drop_hovered {
+                        st.theme_drop_hovered = over_drop;
+                        dirty = true;
+                    }
                     if new_hover != st.hover_idx {
                         st.hover_idx = new_hover;
+                        dirty = true;
+                    }
+                    if dirty {
                         let _ = InvalidateRect(hwnd, None, false);
                     }
                 }
@@ -1137,7 +1390,18 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             STATE.with(|cell| {
                 if let Some(st) = cell.borrow_mut().as_mut() {
                     st.tracking_mouse = false;
+                    let mut dirty = false;
                     if st.hover_idx.take().is_some() {
+                        dirty = true;
+                    }
+                    if st.theme_drop_hovered {
+                        st.theme_drop_hovered = false;
+                        dirty = true;
+                    }
+                    if st.theme_menu_hover.take().is_some() {
+                        dirty = true;
+                    }
+                    if dirty {
                         let _ = InvalidateRect(hwnd, None, false);
                     }
                 }
@@ -1149,6 +1413,32 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
             STATE.with(|cell| {
                 if let Some(st) = cell.borrow_mut().as_mut() {
+                    if st.theme_menu_open {
+                        if let Some(row) = hit_theme_menu_row(x, y) {
+                            st.emu.set_theme(row as i32);
+                            st.has_interacted = true;
+                            st.theme_menu_open = false;
+                            st.theme_menu_hover = None;
+                            if let Some(m) = st.emu.poll_log() {
+                                st.emu_hint = m;
+                            }
+                            let _ = InvalidateRect(hwnd, None, false);
+                            return;
+                        }
+                        st.theme_menu_open = false;
+                        st.theme_menu_hover = None;
+                        st.theme_drop_hovered = pt_in_rect(THEME_DROP_RECT, x, y);
+                        let _ = InvalidateRect(hwnd, None, false);
+                        return;
+                    }
+                    if pt_in_rect(THEME_DROP_RECT, x, y) {
+                        st.theme_menu_open = true;
+                        st.theme_menu_hover = None;
+                        st.theme_drop_hovered = true;
+                        st.hover_idx = None;
+                        let _ = InvalidateRect(hwnd, None, false);
+                        return;
+                    }
                     if x >= LCD_X && x < LCD_X + LCD_W && y >= LCD_Y && y < LCD_Y + LCD_H {
                         st.has_interacted = true;
                         st.dragging_lcd = true;
@@ -1201,28 +1491,39 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         }
         WM_MOUSEWHEEL => {
             let delta = ((wparam.0 >> 16) & 0xFFFF) as i16;
-            let shift = (GetKeyState(VK_SHIFT.0 as i32) as u16 & 0x8000) != 0;
-            let evt = match (shift, delta > 0) {
-                (false, true) => HuiEvt::DialFrontCw,
-                (false, false) => HuiEvt::DialFrontCcw,
-                (true, true) => HuiEvt::DialRearCw,
-                (true, false) => HuiEvt::DialRearCcw,
-            };
-            STATE.with(|cell| {
-                if let Some(st) = cell.borrow_mut().as_mut() {
-                    st.emu.send(evt);
-                    if let Some(m) = st.emu.poll_log() {
-                        st.emu_hint = m;
+            if delta != 0 {
+                STATE.with(|cell| {
+                    if let Some(st) = cell.borrow_mut().as_mut() {
+                        if st.theme_menu_open {
+                            return;
+                        }
+                        let shift = GetKeyState(VK_SHIFT.0 as i32) < 0;
+                        let evt = match (shift, delta > 0) {
+                            (false, true) => HuiEvt::DialFrontCw,
+                            (false, false) => HuiEvt::DialFrontCcw,
+                            (true, true) => HuiEvt::DialRearCw,
+                            (true, false) => HuiEvt::DialRearCcw,
+                        };
+                        st.emu.send(evt);
+                        if let Some(m) = st.emu.poll_log() {
+                            st.emu_hint = m;
+                        }
+                        let _ = InvalidateRect(hwnd, None, false);
                     }
-                    let _ = InvalidateRect(hwnd, None, false);
-                }
-            });
+                });
+            }
             LRESULT(0)
         }
         WM_KEYDOWN => {
             let vk = wparam.0 as u16;
             STATE.with(|cell| {
                 if let Some(st) = cell.borrow_mut().as_mut() {
+                    if st.theme_menu_open && vk == VK_ESCAPE.0 {
+                        st.theme_menu_open = false;
+                        st.theme_menu_hover = None;
+                        let _ = InvalidateRect(hwnd, None, false);
+                        return;
+                    }
                     if vk == VK_UP.0 { st.emu.send(HuiEvt::BtnUp); }
                     else if vk == VK_DOWN.0 { st.emu.send(HuiEvt::BtnDown); }
                     else if vk == VK_LEFT.0 { st.emu.send(HuiEvt::BtnLeft); }
@@ -1243,6 +1544,11 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                             b'V' => st.emu.playback(),
                             b'G' => st.emu.open_find(),
                             b'R' => st.emu.open_profiles(),
+                            b'T' => {
+                                st.has_interacted = true;
+                                let shift = GetKeyState(VK_SHIFT.0 as i32) < 0;
+                                st.emu.step_theme(if shift { -1 } else { 1 });
+                            }
                             0xDB => st.emu.send(HuiEvt::DialFrontCcw),
                             0xDD => st.emu.send(HuiEvt::DialFrontCw),
                             0xBD => st.emu.send(HuiEvt::DialRearCcw),
@@ -1358,6 +1664,7 @@ pub fn run_app() {
         let font_cta = CreateFontW(-15, 0, 0, 0, 500, 0, 0, 0, 0, 0, 0, q, 0, PCWSTR(segoe.as_ptr()));
         let font_ui = CreateFontW(-14, 0, 0, 0, 400, 0, 0, 0, 0, 0, 0, q, 0, PCWSTR(segoe.as_ptr()));
         let font_hw = CreateFontW(-11, 0, 0, 0, 600, 0, 0, 0, 0, 0, 0, q, 0, PCWSTR(segoe.as_ptr()));
+        let font_menu_bold = CreateFontW(-12, 0, 0, 0, 600, 0, 0, 0, 0, 0, 0, q, 0, PCWSTR(segoe.as_ptr()));
         let font_small = CreateFontW(-12, 0, 0, 0, 400, 0, 0, 0, 0, 0, 0, q, 0, PCWSTR(segoe.as_ptr()));
         let font_mono = CreateFontW(-12, 0, 0, 0, 400, 0, 0, 0, 0, 0, 0, q, 0, PCWSTR(consolas.as_ptr()));
 
@@ -1401,6 +1708,9 @@ pub fn run_app() {
                 has_interacted: false,
                 log_expanded: false,
                 dragging_lcd: false,
+                theme_menu_open: false,
+                theme_drop_hovered: false,
+                theme_menu_hover: None,
                 hover_idx: None,
                 pressed_idx: None,
                 tracking_mouse: false,
@@ -1412,6 +1722,7 @@ pub fn run_app() {
                 font_cta,
                 font_ui,
                 font_hw,
+                font_menu_bold,
                 font_small,
                 font_mono,
                 last_log_count: 0,

@@ -51,44 +51,383 @@ void hui_int_to_str(int val, char *out, int cap) {
     out[pos] = '\0';
 }
 
-/* ---- Obsidian Void RGBA4444-Native Palette ----
+/* ---- 7 Camera UI Design Languages (RGBA4444-Exact, Zero Color Cast) ----
  * Every channel is snapped to exact 4-bit RGBA4444 steps (0x00, 0x11, ..., 0xFF)
- * so the 3.2" Sony A1 II 16bpp OSD renders with pure neutral carbon greys and
- * zero blue/purple quantization cast or banding. */
+ * so the 3.2" 16bpp OSD renders with crisp contrast and zero quantization cast. */
 
-static const hui_theme_colors_t k_theme_obsidian = {
-    /* ZEISS MONOCHROME VOID (Leica SL3 × Hasselblad X2D Pure Black Hairline Instrument) */
-    .bg_canvas     = 0xFF000000u,
-    .bg_chrome     = 0xFF000000u,
-    .bg_hist       = 0xFF000000u,
-    .surface       = 0xFF000000u,
-    .surface_lift  = 0xFF111122u,
-    .surface_focus = 0xFF111122u,
-    .surface_press = 0xFF222233u,
-    .surface_well  = 0xFF000000u,
-    .border        = 0xFF222233u,
-    .border_subtle = 0xFF111122u,
-    .border_bright = 0xFF444455u,
-    .accent        = 0xFFFFFFFFu,
-    .accent_dim    = 0xFF222233u,
-    .text_primary  = 0xFFFFFFFFu,
-    .text_second   = 0xFF99AABBu,
-    .text_tertiary = 0xFF556677u,
-    .green         = 0xFF55DDAAu,
-    .green_bg      = 0xFF112222u,
-    .amber         = 0xFF66AAFFu,
-    .amber_bg      = 0xFF112233u,
-    .teal          = 0xFF66AAFFu,
-    .teal_bg       = 0xFF112233u,
-    .red           = 0xFFEE4444u,
-    .red_bg        = 0xFF221111u,
-    .toast_bg      = 0xFF111122u,
-    .is_night_red  = false
+static const hui_theme_colors_t k_theme_signal = {
+    /* SIGNAL: Full-bleed 0px hairline grid + Crimson dot */
+    .id             = HUI_THEME_SIGNAL,
+    .bg_canvas      = 0xFF000000u,
+    .bg_chrome      = 0xFF000000u,
+    .bg_hist        = 0xFF000000u,
+    .surface        = 0xFF000000u,
+    .surface_lift   = 0xFF111111u,
+    .surface_focus  = 0xFF111111u,
+    .surface_press  = 0xFF222222u,
+    .surface_well   = 0xFF000000u,
+    .border         = 0xFF222222u,
+    .border_subtle  = 0xFF111111u,
+    .border_bright  = 0xFF444444u,
+    .accent         = 0xFFEE2222u,
+    .accent_dim     = 0xFF331111u,
+    .text_primary   = 0xFFFFFFFFu,
+    .text_second    = 0xFFAAAAAAu,
+    .text_tertiary  = 0xFF666666u,
+    .green          = 0xFF44DD88u,
+    .green_bg       = 0xFF112211u,
+    .amber          = 0xFFEEBB33u,
+    .amber_bg       = 0xFF222211u,
+    .teal           = 0xFFCCCCCCu,
+    .teal_bg        = 0xFF222222u,
+    .red            = 0xFFEE2222u,
+    .red_bg         = 0xFF221111u,
+    .toast_bg       = 0xFF111111u,
+    .is_night_red   = false,
+    .is_light       = false,
+    .card_radius    = 0,
+    .tile_inset     = 0,
+    .center_tiles   = false,
+    .pill_dock      = false,
+    .reticle_focus  = false,
+    .caret_ruler    = false,
+    .crimson_dot    = true,
+    .alpha_left_bar = false
+};
+
+static const hui_theme_colors_t k_theme_studio = {
+    /* STUDIO: Floating 6px matte cards + Studio Amber */
+    .id             = HUI_THEME_STUDIO,
+    .bg_canvas      = 0xFF000000u,
+    .bg_chrome      = 0xFF000000u,
+    .bg_hist        = 0xFF000000u,
+    .surface        = 0xFF111111u,
+    .surface_lift   = 0xFF222222u,
+    .surface_focus  = 0xFF222222u,
+    .surface_press  = 0xFF333333u,
+    .surface_well   = 0xFF111111u,
+    .border         = 0xFF222222u,
+    .border_subtle  = 0xFF111111u,
+    .border_bright  = 0xFF555555u,
+    .accent         = 0xFFFFAA22u,
+    .accent_dim     = 0xFF332200u,
+    .text_primary   = 0xFFFFFFFFu,
+    .text_second    = 0xFFBBBBBBu,
+    .text_tertiary  = 0xFF777777u,
+    .green          = 0xFF44DD88u,
+    .green_bg       = 0xFF112211u,
+    .amber          = 0xFFFFAA22u,
+    .amber_bg       = 0xFF222211u,
+    .teal           = 0xFFBBBBBBu,
+    .teal_bg        = 0xFF222222u,
+    .red            = 0xFFEE3333u,
+    .red_bg         = 0xFF221111u,
+    .toast_bg       = 0xFF111111u,
+    .is_night_red   = false,
+    .is_light       = false,
+    .card_radius    = 6,
+    .tile_inset     = 5,
+    .center_tiles   = true,
+    .pill_dock      = false,
+    .reticle_focus  = false,
+    .caret_ruler    = false,
+    .crimson_dot    = false,
+    .alpha_left_bar = false
+};
+
+static const hui_theme_colors_t k_theme_lumen = {
+    /* LUMEN: 12px squircle cards, capsule dock, yellow dial caret, capsule switches */
+    .id             = HUI_THEME_LUMEN,
+    .bg_canvas      = 0xFF000000u,
+    .bg_chrome      = 0xFF000000u,
+    .bg_hist        = 0xFF000000u,
+    .surface        = 0xFF111111u,
+    .surface_lift   = 0xFF222222u,
+    .surface_focus  = 0xFF222222u,
+    .surface_press  = 0xFF333333u,
+    .surface_well   = 0xFF111111u,
+    .border         = 0xFF222222u,
+    .border_subtle  = 0xFF111111u,
+    .border_bright  = 0xFF444444u,
+    .accent         = 0xFFFFDD22u,
+    .accent_dim     = 0xFF333300u,
+    .text_primary   = 0xFFFFFFFFu,
+    .text_second    = 0xFFAAAAAAu,
+    .text_tertiary  = 0xFF666666u,
+    .green          = 0xFF33CC66u,
+    .green_bg       = 0xFF112211u,
+    .amber          = 0xFFFFAA22u,
+    .amber_bg       = 0xFF222211u,
+    .teal           = 0xFFFFDD22u,
+    .teal_bg        = 0xFF222211u,
+    .red            = 0xFFFF3333u,
+    .red_bg         = 0xFF221111u,
+    .toast_bg       = 0xFF222222u,
+    .is_night_red   = false,
+    .is_light       = false,
+    .card_radius    = 12,
+    .tile_inset     = 5,
+    .center_tiles   = true,
+    .pill_dock      = true,
+    .reticle_focus  = false,
+    .caret_ruler    = true,
+    .crimson_dot    = false,
+    .alpha_left_bar = false
+};
+
+static const hui_theme_colors_t k_theme_void = {
+    /* VOID: Optical Viewfinder / Ground-Glass Telemetry (4-corner white reticles + inverted badges) */
+    .id             = HUI_THEME_VOID,
+    .bg_canvas      = 0xFF000000u,
+    .bg_chrome      = 0xFF000000u,
+    .bg_hist        = 0xFF000000u,
+    .surface        = 0xFF000000u,
+    .surface_lift   = 0xFF111111u,
+    .surface_focus  = 0xFF111111u,
+    .surface_press  = 0xFF222222u,
+    .surface_well   = 0xFF000000u,
+    .border         = 0xFF222222u,
+    .border_subtle  = 0xFF111111u,
+    .border_bright  = 0xFF555555u,
+    .accent         = 0xFFFFFFFFu,
+    .accent_dim     = 0xFF222222u,
+    .text_primary   = 0xFFFFFFFFu,
+    .text_second    = 0xFF999999u,
+    .text_tertiary  = 0xFF555555u,
+    .green          = 0xFF44DD88u,
+    .green_bg       = 0xFF112211u,
+    .amber          = 0xFFEEBB33u,
+    .amber_bg       = 0xFF222211u,
+    .teal           = 0xFFDDDDDDu,
+    .teal_bg        = 0xFF222222u,
+    .red            = 0xFFEE3333u,
+    .red_bg         = 0xFF221111u,
+    .toast_bg       = 0xFF111111u,
+    .is_night_red   = false,
+    .is_light       = false,
+    .card_radius    = 0,
+    .tile_inset     = 0,
+    .center_tiles   = false,
+    .pill_dock      = false,
+    .reticle_focus  = true,
+    .caret_ruler    = false,
+    .crimson_dot    = false,
+    .alpha_left_bar = false
+};
+
+static const hui_theme_colors_t k_theme_carbon = {
+    /* CARBON: Recessed 2px Fn grid + crisp left-edge orange bar */
+    .id             = HUI_THEME_CARBON,
+    .bg_canvas      = 0xFF000000u,
+    .bg_chrome      = 0xFF000000u,
+    .bg_hist        = 0xFF000000u,
+    .surface        = 0xFF111111u,
+    .surface_lift   = 0xFF222222u,
+    .surface_focus  = 0xFF222222u,
+    .surface_press  = 0xFF333333u,
+    .surface_well   = 0xFF000000u,
+    .border         = 0xFF222222u,
+    .border_subtle  = 0xFF111111u,
+    .border_bright  = 0xFF555555u,
+    .accent         = 0xFFFF6611u,
+    .accent_dim     = 0xFF331100u,
+    .text_primary   = 0xFFFFFFFFu,
+    .text_second    = 0xFFAAAAAAu,
+    .text_tertiary  = 0xFF666666u,
+    .green          = 0xFF44DD88u,
+    .green_bg       = 0xFF112211u,
+    .amber          = 0xFFFFCC22u,
+    .amber_bg       = 0xFF222200u,
+    .teal           = 0xFFCCCCCCu,
+    .teal_bg        = 0xFF222222u,
+    .red            = 0xFFEE3333u,
+    .red_bg         = 0xFF221111u,
+    .toast_bg       = 0xFF111111u,
+    .is_night_red   = false,
+    .is_light       = false,
+    .card_radius    = 2,
+    .tile_inset     = 3,
+    .center_tiles   = false,
+    .pill_dock      = false,
+    .reticle_focus  = false,
+    .caret_ruler    = false,
+    .crimson_dot    = false,
+    .alpha_left_bar = true
+};
+
+static const hui_theme_colors_t k_theme_darkroom = {
+    /* DARKROOM: Zero-White Optical Safelight / Astro Night Vision (G <= 0x22, B <= 0x11) */
+    .id             = HUI_THEME_DARKROOM,
+    .bg_canvas      = 0xFF000000u,
+    .bg_chrome      = 0xFF000000u,
+    .bg_hist        = 0xFF000000u,
+    .surface        = 0xFF000000u,
+    .surface_lift   = 0xFF110000u,
+    .surface_focus  = 0xFF220000u,
+    .surface_press  = 0xFF330000u,
+    .surface_well   = 0xFF110000u,
+    .border         = 0xFF330000u,
+    .border_subtle  = 0xFF220000u,
+    .border_bright  = 0xFF661111u,
+    .accent         = 0xFFFF2211u,
+    .accent_dim     = 0xFF330000u,
+    .text_primary   = 0xFFEE2211u,
+    .text_second    = 0xFF991111u,
+    .text_tertiary  = 0xFF661111u,
+    .green          = 0xFFCC2211u,
+    .green_bg       = 0xFF220000u,
+    .amber          = 0xFFEE2211u,
+    .amber_bg       = 0xFF220000u,
+    .teal           = 0xFFBB1111u,
+    .teal_bg        = 0xFF220000u,
+    .red            = 0xFFFF2211u,
+    .red_bg         = 0xFF330000u,
+    .toast_bg       = 0xFF110000u,
+    .is_night_red   = true,
+    .is_light       = false,
+    .card_radius    = 0,
+    .tile_inset     = 0,
+    .center_tiles   = false,
+    .pill_dock      = false,
+    .reticle_focus  = true,
+    .caret_ruler    = false,
+    .crimson_dot    = false,
+    .alpha_left_bar = false
+};
+
+static const hui_theme_colors_t k_theme_paper = {
+    /* PAPER: High-Contrast Matte Daylight / E-Ink Light Instrument */
+    .id             = HUI_THEME_PAPER,
+    .bg_canvas      = 0xFFEEEEEEu,
+    .bg_chrome      = 0xFFEEEEEEu,
+    .bg_hist        = 0xFFDDDDDDu,
+    .surface        = 0xFFFFFFFFu,
+    .surface_lift   = 0xFFFFFFFFu,
+    .surface_focus  = 0xFFFFFFFFu,
+    .surface_press  = 0xFFDDDDDDu,
+    .surface_well   = 0xFFDDDDDDu,
+    .border         = 0xFFCCCCCCu,
+    .border_subtle  = 0xFFDDDDDDu,
+    .border_bright  = 0xFF888888u,
+    .accent         = 0xFFEE3322u,
+    .accent_dim     = 0xFFEEDDDDu,
+    .text_primary   = 0xFF000000u,
+    .text_second    = 0xFF555555u,
+    .text_tertiary  = 0xFF777777u,
+    .green          = 0xFF118844u,
+    .green_bg       = 0xFFDDEEDDu,
+    .amber          = 0xFFCC7700u,
+    .amber_bg       = 0xFFEEEECCu,
+    .teal           = 0xFF2266AAu,
+    .teal_bg        = 0xFFDDEEFFu,
+    .red            = 0xFFEE2222u,
+    .red_bg         = 0xFFEEDDDDu,
+    .toast_bg       = 0xFFFFFFFFu,
+    .is_night_red   = false,
+    .is_light       = true,
+    .card_radius    = 4,
+    .tile_inset     = 5,
+    .center_tiles   = false,
+    .pill_dock      = false,
+    .reticle_focus  = false,
+    .caret_ruler    = false,
+    .crimson_dot    = true,
+    .alpha_left_bar = false
+};
+
+static const hui_theme_colors_t k_theme_void_paper = {
+    /* VOID PAPER: Obsidian Dark-Polarity Twin of Paper (Floating #111 Cards, White 2px Frame, Vermilion Dot) */
+    .id             = HUI_THEME_VOID_PAPER,
+    .bg_canvas      = 0xFF000000u,
+    .bg_chrome      = 0xFF000000u,
+    .bg_hist        = 0xFF111111u,
+    .surface        = 0xFF111111u,
+    .surface_lift   = 0xFF222222u,
+    .surface_focus  = 0xFF111111u,
+    .surface_press  = 0xFF222222u,
+    .surface_well   = 0xFF000000u,
+    .border         = 0xFF222222u,
+    .border_subtle  = 0xFF111111u,
+    .border_bright  = 0xFF555555u,
+    .accent         = 0xFFEE3322u,
+    .accent_dim     = 0xFF331111u,
+    .text_primary   = 0xFFFFFFFFu,
+    .text_second    = 0xFFAAAAAAu,
+    .text_tertiary  = 0xFF666666u,
+    .green          = 0xFF44DD88u,
+    .green_bg       = 0xFF112211u,
+    .amber          = 0xFFEEBB33u,
+    .amber_bg       = 0xFF222211u,
+    .teal           = 0xFFCCCCCCu,
+    .teal_bg        = 0xFF222222u,
+    .red            = 0xFFEE3322u,
+    .red_bg         = 0xFF221111u,
+    .toast_bg       = 0xFF111111u,
+    .is_night_red   = false,
+    .is_light       = false,
+    .card_radius    = 4,
+    .tile_inset     = 5,
+    .center_tiles   = false,
+    .pill_dock      = false,
+    .reticle_focus  = false,
+    .caret_ruler    = false,
+    .crimson_dot    = true,
+    .alpha_left_bar = false
+};
+
+static const hui_theme_colors_t k_theme_void_blue = {
+    /* VOID BLUE: Pure Achromatic Void + #66AAFF Optical Blue Reticles & Inverted Detents */
+    .id             = HUI_THEME_VOID_BLUE,
+    .bg_canvas      = 0xFF000000u,
+    .bg_chrome      = 0xFF000000u,
+    .bg_hist        = 0xFF000000u,
+    .surface        = 0xFF000000u,
+    .surface_lift   = 0xFF111111u,
+    .surface_focus  = 0xFF111111u,
+    .surface_press  = 0xFF222222u,
+    .surface_well   = 0xFF000000u,
+    .border         = 0xFF222222u,
+    .border_subtle  = 0xFF111111u,
+    .border_bright  = 0xFF555555u,
+    .accent         = 0xFF66AAFFu,
+    .accent_dim     = 0xFF112233u,
+    .text_primary   = 0xFFFFFFFFu,
+    .text_second    = 0xFF999999u,
+    .text_tertiary  = 0xFF555555u,
+    .green          = 0xFF44DD88u,
+    .green_bg       = 0xFF112211u,
+    .amber          = 0xFFEEBB33u,
+    .amber_bg       = 0xFF222211u,
+    .teal           = 0xFF66AAFFu,
+    .teal_bg        = 0xFF112233u,
+    .red            = 0xFFEE3333u,
+    .red_bg         = 0xFF221111u,
+    .toast_bg       = 0xFF111111u,
+    .is_night_red   = false,
+    .is_light       = false,
+    .card_radius    = 0,
+    .tile_inset     = 0,
+    .center_tiles   = false,
+    .pill_dock      = false,
+    .reticle_focus  = true,
+    .caret_ruler    = false,
+    .crimson_dot    = false,
+    .alpha_left_bar = false
 };
 
 const hui_theme_colors_t *hui_theme_palette(hui_theme_t theme) {
-    (void)theme;
-    return &k_theme_obsidian;
+    switch (theme) {
+    case HUI_THEME_SIGNAL:     return &k_theme_signal;
+    case HUI_THEME_STUDIO:     return &k_theme_studio;
+    case HUI_THEME_LUMEN:      return &k_theme_lumen;
+    case HUI_THEME_VOID:       return &k_theme_void;
+    case HUI_THEME_CARBON:     return &k_theme_carbon;
+    case HUI_THEME_DARKROOM:   return &k_theme_darkroom;
+    case HUI_THEME_PAPER:      return &k_theme_paper;
+    case HUI_THEME_VOID_PAPER: return &k_theme_void_paper;
+    case HUI_THEME_VOID_BLUE:  return &k_theme_void_blue;
+    default:                   return &k_theme_signal;
+    }
 }
 
 /* ---- Canonical Camera Value Tables (Sony α1 II Ver. 4.00) ---- */
@@ -341,7 +680,20 @@ static const char k_cine_ei[][9]      = { "Flexible", "Cine EI", "EI Quick" };
 static const char k_audio_ch[][13]    = { "2-Ch Stereo", "4-Ch MI Shoe" };
 static const char k_wind_filt[][5]    = { "Off", "Auto", "On" };
 static const char k_tc_mode[][9]      = { "Free Run", "Rec Run" };
-static const char k_theme_names[][10] = { "Obsidian", "Sunlight", "Night Red" };
+static const char k_theme_names[][12] = {
+    "Signal", "Studio", "Lumen", "Void", "Carbon", "Darkroom", "Paper", "Void Paper", "Blue Void"
+};
+static const hui_option_item_t k_theme_options[HUI_THEME_COUNT] = {
+    {"Signal",     "Crimson · Hairline"},
+    {"Studio",     "Amber · Floating"},
+    {"Lumen",      "Yellow · Squircle"},
+    {"Void",       "Mono · Reticle"},
+    {"Carbon",     "Orange · Grid"},
+    {"Darkroom",   "Safelight · Night"},
+    {"Paper",      "Daylight · Matte"},
+    {"Void Paper", "Obsidian · Matte"},
+    {"Blue Void",  "Blue · Reticle"}
+};
 static const char k_evf_fps[][8]      = { "60 fps", "120 fps", "240 fps" };
 static const char k_asp_markers[][7]  = { "Off", "2.39:1", "16:9", "4:3", "1:1" };
 static const char k_hui_trig[][10]    = { "MENU Key", "C4 Custom", "Fn Hold" };
@@ -520,7 +872,7 @@ static void hui_default_camera_state(hui_camera_state_t *c) {
     c->tally_lamp         = 1;
 
     c->brightness_idx    = 2; /* 0 */
-    c->theme_idx         = HUI_THEME_OBSIDIAN;
+    c->theme_idx         = HUI_THEME_SIGNAL;
     c->evf_fps_idx       = 1; /* 120 fps */
     c->finder_mon_idx    = 0; /* Auto */
     c->silent_mode       = 1; /* On */
@@ -906,7 +1258,7 @@ const char *hui_setting_title(hui_setting_id_t id) {
     case HUI_SET_WIND_FILTER:     return "WIND FILTER";
     case HUI_SET_TIMECODE_MODE:   return "TIMECODE MODE";
     case HUI_SET_TALLY_LAMP:      return "TALLY LAMP";
-    case HUI_SET_THEME:           return "UI THEME";
+    case HUI_SET_THEME:           return "UI STYLE";
     case HUI_SET_EVF_FPS:         return "EVF REFRESH";
     case HUI_SET_ASPECT_MARKER:   return "ASPECT MARKER";
     case HUI_SET_HUI_TRIGGER:     return "VOIDSONY TRIGGER KEY";
@@ -1071,7 +1423,7 @@ int hui_setting_count(hui_setting_id_t id) {
     case HUI_SET_AUDIO_CH:         return 2;
     case HUI_SET_WIND_FILTER:      return 3;
     case HUI_SET_TIMECODE_MODE:    return 2;
-    case HUI_SET_THEME:            return 1;
+    case HUI_SET_THEME:            return HUI_THEME_COUNT;
     case HUI_SET_EVF_FPS:          return 3;
     case HUI_SET_ASPECT_MARKER:    return 5;
     case HUI_SET_HUI_TRIGGER:      return 3;
@@ -1694,10 +2046,9 @@ void hui_setting_format_sublabel(const hui_state_t *st, hui_setting_id_t id, cha
         hui_str_cat(out, cap, k_wind_filt[hui_clampi(st->cam.wind_filter_idx, 0, 2)]);
         break;
     case HUI_SET_BRIGHTNESS:
-        hui_str_copy(out, cap, "EVF ");
+        hui_str_copy(out, cap, k_theme_names[hui_clampi(st->cam.theme_idx, 0, HUI_THEME_COUNT - 1)]);
+        hui_str_cat(out, cap, " · EVF ");
         hui_str_cat(out, cap, k_evf_fps[hui_clampi(st->cam.evf_fps_idx, 0, 2)]);
-        hui_str_cat(out, cap, " · LUM ");
-        hui_str_cat(out, cap, k_brightness_vals[hui_clampi(st->cam.brightness_idx, 0, 4)]);
         break;
     case HUI_SET_STORAGE_INFO:
         hui_str_copy(out, cap, k_dual_slot[hui_clampi(st->cam.dual_slot_mode_idx, 0, 2)]);
@@ -1786,6 +2137,7 @@ int hui_setting_get_options(hui_setting_id_t id, hui_option_item_t *out_items, i
     case HUI_SET_GRID_LINES:      return copy_opts(k_grid_lines, K_GRID_LINES_COUNT, out_items, max_items);
     case HUI_SET_MULTISHOT_MODE:  return copy_opts(k_multishot_modes, K_MULTISHOT_COUNT, out_items, max_items);
     case HUI_SET_TOUCH_OP:        return copy_opts(k_touch_ops, K_TOUCH_OP_COUNT, out_items, max_items);
+    case HUI_SET_THEME:           return copy_opts(k_theme_options, HUI_THEME_COUNT, out_items, max_items);
     default:                      return 0;
     }
 }
@@ -1899,9 +2251,9 @@ int hui_setting_get_inline_ctrls(hui_setting_id_t id, hui_inline_ctrl_t *out, in
         ADD_INLINE("TALLY LAMP", HUI_SET_TALLY_LAMP);
         break;
     case HUI_SET_BRIGHTNESS:
+        ADD_INLINE("UI STYLE", HUI_SET_THEME);
         ADD_INLINE("OVERLAY ALPHA", HUI_SET_OSD_ALPHA);
         ADD_INLINE("FINDER / MON", HUI_SET_FINDER_MONITOR);
-        ADD_INLINE("EVF REFRESH", HUI_SET_EVF_FPS);
         break;
     default:
         break;
@@ -2018,7 +2370,7 @@ int hui_l3_sheet_get_items(const hui_state_t *st, hui_l3_sheet_t sheet,
     (void)st;
     switch (sheet) {
     case HUI_L3_SHUTTER_SYNC:
-        ADD_SET("Shutter Type",      "Auto, Mechanical (1/400s) or Electronic", HUI_SET_SHUTTER_TYPE);
+        ADD_SET("Shutter Type",      "Auto, Mechanical, or Electronic",        HUI_SET_SHUTTER_TYPE);
         ADD_SET("Silent Mode",       "Mute shutter & operational tones",        HUI_SET_SILENT_MODE);
         ADD_SET("Anti-Flicker",      "Match 50/60 Hz indoor lighting",          HUI_SET_ANTI_FLICKER);
         ADD_SET("Hi-Freq Var. SS",   "Fine decimal shutter for LED walls",      HUI_SET_VAR_SHUTTER);
@@ -2027,9 +2379,9 @@ int hui_l3_sheet_get_items(const hui_state_t *st, hui_l3_sheet_t sheet,
         break;
 
     case HUI_L3_FILE_ROUTING:
-        ADD_SET("Dual-Slot Routing", "Simultaneous, Sort RAW+JPEG, Auto",       HUI_SET_DUAL_SLOT_MODE);
+        ADD_SET("Dual-Slot Routing", "Simultaneous, Sort, or Auto",            HUI_SET_DUAL_SLOT_MODE);
         ADD_SET("JPEG/HEIF Quality", "Compression quality for stills",          HUI_SET_JPEG_QUALITY);
-        ADD_SET("APS-C S35 Crop",    "1.5× crop (21MP stills / S35 video)",     HUI_SET_APSC_CROP);
+        ADD_SET("APS-C S35 Crop",    "1.5× crop (21MP / S35 video)",            HUI_SET_APSC_CROP);
         ADD_SET("Aspect Ratio",      "3:2, 16:9, 4:3, or 1:1 framing",          HUI_SET_ASPECT_RATIO);
         break;
 
@@ -2063,18 +2415,18 @@ int hui_l3_sheet_get_items(const hui_state_t *st, hui_l3_sheet_t sheet,
         ADD_POOL("Car",              "Motorsport & road vehicles in Auto+",     4);
         ADD_POOL("Train",            "Locomotive fronts in Auto+",              5);
         ADD_POOL("Airplane",         "Aircraft noses & cockpits in Auto+",      6);
-        ADD_SET("Rec. Persistence",  "Target stickiness before switching (1–5)",HUI_SET_REC_PERSISTENCE);
+        ADD_SET("Rec. Persistence",  "Target lock persistence (1–5)",          HUI_SET_REC_PERSISTENCE);
         break;
 
     case HUI_L3_VIDEO_AF_RESP:
-        ADD_SET("AF Trans. Speed",   "Video focus pull speed (1 Slow – 7 Fast)",HUI_SET_AF_TRANS_SPEED);
+        ADD_SET("AF Trans. Speed",   "Focus pull speed (1–7)",                  HUI_SET_AF_TRANS_SPEED);
         ADD_SET("AF Shift Sens.",    "How quickly AF jumps subjects (1–5)",     HUI_SET_AF_SHIFT_SENS);
         ADD_SET("Touch Operation",   "Live view touch tracking / touch AF",     HUI_SET_TOUCH_OP);
         ADD_SET("Breathing Comp.",   "Stabilize FOV shift during focus pulls",  HUI_SET_BREATHING_COMP);
         break;
 
     case HUI_L3_MF_ASSISTS:
-        ADD_SET("Cine Focus Pull",   "Mark A, Pull->A, Inf Astro, Focus Brk",   HUI_SET_FOCUS_PULL);
+        ADD_SET("Cine Focus Pull",   "Mark A, Pull, Astro, Focus Brk",         HUI_SET_FOCUS_PULL);
         ADD_SET("Peaking Level",     "Edge outline strength in manual focus",   HUI_SET_PEAKING_LEVEL);
         ADD_SET("Peaking Color",     "Red, Yellow, Blue or White outline",      HUI_SET_PEAKING_COLOR);
         ADD_SET("Focus Map",         "Live depth-of-field color overlay",       HUI_SET_FOCUS_MAP);
@@ -2107,16 +2459,17 @@ int hui_l3_sheet_get_items(const hui_state_t *st, hui_l3_sheet_t sheet,
         break;
 
     case HUI_L3_VIDEO_AUDIO:
-        ADD_SET("MI Shoe Audio",     "2-Channel Stereo or 4-Channel MI Shoe",   HUI_SET_AUDIO_CH);
+        ADD_SET("MI Shoe Audio",     "2-Ch Stereo or 4-Ch MI Shoe",            HUI_SET_AUDIO_CH);
         ADD_SET("Wind Noise Filter", "Low-cut acoustic wind suppression",       HUI_SET_WIND_FILTER);
         ADD_SET("Timecode Mode",     "Free Run or Rec Run sync",                HUI_SET_TIMECODE_MODE);
         ADD_SET("Tally Lamp",        "Recording indicator lamp",                HUI_SET_TALLY_LAMP);
         break;
 
     case HUI_L3_DISPLAY_PRO:
-        ADD_SET("Live-View Overlay", "100% Opaque, 80% Live-View, 65% Ghost",   HUI_SET_OSD_ALPHA);
-        ADD_SET("EVF Refresh Rate",  "60, 120, or 240 fps OLED viewfinder",     HUI_SET_EVF_FPS);
-        ADD_SET("Finder / Monitor",  "Auto eye-sensor, EVF only, or LCD only",  HUI_SET_FINDER_MONITOR);
+        ADD_SET("UI Style",          "Camera menu design language",             HUI_SET_THEME);
+        ADD_SET("Live-View Overlay", "Menu opacity over live view",             HUI_SET_OSD_ALPHA);
+        ADD_SET("EVF Refresh Rate",  "60, 120, or 240 fps viewfinder",          HUI_SET_EVF_FPS);
+        ADD_SET("Finder / Monitor",  "Auto eye-sensor, EVF, or LCD",            HUI_SET_FINDER_MONITOR);
         ADD_SET("Grid Lines",        "Rule of 3rds, Square, or Diagonals",      HUI_SET_GRID_LINES);
         ADD_SET("Aspect Markers",    "Cinema guides (2.39:1 / 16:9 / 4:3)",     HUI_SET_ASPECT_MARKER);
         break;
@@ -2131,16 +2484,16 @@ int hui_l3_sheet_get_items(const hui_state_t *st, hui_l3_sheet_t sheet,
     case HUI_L3_CONNECTIVITY_PWR:
         ADD_SET("Airplane Mode",     "Disable all wireless radios",             HUI_SET_AIRPLANE_MODE);
         ADD_SET("Wi-Fi Radio",       "Transfer & Creator's App wireless",       HUI_SET_WIFI_ON);
-        ADD_SET("USB Connection",    "PC Remote, Mass Storage, MTP, UVC",       HUI_SET_USB_MODE);
-        ADD_SET("Power Off Temp.",   "Thermal shutdown threshold (Std/High)",   HUI_SET_AUTO_PWR_TEMP);
+        ADD_SET("USB Connection",    "USB transfer & control mode",             HUI_SET_USB_MODE);
+        ADD_SET("Power Off Temp.",   "Thermal cutoff (Std / High)",             HUI_SET_AUTO_PWR_TEMP);
         break;
 
     case HUI_L3_CAMERA_SAFETY:
         ADD_RO("Body & Firmware",    "Sony ILCE-1M2 (α1 II)",                   "Ver. 4.00");
-        ADD_RO("Runtime Mode",       "Staged in RAM disk — cold boot = stock",  "RAM-ONLY");
+        ADD_RO("Runtime Mode",       "RAM disk only — cold boot = stock",       "RAM-ONLY");
         ADD_RO("Live-Write Lock",    "Flash / NVRAM writes unreachable",        "LOCKED SAFE");
-        ADD_RO("Storage Policy",     "Card format tools compiled out of HUI",   "READ-ONLY");
-        ADD_EXIT("Return to Stock Sony UI", "Close VoidSony & restore native Sony menu");
+        ADD_RO("Storage Policy",     "Card format compiled out of HUI",         "READ-ONLY");
+        ADD_EXIT("Return to Stock Sony UI", "Close VoidSony & restore stock UI");
         break;
 
     default:
@@ -2266,8 +2619,8 @@ int hui_find_get_items(hui_find_cat_t cat, hui_find_item_t *out, int max_items) 
         {"4-Ch MI Audio & TC",     "Audio gain, wind filter & timecode",  HUI_TAB_VIDEO,   HUI_SET_AUDIO_GAIN,    HUI_L3_VIDEO_AUDIO, false}
     };
     static const hui_find_item_t k_hw[] = {
+        {"UI Style",               "Signal / Studio / Lumen / Void / Carbon / Darkroom / Paper / Void Paper / Blue Void", HUI_TAB_SYSTEM,  HUI_SET_THEME,         HUI_L3_NONE, false},
         {"Live-View Overlay Alpha","100% Opaque, 80% Live-View, 65% Ghost",HUI_TAB_SYSTEM,  HUI_SET_BRIGHTNESS,    HUI_L3_DISPLAY_PRO, false},
-        {"EVF 240 fps Refresh",    "60 / 120 / 240 fps & Aspect Markers", HUI_TAB_SYSTEM,  HUI_SET_BRIGHTNESS,    HUI_L3_DISPLAY_PRO, false},
         {"Dual-Slot Routing (RO)", "Simultaneous / Sort RAW+JPEG (Safe)", HUI_TAB_SYSTEM,  HUI_SET_STORAGE_INFO,  HUI_L3_NONE, false},
         {"Quick Profiles (MR1–4)", "1-tap Birds, Portrait, OG 24p, Event",HUI_TAB_SYSTEM,  HUI_SET_PROFILES_MR,   HUI_L3_NONE, false},
         {"Thermal & Wireless",     "High Auto Power Off Temp & Airplane", HUI_TAB_SYSTEM,  HUI_SET_CONNECTIVITY,  HUI_L3_CONNECTIVITY_PWR, false},

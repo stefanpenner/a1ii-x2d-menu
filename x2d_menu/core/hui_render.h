@@ -64,6 +64,7 @@ hui_rect_t hui_layout_storage_routing_btn(void);
 hui_rect_t hui_layout_l3_breadcrumb_btn(void);
 hui_rect_t hui_layout_l3_card(int idx, int count);
 hui_rect_t hui_layout_l3_ctrl_col(int idx, int count);
+bool       hui_l3_use_segmented(hui_setting_id_t sid, int box_w);
 
 /* Quick Profiles (MR1-MR4) Geometry */
 hui_rect_t hui_layout_profile_mode_btn(int idx);

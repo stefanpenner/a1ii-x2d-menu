@@ -988,13 +988,30 @@ WASM_EXPORT void hui_web_open_hub(void) {
     hui_open_hub(&g_st);
 }
 
+WASM_EXPORT int hui_web_get_theme(void) {
+    return g_st.cam.theme_idx;
+}
+
+WASM_EXPORT void hui_web_set_theme(int idx) {
+    if (!g_power_on || g_playback) return;
+    if (idx < 0 || idx >= HUI_THEME_COUNT) return;
+    hui_setting_set(&g_st, HUI_SET_THEME, idx);
+    char ts[24], msg[48];
+    hui_setting_format_index(HUI_SET_THEME, g_st.cam.theme_idx, ts, (int)sizeof(ts));
+    hui_str_copy(msg, (int)sizeof(msg), "UI Style -> ");
+    hui_str_cat(msg, (int)sizeof(msg), ts);
+    set_log_str(msg);
+    g_st.dirty = true;
+}
+
 WASM_EXPORT void hui_web_cycle_theme(void) {
     if (!g_power_on || g_playback) return;
     hui_setting_cycle(&g_st, HUI_SET_THEME);
     char ts[24], msg[48];
     hui_setting_format_index(HUI_SET_THEME, g_st.cam.theme_idx, ts, (int)sizeof(ts));
-    hui_str_copy(msg, (int)sizeof(msg), "THEME: ");
+    hui_str_copy(msg, (int)sizeof(msg), "UI Style -> ");
     hui_str_cat(msg, (int)sizeof(msg), ts);
+    set_log_str(msg);
     hui_show_toast(&g_st, msg);
 }
 

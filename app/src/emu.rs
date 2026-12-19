@@ -3,6 +3,41 @@ use std::ffi::CStr;
 pub const EMU_WIDTH: usize = 640;
 pub const EMU_HEIGHT: usize = 480;
 
+pub const THEME_COUNT: i32 = 9;
+pub const THEME_NAMES: [&str; 9] = [
+    "Signal",
+    "Studio",
+    "Lumen",
+    "Void",
+    "Carbon",
+    "Darkroom",
+    "Paper",
+    "Void Paper",
+    "Blue Void",
+];
+pub const THEME_SUBTITLES: [&str; 9] = [
+    "Crimson · Hairline",
+    "Amber · Floating",
+    "Yellow · Squircle",
+    "Mono · Reticle",
+    "Orange · Grid",
+    "Safelight · Night",
+    "Daylight · Matte",
+    "Obsidian · Matte",
+    "Blue · Reticle",
+];
+pub const THEME_ACCENTS: [(u8, u8, u8); 9] = [
+    (238, 34, 34),   // Signal crimson
+    (255, 170, 34),  // Studio amber
+    (255, 221, 34),  // Lumen yellow
+    (243, 245, 249), // Void monochrome white
+    (255, 102, 17),  // Carbon cinnabar orange
+    (221, 17, 17),   // Darkroom ruby safelight
+    (238, 238, 238), // Paper matte daylight (vermilion rim)
+    (238, 51, 34),   // Void Paper vermilion accent (obsidian dot w/ vermilion rim)
+    (102, 170, 255), // Void Blue optical blue (#66AAFF)
+];
+
 // Exact enum values from x2d_menu/core/hui_types.h
 #[repr(i32)]
 #[allow(dead_code)]
@@ -72,6 +107,8 @@ extern "C" {
     fn hui_web_open_find();
     fn hui_web_open_profiles();
     fn hui_web_cycle_theme();
+    fn hui_web_get_theme() -> i32;
+    fn hui_web_set_theme(idx: i32);
     fn hui_web_hover_test(x: i32, y: i32) -> i32;
 }
 
@@ -330,6 +367,20 @@ impl Emulator {
 
     pub fn cycle_theme(&mut self) {
         unsafe { hui_web_cycle_theme() };
+    }
+
+    pub fn theme_idx(&self) -> i32 {
+        unsafe { hui_web_get_theme() }
+    }
+
+    pub fn set_theme(&mut self, idx: i32) {
+        unsafe { hui_web_set_theme(idx) };
+    }
+
+    pub fn step_theme(&mut self, delta: i32) {
+        let cur = self.theme_idx().clamp(0, THEME_COUNT - 1);
+        let next = (cur + delta).rem_euclid(THEME_COUNT);
+        self.set_theme(next);
     }
 
     pub fn render_rgba(&mut self) -> &[u8] {

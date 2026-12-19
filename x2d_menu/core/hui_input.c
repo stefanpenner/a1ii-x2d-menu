@@ -596,7 +596,7 @@ static void handle_touch_l3_sheet(hui_state_t *st, hui_event_t ev) {
             return;
         }
 
-        if (hui_setting_is_l3_fader(sid) || opt_cnt > 4) {
+        if (hui_setting_is_l3_fader(sid)) {
             hui_rect_t fader_r = {ctrl.x, ctrl.y, ctrl.w - 82, ctrl.h};
             if (ev.x >= ctrl.x - 10 && ev.x <= ctrl.x + ctrl.w + 10) {
                 st->dragging_l3_fader = true;
@@ -608,10 +608,20 @@ static void handle_touch_l3_sheet(hui_state_t *st, hui_event_t ev) {
             return;
         }
 
-        if (ev.x >= ctrl.x && ev.x < ctrl.x + ctrl.w && opt_cnt >= 2) {
-            int seg_idx = ((ev.x - ctrl.x) * opt_cnt) / ctrl.w;
-            seg_idx = hui_clampi(seg_idx, 0, opt_cnt - 1);
-            hui_setting_set(st, sid, seg_idx);
+        if (hui_l3_use_segmented(sid, ctrl.w)) {
+            if (ev.x >= ctrl.x && ev.x < ctrl.x + ctrl.w && opt_cnt >= 2) {
+                int seg_idx = ((ev.x - ctrl.x) * opt_cnt) / ctrl.w;
+                seg_idx = hui_clampi(seg_idx, 0, opt_cnt - 1);
+                hui_setting_set(st, sid, seg_idx);
+                return;
+            }
+        } else if (ev.x >= ctrl.x && ev.x < ctrl.x + ctrl.w && opt_cnt >= 2) {
+            /* Spacious ‹ Value › stepper: left 48px steps -1, center/right steps +1 */
+            if (ev.x < ctrl.x + 48) {
+                activate_l3_item_step(st, &items[i], -1);
+            } else {
+                activate_l3_item_step(st, &items[i], +1);
+            }
             return;
         }
 

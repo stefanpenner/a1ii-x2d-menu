@@ -402,12 +402,7 @@ void hui_draw_panel(hui_surface_t *s, hui_rect_t r, int radius,
                     uint32_t fill_col, uint32_t border_col, float border_w) {
     /* Fast pure-integer path for architectural 0..2px panels: zero software-float SDF/sqrt
      * under -mgeneral-regs-only, and razor-sharp 1-2px borders on 640x480 OSD! */
-#if HUI_SURFACE_RGBA4444
-    (void)radius;
-#else
-    if (radius <= 2)
-#endif
-    {
+    if (radius <= 2) {
         hui_fill_rect(s, r, fill_col);
         if (border_w > 0.0f && ((border_col >> 24) & 0xFFu) > 0u && r.w > 1 && r.h > 1) {
             int bw = (border_w >= 1.5f) ? 2 : 1;
@@ -422,12 +417,10 @@ void hui_draw_panel(hui_surface_t *s, hui_rect_t r, int radius,
         }
         return;
     }
-#if !HUI_SURFACE_RGBA4444
     hui_fill_round_rect(s, r, radius, fill_col);
     if (border_w > 0.0f && ((border_col >> 24) & 0xFFu) > 0u) {
         hui_stroke_round_rect(s, r, radius, border_w, border_col);
     }
-#endif
 }
 
 /* ---- Anti-Aliased Circle, Ring, Line, Triangle ---- */
@@ -864,17 +857,22 @@ static inline uint32_t hui_lerp_col_i(uint32_t c0, uint32_t c1, uint32_t frac256
     return ((uint32_t)alpha << 24) | (r << 16) | (g << 8) | b;
 }
 
-void hui_draw_spectral_filament(hui_surface_t *s, int x, int y, int w, int h,
-                                uint8_t alpha, bool night_red) {
+static void hui_draw_spectral_filament_impl(hui_surface_t *s, int x, int y, int w, int h,
+                                            uint8_t alpha, bool night_red, bool is_light) {
     if (w <= 0 || h <= 0 || alpha == 0u) return;
 
     static const uint32_t k_spec[5] = {
-        0x00334455u, 0x00778899u, 0x00CCDDEEu, 0x00778899u, 0x00334455u
+        0x00333333u, 0x00777777u, 0x00CCCCCCu, 0x00777777u, 0x00333333u
     };
+    /* Strictly ruby safelight: G <= 0x22, B <= 0x11 at every stop */
     static const uint32_t k_night[5] = {
-        0x00661111u, 0x00AA2222u, 0x00FF3322u, 0x00CC3322u, 0x00771111u
+        0x00550000u, 0x00991100u, 0x00FF2211u, 0x00BB1111u, 0x00660000u
     };
-    const uint32_t *stops = night_red ? k_night : k_spec;
+    /* Daylight matte Paper: dark-silver filament visible on #EEEEEE / #FFFFFF */
+    static const uint32_t k_light[5] = {
+        0x00CCCCCCu, 0x00888888u, 0x00555555u, 0x00888888u, 0x00CCCCCCu
+    };
+    const uint32_t *stops = night_red ? k_night : (is_light ? k_light : k_spec);
 
     int x0 = hui_clampi(x, s->clip.x, s->clip.x + s->clip.w);
     int x1 = hui_clampi(x + w, s->clip.x, s->clip.x + s->clip.w);
@@ -896,6 +894,18 @@ void hui_draw_spectral_filament(hui_surface_t *s, int x, int y, int w, int h,
             *dst = (alpha == 255u) ? col_px : hui_blend_px(*dst, col, alpha);
         }
     }
+}
+
+void hui_draw_spectral_filament(hui_surface_t *s, int x, int y, int w, int h,
+                                uint8_t alpha, bool night_red) {
+    hui_draw_spectral_filament_impl(s, x, y, w, h, alpha, night_red, false);
+}
+
+void hui_draw_spectral_filament_pal(hui_surface_t *s, int x, int y, int w, int h,
+                                    uint8_t alpha, const hui_theme_colors_t *pal) {
+    hui_draw_spectral_filament_impl(s, x, y, w, h, alpha,
+                                    pal ? pal->is_night_red : false,
+                                    pal ? pal->is_light     : false);
 }
 
 void hui_draw_vernier_fader(hui_surface_t *s, hui_rect_t r, float norm01,
@@ -946,9 +956,25 @@ void hui_draw_vernier_fader(hui_surface_t *s, hui_rect_t r, float norm01,
         hui_fill_rect(s, span, col_span);
     }
 
-    /* Bold 4px x 20px thumb-readable vernier needle */
-    hui_rect_t needle = {nx - 2, cy - 10, 4, 20};
-    hui_fill_rect(s, needle, col_needle);
+    if (pal && pal->pill_dock) {
+        /* Lumen style: circular tactile slider thumb */
+        hui_fill_circle(s, (float)nx, (float)cy, 7.0f, active ? col_accent : (pal->text_primary));
+        hui_fill_circle(s, (float)nx, (float)cy, 3.0f, pal->bg_canvas);
+    } else if (pal && pal->reticle_focus) {
+        /* Void / Darkroom style: crisp high-contrast optical vernier block */
+        hui_rect_t needle = {nx - 3, cy - 10, 6, 20};
+        hui_fill_rect(s, needle, col_needle);
+    } else if (pal && pal->alpha_left_bar) {
+        /* Carbon: machined 5px vertical orange cursor with dark center notch */
+        hui_rect_t needle = {nx - 2, cy - 10, 5, 20};
+        hui_fill_rect(s, needle, col_needle);
+        hui_rect_t notch = {nx, cy - 5, 1, 10};
+        hui_fill_rect(s, notch, pal->bg_canvas);
+    } else {
+        /* Bold 4px x 20px thumb-readable vernier needle */
+        hui_rect_t needle = {nx - 2, cy - 10, 4, 20};
+        hui_fill_rect(s, needle, col_needle);
+    }
 }
 
 void hui_draw_histogram(hui_surface_t *s, hui_rect_t r, const uint8_t bins[48],
@@ -956,18 +982,23 @@ void hui_draw_histogram(hui_surface_t *s, hui_rect_t r, const uint8_t bins[48],
                         const hui_theme_colors_t *pal) {
     if (r.w < 48 || r.h < 24 || !bins) return;
 
+    bool is_light    = (pal && pal->is_light);
     uint32_t bg_well = pal ? pal->bg_hist : HUI_COL_BG_HIST;
     uint32_t bd      = pal ? pal->border  : HUI_COL_BORDER;
-    uint32_t q_line  = pal ? pal->border_subtle : HUI_COL_BORDER_SUBTLE;
+    uint32_t q_line  = is_light ? pal->border : (pal ? pal->border_subtle : HUI_COL_BORDER_SUBTLE);
     uint32_t ink_rgb  = (pal ? pal->text_primary : HUI_COL_TEXT_PRIMARY) & 0x00FFFFFFu;
-    uint32_t fill_c   = ink_rgb | 0x44000000u;
+    uint32_t fill_a   = is_light ? 0xDDu : 0x44u;
+    uint32_t fill_c   = is_light ? ((pal->border_bright & 0x00FFFFFFu) | (fill_a << 24))
+                                 : (ink_rgb | 0x44000000u);
     uint32_t stroke_c = ink_rgb | 0xFF000000u;
 
-    hui_draw_panel(s, r, 2, bg_well, bd, 1.0f);
+    int rad = pal ? pal->card_radius : 2;
+    if (rad > 8) rad = 8;
+    hui_draw_panel(s, r, rad, bg_well, bd, 1.0f);
 
     if (show_spectral) {
-        hui_draw_spectral_filament(s, r.x + 1, r.y, r.w - 2, 2, 0xCCu,
-                                   pal ? pal->is_night_red : false);
+        int ins = rad > 1 ? rad : 1;
+        hui_draw_spectral_filament_pal(s, r.x + ins, r.y, r.w - ins * 2, 2, 0xCCu, pal);
     }
 
     /* Vertical quartile hairlines (25% / 50% / 75%) */
@@ -984,7 +1015,7 @@ void hui_draw_histogram(hui_surface_t *s, hui_rect_t r, const uint8_t bins[48],
     int bot_y = iy + ih;
     int denom = (iw > 1) ? (iw - 1) : 1;
     hui_pixel_t bg_px      = hui_pack_pixel(bg_well);
-    hui_pixel_t fill_on_bg = hui_blend_px(bg_px, fill_c, 0x44u);
+    hui_pixel_t fill_on_bg = hui_blend_px(bg_px, fill_c, fill_a);
     hui_pixel_t stroke_px  = hui_pack_pixel(stroke_c);
     int clip_x0 = s->clip.x, clip_x1 = s->clip.x + s->clip.w;
     int clip_y0 = s->clip.y, clip_y1 = s->clip.y + s->clip.h;
@@ -1005,7 +1036,7 @@ void hui_draw_histogram(hui_surface_t *s, hui_rect_t r, const uint8_t bins[48],
             int fy0 = (top_y > clip_y0) ? top_y : clip_y0;
             for (int y = fy0; y < cy_bot; ++y) {
                 hui_pixel_t *dst = &s->pixels[y * s->stride + px];
-                *dst = (*dst == bg_px) ? fill_on_bg : hui_blend_px(*dst, fill_c, 0x44u);
+                *dst = (*dst == bg_px) ? fill_on_bg : hui_blend_px(*dst, fill_c, fill_a);
             }
 
             /* Crisp 2px integer connected upper stroke */

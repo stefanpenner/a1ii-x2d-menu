@@ -56,15 +56,26 @@ typedef struct {
     int h;
 } hui_rect_t;
 
-/* 3 Outdoor/Night Readability Themes */
+/* 9 Selectable Camera UI Design Languages */
 typedef enum {
-    HUI_THEME_OBSIDIAN = 0,
-    HUI_THEME_SUNLIGHT = 1,
-    HUI_THEME_NIGHT_RED = 2,
-    HUI_THEME_COUNT = 3
+    HUI_THEME_SIGNAL     = 0, /* Crimson · Hairline */
+    HUI_THEME_STUDIO     = 1, /* Amber · Floating */
+    HUI_THEME_LUMEN      = 2, /* Yellow · Squircle */
+    HUI_THEME_VOID       = 3, /* Mono · Reticle */
+    HUI_THEME_CARBON     = 4, /* Orange · Grid */
+    HUI_THEME_DARKROOM   = 5, /* Safelight · Night */
+    HUI_THEME_PAPER      = 6, /* Daylight · Matte */
+    HUI_THEME_VOID_PAPER = 7, /* Obsidian · Matte (dark twin of Paper) */
+    HUI_THEME_VOID_BLUE  = 8, /* Blue · Reticle (Void + #66AAFF optical blue) */
+    HUI_THEME_COUNT      = 9,
+    /* Backwards-compatible aliases */
+    HUI_THEME_OBSIDIAN   = HUI_THEME_SIGNAL,
+    HUI_THEME_SUNLIGHT   = HUI_THEME_PAPER,
+    HUI_THEME_NIGHT_RED  = HUI_THEME_DARKROOM
 } hui_theme_t;
 
 typedef struct {
+    hui_theme_t id;
     uint32_t bg_canvas;
     uint32_t bg_chrome;
     uint32_t bg_hist;
@@ -91,6 +102,15 @@ typedef struct {
     uint32_t red_bg;
     uint32_t toast_bg;
     bool     is_night_red;
+    bool     is_light;       /* true ONLY for Paper (high-contrast matte daylight mode) */
+    int      card_radius;    /* 0 Signal/Void/Darkroom, 2 Carbon, 4 Paper, 6 Studio, 12 Lumen */
+    int      tile_inset;     /* 0 Signal/Void/Darkroom hairline grid, 3 Carbon grid, 5 Studio/Lumen/Paper floating cards */
+    bool     center_tiles;   /* false left-aligned, true Studio/Lumen centered numerals */
+    bool     pill_dock;      /* true Lumen floating capsule pill for active bottom tab */
+    bool     reticle_focus;  /* true Void/Darkroom 4-corner viewfinder brackets + inverted badges */
+    bool     caret_ruler;    /* true Lumen downward yellow caret + dense wheel ticks */
+    bool     crimson_dot;    /* true Signal/Paper minimalist accent dot + razor needle/bar */
+    bool     alpha_left_bar; /* true Carbon left-edge orange bar + 1px orange outline */
 } hui_theme_colors_t;
 
 /* 3-Mode L0 Live View HUD Cycle (Full -> Minimal -> Clean) */
