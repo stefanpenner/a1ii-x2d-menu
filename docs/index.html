@@ -1167,8 +1167,16 @@
       letter-spacing: -0.005em;
     }
 
+    .rail-downloads {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
     .spec-table {
-      margin-top: 22px;
+      margin-top: 2px;
       border-top: 1px solid var(--hairline);
     }
     .spec-row {
@@ -1341,7 +1349,7 @@
     }
     .rail-links a:hover { color: var(--blue); }
 
-    /* Responsive fallback */
+    /* Responsive fallback: mobile vertical order = Intro -> Live Emulator -> Downloads */
     @media (max-width: 1100px) {
       .app-window {
         width: 100%;
@@ -1352,13 +1360,30 @@
         min-height: 0;
       }
       .rail {
-        order: -1;
-        padding: 24px 20px;
+        display: contents;
+      }
+      .rail-intro {
+        order: 1;
+        padding: 20px 18px 16px;
+        background: var(--obsidian);
         border-bottom: 1px solid var(--hairline);
       }
       .camera-stage {
+        order: 2;
         border-right: none;
         padding: 14px 12px;
+      }
+      .rail-downloads {
+        order: 3;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+        padding: 20px 18px 24px;
+        background: var(--obsidian);
+        border-top: 1px solid var(--hairline);
+      }
+      .rail-downloads .spec-table {
+        margin-top: 0;
       }
     }
     @media (max-width: 740px) {
@@ -1992,7 +2017,7 @@
         : "curl -fsSL https://iamstef.net/void-sony/install.sh | sh";
 
       rail.innerHTML = `
-        <div>
+        <div class="rail-intro">
           <div class="eyebrow">
             <span class="dot ${b.verified ? "sage" : "amber"}"></span>
             Design experiment · ${b.verified ? "Hardware verified" : "Emulated · Test ready"}
@@ -2001,43 +2026,45 @@
           <div class="rail-sub">
             A design experiment exploring possible Sony UI alternatives. Try 10 live C99 themes on the camera, or load into temporary RAM over USB — zero flash writes.
           </div>
+        </div>
+
+        <div class="rail-downloads">
           <div class="spec-table">
             <div class="spec-row"><span class="sk">Model</span><span class="sv">${b.code}</span></div>
             <div class="spec-row"><span class="sk">Firmware</span><span class="sv">${b.fw}</span></div>
             <div class="spec-row"><span class="sk">Status</span><span class="sv ${b.verified ? "sage" : "amber"}">${b.verified ? "Verified on hardware" : "Emulated"}</span></div>
             <div class="spec-row"><span class="sk">Install</span><span class="sv">RAM only · 10 s pull = stock</span></div>
           </div>
-        </div>
 
-        <div>
-          <div class="cta-stack">
-            <a class="cta-primary" href="${RELEASE_URL}" target="_blank" rel="noopener">${primaryLabel}</a>
-            <a class="cta-secondary" href="${RELEASE_URL}" target="_blank" rel="noopener">${secondaryLabel}</a>
-            <button type="button" class="mobile-try-btn" id="mobileTryBtn">Try live emulator ↓</button>
-          </div>
-
-          <button type="button" class="cli-toggle" id="cliToggleBtn">${cliOpen ? "CLI install ▾" : "CLI install ▸"}</button>
-          <div class="cli-box ${cliOpen ? "show" : ""}" id="cliBox">
-            <div class="cli-cmd" id="cliCmdText">${cliCmd}</div>
-            <div class="cli-actions">
-              <span>${isWindows ? "PowerShell" : "macOS / Linux"}</span>
-              <button type="button" class="copy-mini" id="copyCliBtn">Copy</button>
+          <div>
+            <div class="cta-stack">
+              <a class="cta-primary" href="${RELEASE_URL}" target="_blank" rel="noopener">${primaryLabel}</a>
+              <a class="cta-secondary" href="${RELEASE_URL}" target="_blank" rel="noopener">${secondaryLabel}</a>
             </div>
-          </div>
 
-          <div class="rail-foot">
-            Experimental · No warranty · Use at your own risk. Unaffiliated with Sony.
-            <a href="https://github.com/stefanpenner/void-sony/blob/main/x2d_menu/docs/MULTI_BODY_GUIDE.md" target="_blank" rel="noopener" style="color:var(--ink-2);text-decoration:none;border-bottom:1px solid var(--hairline-strong);">Safety guide</a>
-            &nbsp;·&nbsp;
-            <a href="https://github.com/stefanpenner/void-sony/issues/new?labels=bug&amp;title=%5BWeb%5D%20" target="_blank" rel="noopener" style="color:var(--ink-2);text-decoration:none;border-bottom:1px solid var(--hairline-strong);">Report bug</a>
-          </div>
-          <div class="rail-links">
-            <span>@stefanpenner</span>
-            <span class="credit-links">
-              <a href="https://github.com/stefanpenner/void-sony" target="_blank" rel="noopener">GitHub</a>
-              <a href="https://twitter.com/stefanpenner" target="_blank" rel="noopener">Twitter</a>
-              <a href="https://instagram.com/stefanpenner" target="_blank" rel="noopener">Instagram</a>
-            </span>
+            <button type="button" class="cli-toggle" id="cliToggleBtn">${cliOpen ? "CLI install ▾" : "CLI install ▸"}</button>
+            <div class="cli-box ${cliOpen ? "show" : ""}" id="cliBox">
+              <div class="cli-cmd" id="cliCmdText">${cliCmd}</div>
+              <div class="cli-actions">
+                <span>${isWindows ? "PowerShell" : "macOS / Linux"}</span>
+                <button type="button" class="copy-mini" id="copyCliBtn">Copy</button>
+              </div>
+            </div>
+
+            <div class="rail-foot">
+              Experimental · No warranty · Use at your own risk. Unaffiliated with Sony.
+              <a href="https://github.com/stefanpenner/void-sony/blob/main/x2d_menu/docs/MULTI_BODY_GUIDE.md" target="_blank" rel="noopener" style="color:var(--ink-2);text-decoration:none;border-bottom:1px solid var(--hairline-strong);">Safety guide</a>
+              &nbsp;·&nbsp;
+              <a href="https://github.com/stefanpenner/void-sony/issues/new?labels=bug&amp;title=%5BWeb%5D%20" target="_blank" rel="noopener" style="color:var(--ink-2);text-decoration:none;border-bottom:1px solid var(--hairline-strong);">Report bug</a>
+            </div>
+            <div class="rail-links">
+              <span>@stefanpenner</span>
+              <span class="credit-links">
+                <a href="https://github.com/stefanpenner/void-sony" target="_blank" rel="noopener">GitHub</a>
+                <a href="https://twitter.com/stefanpenner" target="_blank" rel="noopener">Twitter</a>
+                <a href="https://instagram.com/stefanpenner" target="_blank" rel="noopener">Instagram</a>
+              </span>
+            </div>
           </div>
         </div>
       `;
@@ -2046,18 +2073,6 @@
         cliOpen = !cliOpen;
         renderDownloadRail();
       });
-      const mobileTry = document.getElementById("mobileTryBtn");
-      if (mobileTry) {
-        mobileTry.addEventListener("click", () => {
-          document.getElementById("cameraStage")?.scrollIntoView({ behavior: "smooth", block: "start" });
-          const mBtn = document.getElementById("btn-menu");
-          if (mBtn && !hasInteracted) {
-            mBtn.classList.remove("try-halo");
-            void mBtn.offsetWidth;
-            mBtn.classList.add("try-halo");
-          }
-        });
-      }
       const copyBtn = document.getElementById("copyCliBtn");
       if (copyBtn) {
         copyBtn.addEventListener("click", async () => {
