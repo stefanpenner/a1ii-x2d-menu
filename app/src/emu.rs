@@ -89,6 +89,7 @@ pub struct Emulator {
     webcam_wanted: bool,
     bgra_scratch: Vec<u8>,
     last_log_seq: u32,
+    mode_dial_pos: i32,
 }
 
 #[allow(dead_code)]
@@ -100,12 +101,14 @@ impl Emulator {
             webcam_wanted: false,
             bgra_scratch: vec![0u8; EMU_WIDTH * EMU_HEIGHT * 4],
             last_log_seq: 0,
+            mode_dial_pos: 0,
         }
     }
 
     pub fn reset(&mut self) {
         self.stop_webcam();
         self.rgba4444 = false;
+        self.mode_dial_pos = 0;
         unsafe { hui_web_init() };
     }
 
@@ -284,8 +287,12 @@ impl Emulator {
     }
 
     pub fn cycle_mode_dial(&mut self) {
-        let next = (self.shoot_mode() + 1) % 5; // P, A, S, M, MR
-        unsafe { hui_web_set_mode_dial(next) };
+        self.mode_dial_pos = (self.mode_dial_pos + 1) % 8; // M, A, S, P, MR1..MR4
+        unsafe { hui_web_set_mode_dial(self.mode_dial_pos) };
+    }
+
+    pub fn mode_dial_pos(&self) -> i32 {
+        self.mode_dial_pos
     }
 
     pub fn cycle_still_movie(&mut self) {

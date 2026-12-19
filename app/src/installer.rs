@@ -38,8 +38,10 @@ impl Action {
 
 #[derive(Clone, Debug)]
 pub struct UsbStatus {
+    #[allow(dead_code)]
     pub summary: String,
     pub connected: bool,
+    pub wrong_mode: bool,
     pub detected_body_id: Option<&'static str>,
 }
 
@@ -48,6 +50,7 @@ pub fn poll_usb_status() -> UsbStatus {
         Ok(devs) if devs.is_empty() => UsbStatus {
             summary: "No Sony camera detected — connect in USB Mass Storage".into(),
             connected: false,
+            wrong_mode: false,
             detected_body_id: None,
         },
         Ok(devs) => {
@@ -74,6 +77,7 @@ pub fn poll_usb_status() -> UsbStatus {
                 UsbStatus {
                     summary: format!("{} — Ready", ready_parts.join(", ")),
                     connected: true,
+                    wrong_mode: false,
                     detected_body_id: detected,
                 }
             } else {
@@ -83,6 +87,7 @@ pub fn poll_usb_status() -> UsbStatus {
                         wrong_mode_parts.join(", ")
                     ),
                     connected: false,
+                    wrong_mode: !wrong_mode_parts.is_empty(),
                     detected_body_id: detected,
                 }
             }
@@ -90,6 +95,7 @@ pub fn poll_usb_status() -> UsbStatus {
         Err(e) => UsbStatus {
             summary: format!("USB scan error: {e}"),
             connected: false,
+            wrong_mode: false,
             detected_body_id: None,
         },
     }
@@ -98,6 +104,8 @@ pub fn poll_usb_status() -> UsbStatus {
 #[derive(Clone, Debug)]
 pub struct InstallerSnapshot {
     pub running: bool,
+    pub active_action: Option<Action>,
+    pub last_action: Option<Action>,
     pub status_line: String,
     pub status_ok: Option<bool>,
     pub logs: Vec<String>,
@@ -116,7 +124,9 @@ impl InstallerBridge {
         Self {
             inner: Arc::new(Mutex::new(InstallerSnapshot {
                 running: false,
-                status_line: "Ready. Follow steps 1–5 above, or click Dry-Run Test.".into(),
+                active_action: None,
+                last_action: None,
+                status_line: "Ready.".into(),
                 status_ok: None,
                 logs: vec![
                     format!("VoidSony v{} — Supported cameras: {}", env!("CARGO_PKG_VERSION"), bodies.join(", ")),
@@ -147,6 +157,15 @@ impl InstallerBridge {
         u
     }
 
+    pub fn clear_status(&self) {
+        let mut st = self.inner.lock().unwrap();
+        if !st.running {
+            st.status_ok = None;
+            st.last_action = None;
+            st.status_line = "Ready.".into();
+        }
+    }
+
     pub fn start_action(&self, body_id: &'static str, action: Action) -> bool {
         {
             let mut st = self.inner.lock().unwrap();
@@ -154,6 +173,8 @@ impl InstallerBridge {
                 return false;
             }
             st.running = true;
+            st.active_action = Some(action);
+            st.last_action = Some(action);
             st.status_ok = None;
             st.status_line = format!("Running {} for {body_id}...", action.label());
             st.logs.push(String::new());
@@ -167,6 +188,7 @@ impl InstallerBridge {
             });
             let mut st = bridge.inner.lock().unwrap();
             st.running = false;
+            st.active_action = None;
             match result {
                 Ok(msg) => {
                     st.status_ok = Some(true);
@@ -175,7 +197,7 @@ impl InstallerBridge {
                 }
                 Err(err) => {
                     st.status_ok = Some(false);
-                    st.status_line = format!("Stopped: {err}");
+                    st.status_line = format!("{err}");
                     st.logs.push(format!("ERROR: {err}"));
                 }
             }

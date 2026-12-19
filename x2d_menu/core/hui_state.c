@@ -57,32 +57,32 @@ void hui_int_to_str(int val, char *out, int cap) {
  * zero blue/purple quantization cast or banding. */
 
 static const hui_theme_colors_t k_theme_obsidian = {
-    /* OBSIDIAN VOID (Hasselblad X2D II × Leica SL3 Pure Black Hairline Instrument) */
+    /* ZEISS MONOCHROME VOID (Leica SL3 × Hasselblad X2D Pure Black Hairline Instrument) */
     .bg_canvas     = 0xFF000000u,
     .bg_chrome     = 0xFF000000u,
     .bg_hist       = 0xFF000000u,
     .surface       = 0xFF000000u,
-    .surface_lift  = 0xFF111111u,
-    .surface_focus = 0xFF111111u,
-    .surface_press = 0xFF222222u,
+    .surface_lift  = 0xFF111122u,
+    .surface_focus = 0xFF111122u,
+    .surface_press = 0xFF222233u,
     .surface_well  = 0xFF000000u,
-    .border        = 0xFF222222u,
-    .border_subtle = 0xFF111111u,
-    .border_bright = 0xFF333333u,
-    .accent        = 0xFFFF6622u,
-    .accent_dim    = 0xFF221100u,
+    .border        = 0xFF222233u,
+    .border_subtle = 0xFF111122u,
+    .border_bright = 0xFF444455u,
+    .accent        = 0xFFFFFFFFu,
+    .accent_dim    = 0xFF222233u,
     .text_primary  = 0xFFFFFFFFu,
-    .text_second   = 0xFF999999u,
-    .text_tertiary = 0xFF666666u,
+    .text_second   = 0xFF99AABBu,
+    .text_tertiary = 0xFF556677u,
     .green         = 0xFF55DDAAu,
-    .green_bg      = 0xFF112211u,
-    .amber         = 0xFFFFCC44u,
-    .amber_bg      = 0xFF221100u,
+    .green_bg      = 0xFF112222u,
+    .amber         = 0xFF66AAFFu,
+    .amber_bg      = 0xFF112233u,
     .teal          = 0xFF66AAFFu,
-    .teal_bg       = 0xFF111122u,
+    .teal_bg       = 0xFF112233u,
     .red           = 0xFFEE4444u,
     .red_bg        = 0xFF221111u,
-    .toast_bg      = 0xFF111111u,
+    .toast_bg      = 0xFF111122u,
     .is_night_red  = false
 };
 

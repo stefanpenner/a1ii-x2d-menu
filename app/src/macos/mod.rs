@@ -25,122 +25,211 @@ use objc2_foundation::{
     NSAttributedString, NSDictionary, NSMutableAttributedString, NSNumber, NSPoint, NSRange,
     NSRect, NSSize, NSString, NSTimer, NSURL,
 };
-use voidsony::pins::{all_bodies, find_body, BodyBundle, DEFAULT_BODY_ID};
+use voidsony::pins::{find_body, DEFAULT_BODY_ID};
 
-const COMPACT_W: f64 = 504.0;
-const DRAWER_W: f64 = 880.0;
-const EXPANDED_W: f64 = COMPACT_W + DRAWER_W;
-const WIN_H: f64 = 740.0;
-const PAD_X: f64 = 24.0;
-const COL_W: f64 = COMPACT_W - PAD_X * 2.0; // 456.0
+// ============================================================================
+// Unified Live-Camera Workbench Geometry (1080 x 640 — matches docs/index.html)
+// ============================================================================
+const WIN_W: f64 = 1080.0;
+const WIN_H: f64 = 640.0;
+const TOP_H: f64 = 44.0;
+const RAIL_W: f64 = 324.0;
+const STAGE_W: f64 = WIN_W - RAIL_W; // 756.0
+const STAGE_H: f64 = WIN_H - TOP_H;  // 596.0
 
-// SpaceTime Optical Monolith Palette (0px flush Swiss surfaces, whisper-quiet hairlines)
-const COL_BG: (u8, u8, u8) = (7, 8, 11);              // #07080B primary obsidian canvas
-const COL_CHROME: (u8, u8, u8) = (10, 11, 15);        // #0A0B0F titlebar & console well
-const COL_SURFACE: (u8, u8, u8) = (15, 17, 23);       // #0F1117 quiet matte control
-const COL_HOVER: (u8, u8, u8) = (22, 25, 34);         // #161922 subtle hover lift
-const COL_PRESS: (u8, u8, u8) = (30, 34, 46);         // #1E222E pressed state
-const COL_SEAM: (u8, u8, u8) = (25, 28, 37);          // #191C25 1px structural hairline
-const COL_BORDER: (u8, u8, u8) = (36, 40, 52);        // #242834 quiet control border
-const COL_BORDER_HOVER: (u8, u8, u8) = (64, 72, 94);  // #40485E focused edge
+// Precision Camera Rig inside Left Stage (704 x 516, centered horizontally)
+const RIG_X: f64 = 26.0;
+const RIG_Y: f64 = 36.0; // relative to stage top (y = TOP_H)
 
-// Camera chassis vs deeply recessed LCD screen
-const COL_CHASSIS: (u8, u8, u8) = (17, 19, 26);       // Anodized steel-graphite camera housing
-const COL_CHASSIS_DECK: (u8, u8, u8) = (12, 14, 20);  // Top plate & right grip deck
-const COL_BEZEL: (u8, u8, u8) = (3, 3, 5);            // Deep recessed LCD glass bezel
-const COL_BEZEL_OUTER: (u8, u8, u8) = (56, 63, 82);   // Machined outer bezel rim
-const COL_BEZEL_INNER: (u8, u8, u8) = (26, 29, 38);   // Inner optical screen rim
+// Recessed 4:3 Monitor inside Rig (exact 0.725x scale of 640x480 = 464x348)
+const LCD_W: f64 = 464.0;
+const LCD_H: f64 = 348.0;
+const MON_RX: f64 = 34.0;
+const MON_RY: f64 = 118.0;
+const MON_W: f64 = LCD_W + 16.0; // 480.0
+const MON_H: f64 = LCD_H + 16.0; // 364.0
 
-// SpaceTime Optical Steel-Blue Accent (#7AA2F0)
-const COL_BLUE: (u8, u8, u8) = (122, 162, 240);       // #7AA2F0 crisp optical blue
-const COL_BLUE_BTN: (u8, u8, u8) = (44, 74, 128);     // #2C4A80 calm, authoritative primary CTA
-const COL_BLUE_BTN_HOVER: (u8, u8, u8) = (54, 90, 152);
-const COL_BLUE_BTN_PRESS: (u8, u8, u8) = (36, 62, 108);
-const COL_BLUE_BTN_EDGE: (u8, u8, u8) = (82, 122, 194);
-const COL_BLUE_SEL_BG: (u8, u8, u8) = (18, 25, 40);   // Selected segment fill
-const COL_BLUE_SEL_EDGE: (u8, u8, u8) = (68, 98, 154);
+// ============================================================================
+// SpaceTime Optical Monolith + Steel-Blue Palette
+// ============================================================================
+const COL_BG: (u8, u8, u8) = (5, 5, 7);                // #050507 void
+const COL_OBSIDIAN: (u8, u8, u8) = (9, 10, 14);        // #090A0E top bar & rail
+const COL_SURFACE: (u8, u8, u8) = (17, 20, 29);        // #11141D hardware button fill
+const COL_HOVER: (u8, u8, u8) = (26, 31, 44);          // #1A1F2C hover lift
+const COL_PRESS: (u8, u8, u8) = (36, 44, 62);          // #242C3E pressed
+const COL_SEAM: (u8, u8, u8) = (27, 30, 41);           // #1B1E29 hairline
+const COL_CAD: (u8, u8, u8) = (50, 56, 76);            // #32384C CAD contour
+const COL_CAD_HI: (u8, u8, u8) = (76, 86, 115);        // #4C5673 emphasized CAD edge
 
-// Ink hierarchy (high-contrast neutral daylight white + calibrated cool grays)
-const COL_INK_1: (u8, u8, u8) = (244, 245, 248);      // Primary ink (#F4F5F8)
-const COL_INK_2: (u8, u8, u8) = (164, 169, 184);      // Secondary body ink (#A4A9B8)
-const COL_INK_3: (u8, u8, u8) = (106, 112, 128);      // Quiet metadata & labels (#6A7080)
-const COL_INK_4: (u8, u8, u8) = (74, 80, 96);         // Faint hints (#4A5060)
+const COL_BLUE: (u8, u8, u8) = (122, 162, 240);        // #7AA2F0 optical steel-blue
+const COL_BLUE_BTN: (u8, u8, u8) = (42, 71, 125);      // #2A477D primary CTA
+const COL_BLUE_BTN_HOVER: (u8, u8, u8) = (53, 88, 152);// #355898 CTA hover
+const COL_BLUE_BTN_PRESS: (u8, u8, u8) = (34, 58, 104);
+const COL_BLUE_BTN_EDGE: (u8, u8, u8) = (84, 124, 196);// #547CC4 CTA rim
+const COL_BLUE_WASH: (u8, u8, u8) = (18, 28, 46);
 
-// Optical semantic tones (from SpaceTime tokens.rs)
-const COL_SAGE: (u8, u8, u8) = (110, 207, 176);       // #6ECFB0 ready / verified
-const COL_SAGE_BG: (u8, u8, u8) = (14, 34, 29);
-const COL_SAGE_EDGE: (u8, u8, u8) = (46, 108, 90);
-const COL_WARM: (u8, u8, u8) = (240, 208, 112);       // #F0D070 caution / emulated
-const COL_RED: (u8, u8, u8) = (224, 105, 102);        // #E06966 error / REC
-const COL_RED_BG: (u8, u8, u8) = (36, 16, 18);
-const COL_RED_EDGE: (u8, u8, u8) = (118, 48, 50);
-const COL_RED_ACTIVE: (u8, u8, u8) = (176, 48, 50);
+const COL_INK_1: (u8, u8, u8) = (243, 245, 249);       // #F3F5F9
+const COL_INK_2: (u8, u8, u8) = (158, 164, 184);       // #9EA4B8
+const COL_INK_3: (u8, u8, u8) = (102, 109, 130);       // #666D82
+const COL_INK_4: (u8, u8, u8) = (66, 72, 91);          // #42485B
 
-// AppKit NSFontWeight constants
+const COL_SAGE: (u8, u8, u8) = (110, 207, 176);        // #6ECFB0
+const COL_SAGE_BG: (u8, u8, u8) = (16, 36, 31);
+const COL_AMBER: (u8, u8, u8) = (240, 208, 112);       // #F0D070
+const COL_AMBER_BG: (u8, u8, u8) = (38, 33, 18);
+const COL_RED: (u8, u8, u8) = (229, 72, 77);           // #E5484D
+const COL_RED_BG: (u8, u8, u8) = (46, 17, 20);
+
 const FW_REGULAR: f64 = 0.0;
 const FW_MEDIUM: f64 = 0.23;
 const FW_SEMIBOLD: f64 = 0.30;
 
-// Action tags
-const TAG_BODY_BASE: isize = 100;
-const TAG_TOGGLE_EMU: isize = 150;
+// ============================================================================
+// Tags
+// ============================================================================
+const TAG_BODY_A1M2: isize = 100;
+const TAG_BODY_A1: isize = 101;
+const TAG_BODY_A7R5: isize = 102;
+
+const TAG_TOGGLE_WEBCAM: isize = 150;
+const TAG_OPEN_OVERFLOW: isize = 151;
+const TAG_TOGGLE_LOG: isize = 152;
+
 const TAG_ACT_INSTALL: isize = 160;
 const TAG_ACT_CHECK: isize = 161;
 const TAG_ACT_REVERT: isize = 162;
-const TAG_ACT_DRYRUN: isize = 163;
-const TAG_ACT_UPDATES: isize = 164;
+const TAG_ACT_DONE_CLEAR: isize = 163;
+const TAG_URL_GITHUB: isize = 170;
+const TAG_URL_TWITTER: isize = 171;
+const TAG_URL_INSTAGRAM: isize = 172;
+const TAG_URL_BUG: isize = 173;
 
-// Camera emulator control tags
+// Camera hardware control tags
 const TAG_CAM_DRIVE: isize = 200;
 const TAG_CAM_FOCUS: isize = 201;
 const TAG_CAM_MODE: isize = 202;
-const TAG_CAM_STILL_MOV: isize = 203;
-const TAG_CAM_EV: isize = 204;
-const TAG_CAM_ISO: isize = 205;
-const TAG_CAM_C1: isize = 206;
-const TAG_CAM_C2: isize = 207;
-const TAG_CAM_C5: isize = 208;
-const TAG_CAM_REC: isize = 209;
-const TAG_CAM_HALF: isize = 210;
-const TAG_CAM_SHUTTER: isize = 211;
-const TAG_CAM_POWER: isize = 212;
+const TAG_CAM_SMQ: isize = 203;
+const TAG_CAM_TOP_SLOT1: isize = 204; // C1 on a1/a1 II, REC on a7R V
+const TAG_CAM_C2: isize = 205;
+const TAG_CAM_EV: isize = 206;
+const TAG_CAM_SHUTTER: isize = 207;
+const TAG_CAM_HALF: isize = 231;
+const TAG_CAM_POWER: isize = 208;
+const TAG_CAM_C3: isize = 209;
+const TAG_CAM_MENU: isize = 210;
+const TAG_CAM_REAR_EVF: isize = 211;  // REC on a1/a1 II, C1 on a7R V
+const TAG_CAM_REAR_CCW: isize = 212;
+const TAG_CAM_REAR_CW: isize = 213;
+const TAG_CAM_AFON: isize = 214;
+const TAG_CAM_AEL: isize = 215;
+const TAG_CAM_JOY_U: isize = 216;
+const TAG_CAM_JOY_D: isize = 217;
+const TAG_CAM_JOY_L: isize = 218;
+const TAG_CAM_JOY_R: isize = 219;
+const TAG_CAM_OK: isize = 220;
+const TAG_CAM_FN: isize = 221;
+const TAG_CAM_WHEEL_U: isize = 222; // DISP
+const TAG_CAM_WHEEL_L: isize = 223; // DRV
+const TAG_CAM_WHEEL_R: isize = 224; // ISO
+const TAG_CAM_WHEEL_D: isize = 225; // EV
+const TAG_CAM_FRONT_CCW: isize = 226;
+const TAG_CAM_FRONT_CW: isize = 227;
+const TAG_CAM_PLAY: isize = 228;
+const TAG_CAM_C4: isize = 229;
+const TAG_CAM_C5: isize = 230;
 
-const TAG_CAM_MENU: isize = 220;
-const TAG_CAM_DISP: isize = 221;
-const TAG_CAM_AEL: isize = 222;
-const TAG_CAM_AFON: isize = 223;
-const TAG_CAM_LEFT: isize = 224;
-const TAG_CAM_UP: isize = 225;
-const TAG_CAM_OK: isize = 226;
-const TAG_CAM_DOWN: isize = 227;
-const TAG_CAM_RIGHT: isize = 228;
-const TAG_CAM_FN: isize = 229;
-const TAG_CAM_PLAY: isize = 230;
-const TAG_CAM_BACK: isize = 231;
-const TAG_CAM_C3: isize = 232;
-const TAG_CAM_C4: isize = 233;
+// ============================================================================
+// Body Hardware Layout Spec (matches real Sony Help Guide layouts)
+// ============================================================================
+#[derive(Clone, Copy)]
+struct BodyHwSpec {
+    id: &'static str,
+    short: &'static str,
+    name: &'static str,
+    code: &'static str,
+    fw: &'static str,
+    spec: &'static str,
+    verified: bool,
+    has_left_dials: bool,
+    has_smq: bool,
+    rec_on_rear: bool,
+    has_c5: bool,
+    hinge_4axis: bool,
+    ev_marked: bool,
+}
 
-const TAG_CAM_FRONT_CCW: isize = 240;
-const TAG_CAM_FRONT_CW: isize = 241;
-const TAG_CAM_REAR_CCW: isize = 242;
-const TAG_CAM_REAR_CW: isize = 243;
-const TAG_CAM_FIND: isize = 244;
-const TAG_CAM_PROFILES: isize = 245;
-const TAG_CAM_THEME: isize = 246;
-const TAG_CAM_WEBCAM: isize = 247;
-const TAG_CAM_OSD16: isize = 248;
-const TAG_CAM_RESET: isize = 249;
+fn hw_spec(body_id: &str) -> BodyHwSpec {
+    match body_id {
+        "a1_400" => BodyHwSpec {
+            id: "a1_400",
+            short: "α1",
+            name: "Sony α1",
+            code: "ILCE-1",
+            fw: "Ver. 4.00",
+            spec: "50 MP · Tilt monitor",
+            verified: false,
+            has_left_dials: true,
+            has_smq: false,
+            rec_on_rear: true,
+            has_c5: false,
+            hinge_4axis: false,
+            ev_marked: true,
+        },
+        "a7r5_400" => BodyHwSpec {
+            id: "a7r5_400",
+            short: "α7R V",
+            name: "Sony α7R V",
+            code: "ILCE-7RM5",
+            fw: "Ver. 4.00",
+            spec: "61 MP · 4-axis monitor",
+            verified: false,
+            has_left_dials: false,
+            has_smq: true,
+            rec_on_rear: false,
+            has_c5: false,
+            hinge_4axis: true,
+            ev_marked: false,
+        },
+        _ => BodyHwSpec {
+            id: "a1m2_400",
+            short: "α1 II",
+            name: "Sony α1 II",
+            code: "ILCE-1M2",
+            fw: "Ver. 4.00",
+            spec: "50 MP · 4-axis monitor",
+            verified: true,
+            has_left_dials: true,
+            has_smq: true,
+            rec_on_rear: true,
+            has_c5: true,
+            hinge_4axis: true,
+            ev_marked: false,
+        },
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RailMode {
+    Disconnected,
+    WrongUsbMode,
+    Connected,
+    Loading,
+    Done,
+    Error,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum BtnStyle {
-    Ghost,     // Borderless flush titlebar / utility action (hover reveals quiet fill)
-    Segment,   // Flush hairline-bordered segment cell (body picker / secondary actions)
-    Primary,   // Confident steel-blue CTA (Install VoidSony / Shutter)
-    CamKey,    // Physical matte camera button
-    CamSubtle, // Recessed secondary camera dial/key
-    CamMenu,   // Emphasized MENU / OK key
-    CamSage,   // Webcam toggle
-    CamDanger, // REC button
+    Tab,       // Top-bar camera tab with 2px blue active bottom line
+    Ghost,     // Top-bar utility button (Webcam, ···)
+    Primary,   // Authoritative Steel-Blue CTA
+    Secondary, // Hairline bordered secondary CTA
+    Link,      // Borderless blue / quiet text link
+    HwRect,    // Machined camera hardware key
+    HwDial,    // Knurled top/rear dial key
+    HwCircle,  // Circular hardware control (REC / Joystick center / OK)
+    HwRecDot,  // Circular red dot REC button
+    HwArrow,   // Transparent directional hit area on Joystick / Control Wheel
 }
 
 #[derive(Clone, Copy)]
@@ -175,31 +264,31 @@ fn rect_td(parent_h: f64, x: f64, y_top: f64, w: f64, h: f64) -> NSRect {
     NSRect::new(NSPoint::new(x, parent_h - y_top - h), NSSize::new(w, h))
 }
 
-fn set_sharp_layer(view: &NSView, bg: (u8, u8, u8), border: Option<((u8, u8, u8), f64)>) {
+fn set_layer_box(
+    view: &NSView,
+    bg: Option<(u8, u8, u8)>,
+    border: Option<((u8, u8, u8), f64)>,
+    radius: f64,
+) {
     view.setWantsLayer(true);
     if let Some(layer) = view.layer() {
-        let bg_c = color_rgb(bg);
-        let cg_bg = bg_c.CGColor();
-        layer.setBackgroundColor(Some(&cg_bg));
-        layer.setCornerRadius(0.0);
+        if let Some(c) = bg {
+            let ns = color_rgb(c);
+            let cg = ns.CGColor();
+            layer.setBackgroundColor(Some(&cg));
+        } else {
+            layer.setBackgroundColor(None);
+        }
+        layer.setCornerRadius(radius);
         layer.setMasksToBounds(true);
         if let Some((bc, bw)) = border {
-            let bc_c = color_rgb(bc);
-            let cg_bc = bc_c.CGColor();
-            layer.setBorderColor(Some(&cg_bc));
+            let ns = color_rgb(bc);
+            let cg = ns.CGColor();
+            layer.setBorderColor(Some(&cg));
             layer.setBorderWidth(bw);
         } else {
             layer.setBorderWidth(0.0);
         }
-    }
-}
-
-fn set_clear_layer(view: &NSView) {
-    view.setWantsLayer(true);
-    if let Some(layer) = view.layer() {
-        layer.setBackgroundColor(None);
-        layer.setCornerRadius(0.0);
-        layer.setBorderWidth(0.0);
     }
 }
 
@@ -230,46 +319,37 @@ fn make_attributed(text: &str, spec: TextSpec, color: (u8, u8, u8)) -> Retained<
     }
 }
 
-/// Build an inline-styled single-line attributed string from `(text, is_emphasis)` runs.
-fn make_rich_line(runs: &[(&str, bool)], size: f64) -> Retained<NSAttributedString> {
-    let combined = NSMutableAttributedString::new();
-    let reg = TextSpec {
-        size,
-        weight: FW_REGULAR,
-        kern: -0.05,
-        mono: false,
-        align: NSTextAlignment::Left,
-    };
-    let emph = TextSpec {
-        size,
-        weight: FW_MEDIUM,
-        kern: -0.05,
-        mono: false,
-        align: NSTextAlignment::Left,
-    };
-    for &(part, bold) in runs {
-        let piece = make_attributed(
-            part,
-            if bold { emph } else { reg },
-            if bold { COL_INK_1 } else { COL_INK_2 },
-        );
-        combined.appendAttributedString(&piece);
-    }
-    combined.into_super()
-}
+fn make_attributed_wrap(
+    text: &str,
+    spec: TextSpec,
+    color: (u8, u8, u8),
+    line_spacing: f64,
+) -> Retained<NSAttributedString> {
+    let font = spec.font();
+    let fg = color_rgb(color);
+    let kern = NSNumber::new_f64(spec.kern);
+    let para = NSMutableParagraphStyle::new();
+    para.setAlignment(spec.align);
+    para.setLineBreakMode(NSLineBreakMode::ByWordWrapping);
+    para.setLineSpacing(line_spacing);
 
-fn make_label_field(mtm: MainThreadMarker, frame: NSRect) -> Retained<NSTextField> {
-    let tf = NSTextField::labelWithString(&NSString::from_str(""), mtm);
-    tf.setFrame(frame);
-    tf.setBezeled(false);
-    tf.setBordered(false);
-    tf.setEditable(false);
-    tf.setSelectable(false);
-    tf.setDrawsBackground(false);
-    tf.setUsesSingleLineMode(true);
-    tf.setMaximumNumberOfLines(1);
-    tf.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
-    tf
+    let keys: [&NSString; 4] = unsafe {
+        [
+            NSFontAttributeName,
+            NSForegroundColorAttributeName,
+            NSKernAttributeName,
+            NSParagraphStyleAttributeName,
+        ]
+    };
+    let vals: [&AnyObject; 4] = [font.as_ref(), fg.as_ref(), kern.as_ref(), para.as_ref()];
+    let attrs = NSDictionary::from_slices(&keys, &vals);
+    unsafe {
+        NSAttributedString::initWithString_attributes(
+            NSAttributedString::alloc(),
+            &NSString::from_str(text),
+            Some(&attrs),
+        )
+    }
 }
 
 fn make_text(
@@ -279,15 +359,18 @@ fn make_text(
     spec: TextSpec,
     color: (u8, u8, u8),
 ) -> Retained<NSTextField> {
-    let tf = make_label_field(mtm, frame);
-    let attr = make_attributed(text, spec, color);
-    tf.setAttributedStringValue(&attr);
-    tf
+    let f = NSTextField::initWithFrame(NSTextField::alloc(mtm), frame);
+    f.setEditable(false);
+    f.setSelectable(false);
+    f.setBordered(false);
+    f.setBezeled(false);
+    f.setDrawsBackground(false);
+    f.setAttributedStringValue(&make_attributed(text, spec, color));
+    f
 }
 
-fn set_text(tf: &NSTextField, text: &str, spec: TextSpec, color: (u8, u8, u8)) {
-    let attr = make_attributed(text, spec, color);
-    tf.setAttributedStringValue(&attr);
+fn set_text(lbl: &NSTextField, text: &str, spec: TextSpec, color: (u8, u8, u8)) {
+    lbl.setAttributedStringValue(&make_attributed(text, spec, color));
 }
 
 fn add_box(
@@ -302,439 +385,418 @@ fn add_box(
     border: Option<((u8, u8, u8), f64)>,
 ) -> Retained<NSView> {
     let v = NSView::initWithFrame(NSView::alloc(mtm), rect_td(parent_h, x, y_top, w, h));
-    set_sharp_layer(&v, bg, border);
+    set_layer_box(&v, Some(bg), border, 0.0);
     parent.addSubview(&v);
     v
 }
 
-fn add_hline(mtm: MainThreadMarker, parent: &NSView, parent_h: f64, x: f64, y_top: f64, w: f64) {
-    let _ = add_box(mtm, parent, parent_h, x, y_top, w, 1.0, COL_SEAM, None);
+fn add_hline(mtm: MainThreadMarker, parent: &NSView, parent_h: f64, x: f64, y_top: f64, w: f64) -> Retained<NSView> {
+    add_box(mtm, parent, parent_h, x, y_top, w, 1.0, COL_SEAM, None)
 }
 
-fn add_vline(mtm: MainThreadMarker, parent: &NSView, parent_h: f64, x: f64, y_top: f64, h: f64) {
-    let _ = add_box(mtm, parent, parent_h, x, y_top, 1.0, h, COL_SEAM, None);
+fn add_vline(mtm: MainThreadMarker, parent: &NSView, parent_h: f64, x: f64, y_top: f64, h: f64) -> Retained<NSView> {
+    add_box(mtm, parent, parent_h, x, y_top, 1.0, h, COL_SEAM, None)
 }
 
-fn spec_section() -> TextSpec {
-    TextSpec {
-        size: 11.0,
-        weight: FW_MEDIUM,
-        kern: 0.4,
-        mono: false,
-        align: NSTextAlignment::Left,
+// ============================================================================
+// CoreGraphics Helper Primitives (top-down coordinate system inside view)
+// ============================================================================
+fn cg_rgba(cg: &CGContext, rgb: (u8, u8, u8), a: f64, stroke: bool) {
+    let r = rgb.0 as f64 / 255.0;
+    let g = rgb.1 as f64 / 255.0;
+    let b = rgb.2 as f64 / 255.0;
+    if stroke {
+        CGContext::set_rgb_stroke_color(Some(cg), r, g, b, a);
+    } else {
+        CGContext::set_rgb_fill_color(Some(cg), r, g, b, a);
     }
 }
 
-fn spec_section_right() -> TextSpec {
-    TextSpec {
-        size: 11.0,
-        weight: FW_REGULAR,
-        kern: 0.1,
-        mono: false,
-        align: NSTextAlignment::Right,
+fn cg_poly(cg: &CGContext, h: f64, pts: &[(f64, f64)], close: bool) {
+    if pts.is_empty() {
+        return;
+    }
+    CGContext::begin_path(Some(cg));
+    CGContext::move_to_point(Some(cg), pts[0].0, h - pts[0].1);
+    for &(x, y) in &pts[1..] {
+        CGContext::add_line_to_point(Some(cg), x, h - y);
+    }
+    if close {
+        CGContext::close_path(Some(cg));
     }
 }
 
-fn spec_zone() -> TextSpec {
-    TextSpec {
-        size: 10.5,
-        weight: FW_MEDIUM,
-        kern: 0.4,
-        mono: false,
-        align: NSTextAlignment::Left,
+fn cg_rect_td(h: f64, x: f64, y: f64, w: f64, rh: f64) -> CGRect {
+    CGRect::new(CGPoint::new(x, h - y - rh), CGSize::new(w, rh))
+}
+
+fn cg_line_td(cg: &CGContext, h: f64, x1: f64, y1: f64, x2: f64, y2: f64) {
+    CGContext::begin_path(Some(cg));
+    CGContext::move_to_point(Some(cg), x1, h - y1);
+    CGContext::add_line_to_point(Some(cg), x2, h - y2);
+    CGContext::stroke_path(Some(cg));
+}
+
+// ============================================================================
+// CameraStageView: Native 2x Retina Vector CAD Sony Camera Blueprint
+// ============================================================================
+struct StageCadIvars {
+    body_id: RefCell<&'static str>,
+    rail_mode: Cell<RailMode>,
+    usb_connected: Cell<bool>,
+    power_on: Cell<bool>,
+    recording: Cell<bool>,
+}
+
+define_class!(
+    #[unsafe(super(NSView))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "VoidSonyCameraStageView"]
+    #[ivars = StageCadIvars]
+    struct CameraStageView;
+
+    impl CameraStageView {
+        #[unsafe(method(drawRect:))]
+        fn draw_rect(&self, _dirty: NSRect) {
+            let Some(ctx) = NSGraphicsContext::currentContext() else {
+                return;
+            };
+            let cg = ctx.CGContext();
+            let b = self.bounds();
+            let w = b.size.width;
+            let h = b.size.height;
+
+            let spec = hw_spec(&self.ivars().body_id.borrow());
+            let mode = self.ivars().rail_mode.get();
+            let usb_conn = self.ivars().usb_connected.get();
+            let pwr = self.ivars().power_on.get();
+            let rec = self.ivars().recording.get();
+
+            // 1. Deep darkroom backdrop + subtle 36px engineering grid
+            cg_rgba(&cg, (5, 6, 9), 1.0, false);
+            CGContext::fill_rect(Some(&cg), CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(w, h)));
+
+            cg_rgba(&cg, COL_BLUE, 0.032, true);
+            CGContext::set_line_width(Some(&cg), 1.0);
+            let mut gx = 36.0;
+            while gx < w {
+                cg_line_td(&cg, h, gx + 0.5, 0.0, gx + 0.5, h);
+                gx += 36.0;
+            }
+            let mut gy = 36.0;
+            while gy < h {
+                cg_line_td(&cg, h, 0.0, gy + 0.5, w, gy + 0.5);
+                gy += 36.0;
+            }
+
+            // Rig origin in stage top-down coordinates
+            let ox = RIG_X;
+            let oy = RIG_Y;
+
+            // 2. Strap lugs (left & right)
+            let left_lug = [
+                (ox + 20.0, oy + 114.0),
+                (ox + 12.0, oy + 118.0),
+                (ox + 12.0, oy + 138.0),
+                (ox + 20.0, oy + 142.0),
+            ];
+            let right_lug = [
+                (ox + 688.0, oy + 114.0),
+                (ox + 696.0, oy + 118.0),
+                (ox + 696.0, oy + 138.0),
+                (ox + 688.0, oy + 142.0),
+            ];
+            for lug in [&left_lug, &right_lug] {
+                cg_rgba(&cg, (11, 13, 19), 1.0, false);
+                cg_poly(&cg, h, lug, true);
+                CGContext::fill_path(Some(&cg));
+                cg_rgba(&cg, (46, 53, 73), 1.0, true);
+                CGContext::set_line_width(Some(&cg), 1.0);
+                cg_poly(&cg, h, lug, false);
+                CGContext::stroke_path(Some(&cg));
+            }
+
+            // 3. Left-edge USB-C port indicator (never clipped — x = ox + 12..ox + 20)
+            let (usbc_edge, usbc_fill) = match mode {
+                RailMode::Disconnected | RailMode::WrongUsbMode => (COL_BLUE, (26, 42, 70)),
+                RailMode::Loading => (COL_BLUE, (38, 66, 114)),
+                RailMode::Connected | RailMode::Done => (COL_SAGE, (20, 52, 44)),
+                RailMode::Error => (COL_RED, COL_RED_BG),
+            };
+            let port_rect = cg_rect_td(h, ox + 12.0, oy + 244.0, 8.0, 58.0);
+            cg_rgba(&cg, usbc_fill, 1.0, false);
+            CGContext::fill_rect(Some(&cg), port_rect);
+            cg_rgba(&cg, usbc_edge, 1.0, true);
+            CGContext::set_line_width(Some(&cg), 1.2);
+            CGContext::stroke_rect(Some(&cg), port_rect);
+
+            // 4. Main Sony Magnesium-Alloy Body Silhouette
+            let outer = [
+                (ox + 20.0, oy + 88.0),
+                (ox + 32.0, oy + 72.0),
+                (ox + 208.0, oy + 72.0),
+                (ox + 226.0, oy + 12.0),
+                (ox + 240.0, oy + 6.0),
+                (ox + 350.0, oy + 6.0),
+                (ox + 364.0, oy + 12.0),
+                (ox + 382.0, oy + 72.0),
+                (ox + 672.0, oy + 72.0),
+                (ox + 688.0, oy + 88.0),
+                (ox + 688.0, oy + 480.0),
+                (ox + 674.0, oy + 494.0),
+                (ox + 34.0, oy + 494.0),
+                (ox + 20.0, oy + 480.0),
+            ];
+            cg_rgba(&cg, (13, 15, 22), 1.0, false);
+            cg_poly(&cg, h, &outer, true);
+            CGContext::fill_path(Some(&cg));
+
+            cg_rgba(&cg, (49, 56, 77), 1.0, true);
+            CGContext::set_line_width(Some(&cg), 1.25);
+            cg_poly(&cg, h, &outer, true);
+            CGContext::stroke_path(Some(&cg));
+
+            // Inner machining seam
+            let inner = [
+                (ox + 25.0, oy + 90.0),
+                (ox + 36.0, oy + 77.0),
+                (ox + 670.0, oy + 77.0),
+                (ox + 683.0, oy + 90.0),
+                (ox + 683.0, oy + 477.0),
+                (ox + 671.0, oy + 489.0),
+                (ox + 37.0, oy + 489.0),
+                (ox + 25.0, oy + 477.0),
+            ];
+            cg_rgba(&cg, (26, 30, 43), 1.0, true);
+            CGContext::set_line_width(Some(&cg), 1.0);
+            cg_poly(&cg, h, &inner, true);
+            CGContext::stroke_path(Some(&cg));
+
+            // Top deck subtle bevel highlight
+            cg_rgba(&cg, (255, 255, 255), 0.075, true);
+            cg_line_td(&cg, h, ox + 36.0, oy + 73.5, ox + 668.0, oy + 73.5);
+
+            // Clean left shoulder bevel detail on a7R V (no Drive/Focus dials)
+            if !spec.has_left_dials {
+                cg_rgba(&cg, (38, 44, 62), 1.0, true);
+                cg_line_td(&cg, h, ox + 46.0, oy + 68.5, ox + 186.0, oy + 68.5);
+                cg_rgba(&cg, (28, 32, 46), 1.0, true);
+                cg_line_td(&cg, h, ox + 46.0, oy + 64.5, ox + 118.0, oy + 64.5);
+            }
+
+            // Sculpted Right Grip Contour (deep ergonomic scoop on a1 II & a7R V; sharper on a1)
+            let grip_x = ox + 528.0;
+            cg_rgba(&cg, (255, 255, 255), 0.015, false);
+            if spec.id == "a1_400" {
+                let g = [
+                    (grip_x, oy + 78.0),
+                    (ox + 670.0, oy + 78.0),
+                    (ox + 682.0, oy + 90.0),
+                    (ox + 682.0, oy + 476.0),
+                    (ox + 670.0, oy + 488.0),
+                    (grip_x, oy + 488.0),
+                ];
+                cg_poly(&cg, h, &g, true);
+                CGContext::fill_path(Some(&cg));
+                cg_rgba(&cg, (34, 40, 57), 1.0, true);
+                cg_poly(&cg, h, &g, false);
+                CGContext::stroke_path(Some(&cg));
+            } else {
+                let g = [
+                    (grip_x, oy + 78.0),
+                    (ox + 668.0, oy + 78.0),
+                    (ox + 682.0, oy + 92.0),
+                    (ox + 682.0, oy + 158.0),
+                    (ox + 676.0, oy + 170.0),
+                    (ox + 676.0, oy + 476.0),
+                    (ox + 666.0, oy + 488.0),
+                    (grip_x, oy + 488.0),
+                ];
+                cg_poly(&cg, h, &g, true);
+                CGContext::fill_path(Some(&cg));
+                cg_rgba(&cg, (34, 40, 57), 1.0, true);
+                cg_poly(&cg, h, &g, false);
+                CGContext::stroke_path(Some(&cg));
+            }
+
+            // 5. EVF Hot Shoe + Eyecup + Sapphire Finder Optical Lens + Diopter
+            let hs = cg_rect_td(h, ox + 262.0, oy + 13.0, 66.0, 7.0);
+            cg_rgba(&cg, (22, 26, 37), 1.0, false);
+            CGContext::fill_rect(Some(&cg), hs);
+            cg_rgba(&cg, (54, 61, 84), 1.0, true);
+            CGContext::stroke_rect(Some(&cg), hs);
+            cg_rgba(&cg, (71, 81, 109), 1.0, true);
+            cg_line_td(&cg, h, ox + 286.0, oy + 16.5, ox + 304.0, oy + 16.5);
+
+            let eyecup = [
+                (ox + 254.0, oy + 27.0),
+                (ox + 336.0, oy + 27.0),
+                (ox + 340.0, oy + 31.0),
+                (ox + 340.0, oy + 67.0),
+                (ox + 336.0, oy + 71.0),
+                (ox + 254.0, oy + 71.0),
+                (ox + 250.0, oy + 67.0),
+                (ox + 250.0, oy + 31.0),
+            ];
+            cg_rgba(&cg, (6, 7, 11), 1.0, false);
+            cg_poly(&cg, h, &eyecup, true);
+            CGContext::fill_path(Some(&cg));
+            cg_rgba(&cg, (49, 56, 77), 1.0, true);
+            cg_poly(&cg, h, &eyecup, true);
+            CGContext::stroke_path(Some(&cg));
+
+            // Inner EVF bezel + coated lens
+            let evf_in = cg_rect_td(h, ox + 267.0, oy + 35.0, 56.0, 28.0);
+            cg_rgba(&cg, (10, 14, 24), 1.0, false);
+            CGContext::fill_rect(Some(&cg), evf_in);
+            cg_rgba(&cg, (37, 44, 63), 1.0, true);
+            CGContext::stroke_rect(Some(&cg), evf_in);
+
+            let lens = cg_rect_td(h, ox + 274.0, oy + 40.0, 42.0, 18.0);
+            cg_rgba(&cg, (22, 34, 58), 1.0, false);
+            CGContext::fill_rect(Some(&cg), lens);
+            cg_rgba(&cg, (48, 64, 98), 1.0, true);
+            CGContext::stroke_rect(Some(&cg), lens);
+
+            // Eye sensor & diopter wheel
+            cg_rgba(&cg, (31, 37, 54), 1.0, false);
+            CGContext::fill_rect(Some(&cg), cg_rect_td(h, ox + 288.0, oy + 29.0, 14.0, 3.0));
+            let diop = cg_rect_td(h, ox + 340.0, oy + 41.0, 5.0, 16.0);
+            cg_rgba(&cg, (20, 24, 36), 1.0, false);
+            CGContext::fill_rect(Some(&cg), diop);
+            cg_rgba(&cg, (44, 50, 69), 1.0, true);
+            CGContext::stroke_rect(Some(&cg), diop);
+
+            // 6. Recessed Monitor Cavity (480 x 364 outer bezel around 464 x 348 exact 4:3 LCD)
+            let mon_outer = cg_rect_td(h, ox + MON_RX, oy + MON_RY, MON_W, MON_H);
+            cg_rgba(&cg, (3, 3, 5), 1.0, false);
+            CGContext::fill_rect(Some(&cg), mon_outer);
+            cg_rgba(&cg, (42, 48, 66), 1.0, true);
+            CGContext::set_line_width(Some(&cg), 1.0);
+            CGContext::stroke_rect(Some(&cg), mon_outer);
+
+            let mon_inner = cg_rect_td(h, ox + MON_RX + 7.0, oy + MON_RY + 7.0, LCD_W + 2.0, LCD_H + 2.0);
+            cg_rgba(&cg, (26, 30, 42), 1.0, true);
+            CGContext::stroke_rect(Some(&cg), mon_inner);
+
+            // 4-axis vari-angle hinge notch on a1 II & a7R V
+            if spec.hinge_4axis {
+                cg_rgba(&cg, (58, 66, 90), 1.0, false);
+                CGContext::fill_rect(Some(&cg), cg_rect_td(h, ox + MON_RX - 3.0, oy + MON_RY + 36.0, 2.0, MON_H - 72.0));
+            }
+
+            // 7. Circular Multi-Selector Joystick Housing (center at ox+574, oy+220, d=76)
+            let joy_r = cg_rect_td(h, ox + 536.0, oy + 182.0, 76.0, 76.0);
+            cg_rgba(&cg, (9, 11, 17), 1.0, false);
+            CGContext::fill_ellipse_in_rect(Some(&cg), joy_r);
+            cg_rgba(&cg, COL_CAD, 1.0, true);
+            CGContext::set_line_width(Some(&cg), 1.0);
+            CGContext::stroke_ellipse_in_rect(Some(&cg), joy_r);
+
+            let joy_in = cg_rect_td(h, ox + 541.0, oy + 187.0, 66.0, 66.0);
+            cg_rgba(&cg, (22, 26, 37), 1.0, true);
+            CGContext::stroke_ellipse_in_rect(Some(&cg), joy_in);
+
+            // 8. Circular Control Wheel Housing (center at ox+604, oy+332, d=116)
+            let cw_r = cg_rect_td(h, ox + 546.0, oy + 274.0, 116.0, 116.0);
+            cg_rgba(&cg, (18, 21, 31), 1.0, false);
+            CGContext::fill_ellipse_in_rect(Some(&cg), cw_r);
+            cg_rgba(&cg, COL_CAD_HI, 1.0, true);
+            CGContext::set_line_width(Some(&cg), 1.15);
+            CGContext::stroke_ellipse_in_rect(Some(&cg), cw_r);
+
+            let cw_inner = cg_rect_td(h, ox + 557.0, oy + 285.0, 94.0, 94.0);
+            cg_rgba(&cg, (11, 13, 20), 1.0, false);
+            CGContext::fill_ellipse_in_rect(Some(&cg), cw_inner);
+            cg_rgba(&cg, (32, 37, 52), 1.0, true);
+            CGContext::set_line_width(Some(&cg), 1.0);
+            CGContext::stroke_ellipse_in_rect(Some(&cg), cw_inner);
+
+            // 9. Left I/O seam, bottom seam, access lamp LED, & C5 leader
+            cg_rgba(&cg, (24, 28, 40), 1.0, true);
+            cg_line_td(&cg, h, ox + 27.5, oy + 160.0, ox + 27.5, oy + 458.0);
+            cg_line_td(&cg, h, ox + 34.0, oy + 488.5, ox + 672.0, oy + 488.5);
+
+            let led_col = if !pwr {
+                (38, 43, 58)
+            } else if rec {
+                COL_RED
+            } else if mode == RailMode::Loading {
+                COL_BLUE
+            } else if usb_conn {
+                COL_SAGE
+            } else {
+                (70, 130, 112)
+            };
+            cg_rgba(&cg, led_col, 1.0, false);
+            CGContext::fill_ellipse_in_rect(Some(&cg), cg_rect_td(h, ox + 670.0, oy + 470.0, 5.0, 5.0));
+
+            if spec.has_c5 {
+                cg_rgba(&cg, COL_BLUE_BTN_EDGE, 1.0, true);
+                cg_line_td(&cg, h, ox + 52.5, oy + 494.0, ox + 52.5, oy + 497.0);
+            }
+        }
+    }
+);
+
+impl CameraStageView {
+    fn new(mtm: MainThreadMarker, frame: NSRect) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(StageCadIvars {
+            body_id: RefCell::new(DEFAULT_BODY_ID),
+            rail_mode: Cell::new(RailMode::Disconnected),
+            usb_connected: Cell::new(false),
+            power_on: Cell::new(true),
+            recording: Cell::new(false),
+        });
+        unsafe { msg_send![super(this), initWithFrame: frame] }
+    }
+
+    fn update_state(&self, body_id: &'static str, mode: RailMode, usb_conn: bool, pwr: bool, rec: bool) {
+        *self.ivars().body_id.borrow_mut() = body_id;
+        self.ivars().rail_mode.set(mode);
+        self.ivars().usb_connected.set(usb_conn);
+        self.ivars().power_on.set(pwr);
+        self.ivars().recording.set(rec);
+        self.setNeedsDisplay(true);
     }
 }
 
-fn spec_zone_center() -> TextSpec {
-    TextSpec {
-        size: 10.5,
-        weight: FW_MEDIUM,
-        kern: 0.4,
-        mono: false,
-        align: NSTextAlignment::Center,
-    }
-}
-
-// ------------------------------------------------------------ Interactive Tactile VoidButton (0px Flush Architecture)
-
+// ============================================================================
+// VoidButton: Tactile SpaceTime / CAD Button with Hover, Press, Pip & Guide Glow
+// ============================================================================
 struct VoidButtonIvars {
     tag: isize,
     style: Cell<BtnStyle>,
     spec: Cell<TextSpec>,
-    sub_spec: Cell<Option<TextSpec>>,
     active: Cell<bool>,
+    highlighted: Cell<bool>, // USB guidance highlight (e.g. STILL or MENU)
     hovered: Cell<bool>,
     pressed: Cell<bool>,
     title: RefCell<String>,
-    subtitle: RefCell<Option<String>>,
+    hint: RefCell<String>,
     label: RefCell<Option<Retained<NSTextField>>>,
-    sub_label: RefCell<Option<Retained<NSTextField>>>,
     accent_bar: RefCell<Option<Retained<NSView>>>,
+    pip_view: RefCell<Option<Retained<NSView>>>,
+    rec_dot: RefCell<Option<Retained<NSView>>>,
     target: RefCell<Option<Retained<AppController>>>,
 }
 
 define_class!(
     #[unsafe(super(NSView))]
     #[thread_kind = MainThreadOnly]
-    #[name = "VoidSonyButton"]
+    #[name = "VoidSonyC2Button"]
     #[ivars = VoidButtonIvars]
     struct VoidButton;
 
     impl VoidButton {
         #[unsafe(method(updateTrackingAreas))]
         fn update_tracking_areas(&self) {
-            unsafe {
-                let _: () = msg_send![super(self), updateTrackingAreas];
-            }
-            for old in self.trackingAreas().iter() {
-                self.removeTrackingArea(&old);
+            let existing = self.trackingAreas();
+            for i in 0..existing.count() {
+                self.removeTrackingArea(&existing.objectAtIndex(i));
             }
             let opts = NSTrackingAreaOptions::MouseEnteredAndExited
-                | NSTrackingAreaOptions::ActiveAlways
-                | NSTrackingAreaOptions::InVisibleRect;
-            let area = unsafe {
-                NSTrackingArea::initWithRect_options_owner_userInfo(
-                    NSTrackingArea::alloc(),
-                    self.bounds(),
-                    opts,
-                    Some(self),
-                    None,
-                )
-            };
-            self.addTrackingArea(&area);
-        }
-
-        #[unsafe(method(mouseEntered:))]
-        fn mouse_entered(&self, _event: &NSEvent) {
-            self.ivars().hovered.set(true);
-            NSCursor::pointingHandCursor().set();
-            self.refresh_appearance();
-        }
-
-        #[unsafe(method(mouseExited:))]
-        fn mouse_exited(&self, _event: &NSEvent) {
-            self.ivars().hovered.set(false);
-            self.ivars().pressed.set(false);
-            NSCursor::arrowCursor().set();
-            self.refresh_appearance();
-        }
-
-        #[unsafe(method(mouseDown:))]
-        fn mouse_down(&self, _event: &NSEvent) {
-            self.ivars().pressed.set(true);
-            self.refresh_appearance();
-        }
-
-        #[unsafe(method(mouseDragged:))]
-        fn mouse_dragged(&self, event: &NSEvent) {
-            let pt = self.convertPoint_fromView(event.locationInWindow(), None);
-            let b = self.bounds();
-            let inside = pt.x >= 0.0 && pt.x <= b.size.width && pt.y >= 0.0 && pt.y <= b.size.height;
-            if self.ivars().pressed.get() != inside {
-                self.ivars().pressed.set(inside);
-                self.refresh_appearance();
-            }
-        }
-
-        #[unsafe(method(mouseUp:))]
-        fn mouse_up(&self, event: &NSEvent) {
-            let was_pressed = self.ivars().pressed.get();
-            self.ivars().pressed.set(false);
-            self.refresh_appearance();
-            let pt = self.convertPoint_fromView(event.locationInWindow(), None);
-            let b = self.bounds();
-            let inside = pt.x >= 0.0 && pt.x <= b.size.width && pt.y >= 0.0 && pt.y <= b.size.height;
-            if was_pressed && inside {
-                if let Some(ctrl) = self.ivars().target.borrow().as_ref() {
-                    ctrl.handle_tag(self.ivars().tag);
-                }
-            }
-        }
-    }
-);
-
-impl VoidButton {
-    fn new(
-        mtm: MainThreadMarker,
-        frame: NSRect,
-        title: &str,
-        subtitle: Option<&str>,
-        tag: isize,
-        style: BtnStyle,
-        size: f64,
-        weight: f64,
-        kern: f64,
-        target: &Retained<AppController>,
-    ) -> Retained<Self> {
-        let spec = TextSpec {
-            size,
-            weight,
-            kern,
-            mono: false,
-            align: NSTextAlignment::Center,
-        };
-        let sub_spec = subtitle.map(|_| TextSpec {
-            size: 10.5,
-            weight: FW_REGULAR,
-            kern: 0.1,
-            mono: true,
-            align: NSTextAlignment::Center,
-        });
-        let this = Self::alloc(mtm).set_ivars(VoidButtonIvars {
-            tag,
-            style: Cell::new(style),
-            spec: Cell::new(spec),
-            sub_spec: Cell::new(sub_spec),
-            active: Cell::new(false),
-            hovered: Cell::new(false),
-            pressed: Cell::new(false),
-            title: RefCell::new(title.to_string()),
-            subtitle: RefCell::new(subtitle.map(|s| s.to_string())),
-            label: RefCell::new(None),
-            sub_label: RefCell::new(None),
-            accent_bar: RefCell::new(None),
-            target: RefCell::new(Some(target.clone())),
-        });
-        let btn: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame] };
-
-        let font = spec.font();
-        let line_h = (font.ascender() - font.descender() + 2.0).ceil().min(frame.size.height);
-
-        if let Some(sub) = subtitle {
-            let sub_h = 14.0;
-            let total_h = line_h + sub_h + 2.0;
-            let base_y = ((frame.size.height - total_h) * 0.5).floor();
-            let title_lbl = make_text(
-                mtm,
-                NSRect::new(
-                    NSPoint::new(6.0, base_y + sub_h + 2.0),
-                    NSSize::new((frame.size.width - 12.0).max(4.0), line_h),
-                ),
-                title,
-                spec,
-                COL_INK_1,
-            );
-            let sub_lbl = make_text(
-                mtm,
-                NSRect::new(
-                    NSPoint::new(6.0, base_y),
-                    NSSize::new((frame.size.width - 12.0).max(4.0), sub_h),
-                ),
-                sub,
-                sub_spec.unwrap(),
-                COL_INK_3,
-            );
-            btn.addSubview(&title_lbl);
-            btn.addSubview(&sub_lbl);
-            *btn.ivars().label.borrow_mut() = Some(title_lbl);
-            *btn.ivars().sub_label.borrow_mut() = Some(sub_lbl);
-        } else {
-            let ly = ((frame.size.height - line_h) * 0.5).floor();
-            let lbl = make_text(
-                mtm,
-                NSRect::new(
-                    NSPoint::new(4.0, ly),
-                    NSSize::new((frame.size.width - 8.0).max(4.0), line_h),
-                ),
-                title,
-                spec,
-                COL_INK_1,
-            );
-            btn.addSubview(&lbl);
-            *btn.ivars().label.borrow_mut() = Some(lbl);
-        }
-
-        let bar = NSView::initWithFrame(
-            NSView::alloc(mtm),
-            NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(frame.size.width, 2.0)),
-        );
-        bar.setHidden(true);
-        btn.addSubview(&bar);
-        *btn.ivars().accent_bar.borrow_mut() = Some(bar);
-
-        btn.updateTrackingAreas();
-        btn.refresh_appearance();
-        btn
-    }
-
-    fn set_active(&self, active: bool) {
-        self.ivars().active.set(active);
-        self.refresh_appearance();
-    }
-
-    fn set_title_text(&self, title: &str) {
-        *self.ivars().title.borrow_mut() = title.to_string();
-        self.refresh_appearance();
-    }
-
-    fn refresh_appearance(&self) {
-        let style = self.ivars().style.get();
-        let active = self.ivars().active.get();
-        let hovered = self.ivars().hovered.get();
-        let pressed = self.ivars().pressed.get();
-
-        // (bg, border, fg, sub_fg, bottom_bar)
-        let (bg, br, fg, sub_fg, bar_col): (
-            Option<(u8, u8, u8)>,
-            Option<(u8, u8, u8)>,
-            (u8, u8, u8),
-            (u8, u8, u8),
-            Option<(u8, u8, u8)>,
-        ) = match (style, active, pressed, hovered) {
-            // Borderless ghost chrome button (titlebar: Emulator / Updates)
-            (BtnStyle::Ghost, true, true, _) => (Some(COL_PRESS), None, COL_INK_1, COL_INK_2, Some(COL_BLUE)),
-            (BtnStyle::Ghost, true, false, true) => (Some(COL_BLUE_SEL_BG), None, COL_INK_1, COL_INK_2, Some(COL_BLUE)),
-            (BtnStyle::Ghost, true, false, false) => (Some(COL_BLUE_SEL_BG), None, COL_BLUE, COL_INK_2, Some(COL_BLUE)),
-            (BtnStyle::Ghost, false, true, _) => (Some(COL_PRESS), None, COL_INK_1, COL_INK_2, None),
-            (BtnStyle::Ghost, false, false, true) => (Some(COL_HOVER), None, COL_INK_1, COL_INK_2, None),
-            (BtnStyle::Ghost, false, false, false) => (None, None, COL_INK_2, COL_INK_3, None),
-
-            // Confident, calm Steel-Blue Primary CTA (Install VoidSony / Shutter)
-            (BtnStyle::Primary, _, true, _) => (
-                Some(COL_BLUE_BTN_PRESS),
-                Some(COL_BLUE_BTN_EDGE),
-                COL_INK_1,
-                COL_INK_2,
-                None,
-            ),
-            (BtnStyle::Primary, _, false, true) => (
-                Some(COL_BLUE_BTN_HOVER),
-                Some(COL_BLUE),
-                (255, 255, 255),
-                COL_INK_2,
-                None,
-            ),
-            (BtnStyle::Primary, _, false, false) => (
-                Some(COL_BLUE_BTN),
-                Some(COL_BLUE_BTN_EDGE),
-                COL_INK_1,
-                COL_INK_2,
-                None,
-            ),
-
-            // Flush segmented control cell (Camera body picker / Secondary action strip)
-            (BtnStyle::Segment, true, true, _) => (
-                Some((24, 34, 54)),
-                None,
-                COL_INK_1,
-                COL_BLUE,
-                Some(COL_BLUE),
-            ),
-            (BtnStyle::Segment, true, false, true) => (
-                Some((21, 30, 48)),
-                None,
-                COL_INK_1,
-                COL_BLUE,
-                Some(COL_BLUE),
-            ),
-            (BtnStyle::Segment, true, false, false) => (
-                Some(COL_BLUE_SEL_BG),
-                None,
-                COL_INK_1,
-                (148, 174, 224),
-                Some(COL_BLUE),
-            ),
-            (BtnStyle::Segment, false, true, _) => (Some(COL_PRESS), None, COL_INK_1, COL_INK_2, None),
-            (BtnStyle::Segment, false, false, true) => (Some(COL_HOVER), None, COL_INK_1, COL_INK_2, None),
-            (BtnStyle::Segment, false, false, false) => (Some(COL_SURFACE), None, COL_INK_2, COL_INK_3, None),
-
-            // Camera REC button
-            (BtnStyle::CamDanger, true, _, _) => (Some(COL_RED_ACTIVE), Some(COL_RED), COL_INK_1, COL_INK_2, None),
-            (BtnStyle::CamDanger, false, true, _) => (Some((64, 24, 26)), Some(COL_RED), (248, 196, 196), COL_INK_2, None),
-            (BtnStyle::CamDanger, false, false, true) => (Some((48, 20, 22)), Some(COL_RED_EDGE), (240, 170, 170), COL_INK_2, None),
-            (BtnStyle::CamDanger, false, false, false) => (Some(COL_RED_BG), Some(COL_RED_EDGE), (218, 134, 134), COL_INK_3, None),
-
-            // Webcam optical sage toggle
-            (BtnStyle::CamSage, true, _, _) => (Some((18, 52, 42)), Some(COL_SAGE), COL_INK_1, COL_INK_2, Some(COL_SAGE)),
-            (BtnStyle::CamSage, false, true, _) => (Some((16, 40, 33)), Some(COL_SAGE), COL_SAGE, COL_INK_2, None),
-            (BtnStyle::CamSage, false, false, true) => (Some((18, 44, 36)), Some(COL_SAGE_EDGE), COL_SAGE, COL_INK_2, None),
-            (BtnStyle::CamSage, false, false, false) => (Some(COL_SAGE_BG), Some(COL_SAGE_EDGE), COL_SAGE, COL_INK_3, None),
-
-            // Emphasized MENU / OK key
-            (BtnStyle::CamMenu, _, true, _) => (Some(COL_PRESS), Some(COL_BLUE), COL_INK_1, COL_INK_2, Some(COL_BLUE)),
-            (BtnStyle::CamMenu, _, false, true) => (Some(COL_HOVER), Some(COL_BLUE_SEL_EDGE), COL_INK_1, COL_INK_2, Some(COL_BLUE)),
-            (BtnStyle::CamMenu, _, false, false) => (Some((20, 23, 32)), Some(COL_BORDER_HOVER), COL_INK_1, COL_INK_2, Some(COL_BLUE)),
-
-            // Active toggle on camera keys (AEL, PLAY, 16-bit, PWR OFF)
-            (BtnStyle::CamKey | BtnStyle::CamSubtle, true, _, _) => (
-                Some(COL_BLUE_SEL_BG),
-                Some(COL_BLUE_SEL_EDGE),
-                COL_INK_1,
-                COL_INK_2,
-                Some(COL_BLUE),
-            ),
-
-            // Standard physical camera key
-            (BtnStyle::CamKey, false, true, _) => (Some(COL_PRESS), Some(COL_BORDER_HOVER), COL_INK_1, COL_INK_2, None),
-            (BtnStyle::CamKey, false, false, true) => (Some(COL_HOVER), Some(COL_BORDER_HOVER), COL_INK_1, COL_INK_2, None),
-            (BtnStyle::CamKey, false, false, false) => (Some(COL_SURFACE), Some(COL_BORDER), (218, 222, 234), COL_INK_3, None),
-
-            // Quiet secondary camera dial / utility key
-            (BtnStyle::CamSubtle, false, true, _) => (Some(COL_HOVER), Some(COL_BORDER_HOVER), COL_INK_1, COL_INK_2, None),
-            (BtnStyle::CamSubtle, false, false, true) => (Some((19, 22, 30)), Some((50, 56, 74)), COL_INK_1, COL_INK_2, None),
-            (BtnStyle::CamSubtle, false, false, false) => (Some((11, 13, 19)), Some(COL_SEAM), COL_INK_2, COL_INK_3, None),
-        };
-
-        if let Some(bg_col) = bg {
-            set_sharp_layer(self, bg_col, br.map(|b| (b, 1.0)));
-        } else {
-            set_clear_layer(self);
-        }
-
-        if let Some(bar) = self.ivars().accent_bar.borrow().as_ref() {
-            if let Some(bc) = bar_col {
-                set_sharp_layer(bar, bc, None);
-                bar.setHidden(false);
-            } else {
-                bar.setHidden(true);
-            }
-        }
-
-        if let Some(lbl) = self.ivars().label.borrow().as_ref() {
-            let title = self.ivars().title.borrow();
-            set_text(lbl, &title, self.ivars().spec.get(), fg);
-        }
-        if let (Some(sub_lbl), Some(sub_spec), Some(sub_txt)) = (
-            self.ivars().sub_label.borrow().as_ref(),
-            self.ivars().sub_spec.get(),
-            self.ivars().subtitle.borrow().as_ref(),
-        ) {
-            set_text(sub_lbl, sub_txt, sub_spec, sub_fg);
-        }
-    }
-}
-
-// ------------------------------------------------------------ Live 640x480 C99 LCD View
-
-struct LcdIvars {
-    emu: Rc<RefCell<Emulator>>,
-    emu_log_label: RefCell<Option<Retained<NSTextField>>>,
-}
-
-define_class!(
-    #[unsafe(super(NSView))]
-    #[thread_kind = MainThreadOnly]
-    #[name = "VoidSonyLcdView"]
-    #[ivars = LcdIvars]
-    struct LcdView;
-
-    impl LcdView {
-        #[unsafe(method(acceptsFirstResponder))]
-        fn accepts_first_responder(&self) -> bool {
-            true
-        }
-
-        #[unsafe(method(updateTrackingAreas))]
-        fn update_tracking_areas(&self) {
-            unsafe {
-                let _: () = msg_send![super(self), updateTrackingAreas];
-            }
-            for old in self.trackingAreas().iter() {
-                self.removeTrackingArea(&old);
-            }
-            let opts = NSTrackingAreaOptions::MouseMoved
-                | NSTrackingAreaOptions::MouseEnteredAndExited
-                | NSTrackingAreaOptions::ActiveAlways
+                | NSTrackingAreaOptions::ActiveInKeyWindow
                 | NSTrackingAreaOptions::InVisibleRect;
             let area = unsafe {
                 NSTrackingArea::initWithRect_options_owner_userInfo(
@@ -750,39 +812,419 @@ define_class!(
 
         #[unsafe(method(drawRect:))]
         fn draw_rect(&self, _dirty: NSRect) {
-            let mut emu = self.ivars().emu.borrow_mut();
-            let pixels = emu.render_rgba();
-            let cf_data = CFData::from_bytes(pixels);
-            let Some(provider) = CGDataProvider::with_cf_data(Some(&cf_data)) else {
+            if self.ivars().style.get() != BtnStyle::HwDial {
+                return;
+            }
+            // Subtle knurled metallic vertical grooves on camera dials
+            let Some(ctx) = NSGraphicsContext::currentContext() else {
                 return;
             };
-            let cs = CGColorSpace::new_device_rgb();
+            let cg = ctx.CGContext();
+            let b = self.bounds();
+            cg_rgba(&cg, (255, 255, 255), 0.055, true);
+            CGContext::set_line_width(Some(&cg), 1.0);
+            let mut x = 4.5;
+            while x < b.size.width - 3.0 {
+                CGContext::begin_path(Some(&cg));
+                CGContext::move_to_point(Some(&cg), x, 2.0);
+                CGContext::add_line_to_point(Some(&cg), x, b.size.height - 2.0);
+                CGContext::stroke_path(Some(&cg));
+                x += 4.0;
+            }
+        }
+
+        #[unsafe(method(mouseEntered:))]
+        fn mouse_entered(&self, _event: &NSEvent) {
+            self.ivars().hovered.set(true);
+            NSCursor::pointingHandCursor().set();
+            self.refresh();
+            let hint = self.ivars().hint.borrow().clone();
+            if !hint.is_empty() {
+                if let Some(ctrl) = self.ivars().target.borrow().as_ref() {
+                    ctrl.set_footer_hint(&hint);
+                }
+            }
+        }
+
+        #[unsafe(method(mouseExited:))]
+        fn mouse_exited(&self, _event: &NSEvent) {
+            self.ivars().hovered.set(false);
+            self.ivars().pressed.set(false);
+            NSCursor::arrowCursor().set();
+            self.refresh();
+        }
+
+        #[unsafe(method(mouseDown:))]
+        fn mouse_down(&self, _event: &NSEvent) {
+            self.ivars().pressed.set(true);
+            self.refresh();
+        }
+
+        #[unsafe(method(mouseDragged:))]
+        fn mouse_dragged(&self, event: &NSEvent) {
+            let pt = self.convertPoint_fromView(event.locationInWindow(), None);
+            let b = self.bounds();
+            let inside = pt.x >= 0.0 && pt.x <= b.size.width && pt.y >= 0.0 && pt.y <= b.size.height;
+            if self.ivars().pressed.get() != inside {
+                self.ivars().pressed.set(inside);
+                self.refresh();
+            }
+        }
+
+        #[unsafe(method(mouseUp:))]
+        fn mouse_up(&self, event: &NSEvent) {
+            let was = self.ivars().pressed.get();
+            self.ivars().pressed.set(false);
+            self.refresh();
+            let pt = self.convertPoint_fromView(event.locationInWindow(), None);
+            let b = self.bounds();
+            let inside = pt.x >= 0.0 && pt.x <= b.size.width && pt.y >= 0.0 && pt.y <= b.size.height;
+            if was && inside {
+                if let Some(ctrl) = self.ivars().target.borrow().as_ref() {
+                    ctrl.handle_tag(self.ivars().tag, Some(self));
+                }
+            }
+        }
+
+        #[unsafe(method(scrollWheel:))]
+        fn scroll_wheel(&self, event: &NSEvent) {
+            let dy = event.scrollingDeltaY();
+            if dy.abs() < 0.5 {
+                return;
+            }
+            if let Some(ctrl) = self.ivars().target.borrow().as_ref() {
+                ctrl.handle_dial_scroll(self.ivars().tag, dy > 0.0);
+            }
+        }
+    }
+);
+
+impl VoidButton {
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        mtm: MainThreadMarker,
+        frame: NSRect,
+        title: &str,
+        hint: &str,
+        tag: isize,
+        style: BtnStyle,
+        spec: TextSpec,
+        target: &Retained<AppController>,
+    ) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(VoidButtonIvars {
+            tag,
+            style: Cell::new(style),
+            spec: Cell::new(spec),
+            active: Cell::new(false),
+            highlighted: Cell::new(false),
+            hovered: Cell::new(false),
+            pressed: Cell::new(false),
+            title: RefCell::new(title.to_string()),
+            hint: RefCell::new(hint.to_string()),
+            label: RefCell::new(None),
+            accent_bar: RefCell::new(None),
+            pip_view: RefCell::new(None),
+            rec_dot: RefCell::new(None),
+            target: RefCell::new(Some(target.clone())),
+        });
+        let btn: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame] };
+
+        let font = spec.font();
+        let line_h = (font.ascender() - font.descender() + 2.0).ceil().min(frame.size.height);
+        let ly = ((frame.size.height - line_h) * 0.5).floor();
+        let pad_x = if style == BtnStyle::Tab { 10.0 } else { 2.0 };
+        let lbl = make_text(
+            mtm,
+            NSRect::new(
+                NSPoint::new(pad_x, ly),
+                NSSize::new((frame.size.width - pad_x * 2.0).max(4.0), line_h),
+            ),
+            title,
+            spec,
+            COL_INK_1,
+        );
+        btn.addSubview(&lbl);
+        *btn.ivars().label.borrow_mut() = Some(lbl);
+
+        // 2px bottom accent bar for top tabs
+        let bar = NSView::initWithFrame(
+            NSView::alloc(mtm),
+            NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(frame.size.width, 2.0)),
+        );
+        bar.setHidden(true);
+        btn.addSubview(&bar);
+        *btn.ivars().accent_bar.borrow_mut() = Some(bar);
+
+        // 5x5 pip dot for Tab (USB connected) or Ghost (Webcam)
+        let pip = NSView::initWithFrame(
+            NSView::alloc(mtm),
+            NSRect::new(
+                NSPoint::new(11.0, ((frame.size.height - 5.0) * 0.5).floor()),
+                NSSize::new(5.0, 5.0),
+            ),
+        );
+        pip.setHidden(true);
+        btn.addSubview(&pip);
+        *btn.ivars().pip_view.borrow_mut() = Some(pip);
+
+        // 8x8 circular red dot for HwRecDot
+        let rdot = NSView::initWithFrame(
+            NSView::alloc(mtm),
+            NSRect::new(
+                NSPoint::new(((frame.size.width - 8.0) * 0.5).floor(), ((frame.size.height - 8.0) * 0.5).floor()),
+                NSSize::new(8.0, 8.0),
+            ),
+        );
+        set_layer_box(&rdot, Some(COL_RED), None, 4.0);
+        rdot.setHidden(style != BtnStyle::HwRecDot);
+        btn.addSubview(&rdot);
+        *btn.ivars().rec_dot.borrow_mut() = Some(rdot);
+
+        btn.updateTrackingAreas();
+        btn.refresh();
+        btn
+    }
+
+    fn set_style(&self, st: BtnStyle) {
+        self.ivars().style.set(st);
+        if let Some(rdot) = self.ivars().rec_dot.borrow().as_ref() {
+            rdot.setHidden(st != BtnStyle::HwRecDot);
+        }
+        self.refresh();
+    }
+
+    fn set_title(&self, title: &str) {
+        *self.ivars().title.borrow_mut() = title.to_string();
+        self.refresh();
+    }
+
+    fn set_hint(&self, hint: &str) {
+        *self.ivars().hint.borrow_mut() = hint.to_string();
+    }
+
+    fn set_active(&self, active: bool) {
+        self.ivars().active.set(active);
+        self.refresh();
+    }
+
+    fn set_highlighted(&self, hl: bool) {
+        self.ivars().highlighted.set(hl);
+        self.refresh();
+    }
+
+    fn set_pip(&self, color: Option<(u8, u8, u8)>) {
+        if let Some(pip) = self.ivars().pip_view.borrow().as_ref() {
+            if let Some(c) = color {
+                set_layer_box(pip, Some(c), None, 0.0);
+                pip.setHidden(false);
+            } else {
+                pip.setHidden(true);
+            }
+        }
+    }
+
+    fn refresh(&self) {
+        let style = self.ivars().style.get();
+        let active = self.ivars().active.get();
+        let hl = self.ivars().highlighted.get();
+        let hovered = self.ivars().hovered.get();
+        let pressed = self.ivars().pressed.get();
+        let b = self.bounds();
+
+        let radius = match style {
+            BtnStyle::HwCircle | BtnStyle::HwRecDot => (b.size.width.min(b.size.height) * 0.5).floor(),
+            _ => 0.0,
+        };
+
+        let (bg, border, fg, bar_col): (
+            Option<(u8, u8, u8)>,
+            Option<(u8, u8, u8)>,
+            (u8, u8, u8),
+            Option<(u8, u8, u8)>,
+        ) = match style {
+            BtnStyle::Tab => match (active, hovered) {
+                (true, _) => (None, None, COL_INK_1, Some(COL_BLUE)),
+                (false, true) => (Some((15, 17, 24)), None, COL_INK_1, None),
+                (false, false) => (None, None, COL_INK_3, None),
+            },
+            BtnStyle::Ghost => match (active, pressed, hovered) {
+                (true, true, _) => (Some(COL_PRESS), Some(COL_BLUE), COL_INK_1, None),
+                (true, false, _) => (Some(COL_BLUE_WASH), Some(COL_BLUE_BTN_EDGE), COL_BLUE, None),
+                (false, true, _) => (Some(COL_PRESS), None, COL_INK_1, None),
+                (false, false, true) => (Some(COL_HOVER), None, COL_INK_1, None),
+                (false, false, false) => (None, None, COL_INK_2, None),
+            },
+            BtnStyle::Primary => match (pressed, hovered) {
+                (true, _) => (Some(COL_BLUE_BTN_PRESS), Some(COL_BLUE_BTN_EDGE), COL_INK_1, None),
+                (false, true) => (Some(COL_BLUE_BTN_HOVER), Some(COL_BLUE), (255, 255, 255), None),
+                (false, false) => (Some(COL_BLUE_BTN), Some(COL_BLUE_BTN_EDGE), COL_INK_1, None),
+            },
+            BtnStyle::Secondary => match (pressed, hovered) {
+                (true, _) => (Some(COL_PRESS), Some(COL_BLUE), COL_INK_1, None),
+                (false, true) => (Some(COL_HOVER), Some(COL_CAD_HI), COL_INK_1, None),
+                (false, false) => (None, Some((42, 47, 64)), COL_INK_2, None),
+            },
+            BtnStyle::Link => {
+                let c = if hovered { COL_INK_1 } else if active { COL_BLUE } else { COL_INK_3 };
+                (None, None, c, None)
+            }
+            BtnStyle::HwRect | BtnStyle::HwDial => {
+                if pressed {
+                    (Some(COL_BLUE_BTN), Some(COL_BLUE), (255, 255, 255), None)
+                } else if active {
+                    if self.ivars().tag == TAG_CAM_AEL {
+                        (Some(COL_AMBER_BG), Some(COL_AMBER), COL_AMBER, None)
+                    } else if self.ivars().tag == TAG_CAM_TOP_SLOT1 || self.ivars().tag == TAG_CAM_SMQ {
+                        (Some(COL_RED_BG), Some(COL_RED), (255, 160, 162), None)
+                    } else {
+                        (Some(COL_SAGE_BG), Some(COL_SAGE), COL_SAGE, None)
+                    }
+                } else if hl {
+                    (Some((26, 44, 78)), Some(COL_BLUE), (255, 255, 255), None)
+                } else if hovered {
+                    (Some((29, 35, 50)), Some(COL_BLUE), COL_INK_1, None)
+                } else {
+                    (Some(COL_SURFACE), Some(COL_CAD), COL_INK_2, None)
+                }
+            }
+            BtnStyle::HwCircle => {
+                if pressed {
+                    (Some(COL_BLUE_BTN), Some(COL_BLUE), (255, 255, 255), None)
+                } else if hovered {
+                    (Some((27, 35, 54)), Some(COL_BLUE), COL_INK_1, None)
+                } else {
+                    (Some((16, 19, 28)), Some(COL_CAD_HI), COL_INK_1, None)
+                }
+            }
+            BtnStyle::HwRecDot => {
+                if active {
+                    (Some(COL_RED_BG), Some(COL_RED), COL_INK_1, None)
+                } else if pressed {
+                    (Some(COL_PRESS), Some(COL_RED), COL_INK_1, None)
+                } else if hovered {
+                    (Some((29, 35, 50)), Some(COL_BLUE), COL_INK_1, None)
+                } else {
+                    (Some(COL_SURFACE), Some(COL_CAD), COL_INK_2, None)
+                }
+            }
+            BtnStyle::HwArrow => {
+                let c = if pressed || hovered { COL_BLUE } else { COL_INK_2 };
+                (None, None, c, None)
+            }
+        };
+
+        set_layer_box(self, bg, border.map(|c| (c, 1.0)), radius);
+        if let Some(lbl) = self.ivars().label.borrow().as_ref() {
+            let t = self.ivars().title.borrow();
+            lbl.setHidden(style == BtnStyle::HwRecDot || t.is_empty());
+            set_text(lbl, &t, self.ivars().spec.get(), fg);
+        }
+        if let Some(bar) = self.ivars().accent_bar.borrow().as_ref() {
+            if let Some(bc) = bar_col {
+                set_layer_box(bar, Some(bc), None, 0.0);
+                bar.setHidden(false);
+            } else {
+                bar.setHidden(true);
+            }
+        }
+        self.setNeedsDisplay(true);
+    }
+}
+
+// ============================================================================
+// LcdView: Real 640x480 C99 VoidSony Framebuffer (Mounted at Exact 464x348 4:3)
+// ============================================================================
+struct LcdIvars {
+    emu: Rc<RefCell<Emulator>>,
+    interacted: Rc<Cell<bool>>,
+    log_label: RefCell<Option<Retained<NSTextField>>>,
+    loading_overlay: Cell<bool>,
+}
+
+define_class!(
+    #[unsafe(super(NSView))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "VoidSonyC2LcdView"]
+    #[ivars = LcdIvars]
+    struct LcdView;
+
+    impl LcdView {
+        #[unsafe(method(acceptsFirstResponder))]
+        fn accepts_first_responder(&self) -> bool {
+            true
+        }
+
+        #[unsafe(method(updateTrackingAreas))]
+        fn update_tracking_areas(&self) {
+            let existing = self.trackingAreas();
+            for i in 0..existing.count() {
+                self.removeTrackingArea(&existing.objectAtIndex(i));
+            }
+            let opts = NSTrackingAreaOptions::MouseMoved
+                | NSTrackingAreaOptions::MouseEnteredAndExited
+                | NSTrackingAreaOptions::ActiveInKeyWindow
+                | NSTrackingAreaOptions::InVisibleRect;
+            let area = unsafe {
+                NSTrackingArea::initWithRect_options_owner_userInfo(
+                    NSTrackingArea::alloc(),
+                    self.bounds(),
+                    opts,
+                    Some(self),
+                    None,
+                )
+            };
+            self.addTrackingArea(&area);
+        }
+
+        #[unsafe(method(drawRect:))]
+        fn draw_rect(&self, _dirty: NSRect) {
+            let Some(ctx) = NSGraphicsContext::currentContext() else {
+                return;
+            };
+            let cg = ctx.CGContext();
+            let b = self.bounds();
+            let rect = CGRect::new(
+                CGPoint::new(b.origin.x, b.origin.y),
+                CGSize::new(b.size.width, b.size.height),
+            );
+
+            let mut emu = self.ivars().emu.borrow_mut();
+            let rgba = emu.render_rgba();
+            let data = CFData::from_bytes(rgba);
+            let Some(provider) = CGDataProvider::with_cf_data(Some(&data)) else {
+                return;
+            };
+            let space = CGColorSpace::new_device_rgb();
             let bitmap_info = CGBitmapInfo(CGImageAlphaInfo::PremultipliedLast.0);
-            let Some(img) = (unsafe {
+            let img = unsafe {
                 CGImage::new(
                     EMU_WIDTH,
                     EMU_HEIGHT,
                     8,
                     32,
                     EMU_WIDTH * 4,
-                    cs.as_deref(),
+                    space.as_deref(),
                     bitmap_info,
                     Some(&provider),
                     std::ptr::null(),
-                    false,
+                    true,
                     CGColorRenderingIntent::RenderingIntentDefault,
                 )
-            }) else {
-                return;
             };
-            if let Some(ctx) = NSGraphicsContext::currentContext() {
-                let cg: Retained<CGContext> = ctx.CGContext();
-                let b = self.bounds();
-                let rect = CGRect::new(
-                    CGPoint::new(b.origin.x, b.origin.y),
-                    CGSize::new(b.size.width, b.size.height),
-                );
+            if let Some(img) = img {
                 CGContext::draw_image(Some(&cg), rect, Some(&img));
+            }
+
+            if self.ivars().loading_overlay.get() {
+                cg_rgba(&cg, (5, 7, 12), 0.86, false);
+                CGContext::fill_rect(Some(&cg), rect);
+                let bar_w = 180.0;
+                let bx = (b.size.width - bar_w) * 0.5;
+                let by = b.size.height * 0.5;
+                cg_rgba(&cg, (28, 34, 50), 1.0, false);
+                CGContext::fill_rect(Some(&cg), CGRect::new(CGPoint::new(bx, by), CGSize::new(bar_w, 2.0)));
+                cg_rgba(&cg, COL_BLUE, 1.0, false);
+                CGContext::fill_rect(Some(&cg), CGRect::new(CGPoint::new(bx, by), CGSize::new(bar_w * 0.65, 2.0)));
             }
         }
 
@@ -806,6 +1248,7 @@ define_class!(
 
         #[unsafe(method(mouseDown:))]
         fn mouse_down(&self, event: &NSEvent) {
+            self.ivars().interacted.set(true);
             if let Some(win) = self.window() {
                 win.makeFirstResponder(Some(self));
             }
@@ -851,14 +1294,15 @@ define_class!(
 
         #[unsafe(method(keyDown:))]
         fn key_down(&self, event: &NSEvent) {
+            self.ivars().interacted.set(true);
             let key_code = event.keyCode();
             {
                 let mut emu = self.ivars().emu.borrow_mut();
                 match key_code {
-                    126 => emu.wheel_dir(0),
-                    125 => emu.wheel_dir(2),
-                    123 => emu.wheel_dir(3),
-                    124 => emu.wheel_dir(1),
+                    126 => emu.send(HuiEvt::BtnUp),
+                    125 => emu.send(HuiEvt::BtnDown),
+                    123 => emu.send(HuiEvt::BtnLeft),
+                    124 => emu.send(HuiEvt::BtnRight),
                     36 | 76 => emu.send(HuiEvt::BtnCenter),
                     51 | 53 => emu.send(HuiEvt::BtnTrash),
                     46 => emu.send(HuiEvt::BtnMenu),
@@ -891,10 +1335,17 @@ define_class!(
 );
 
 impl LcdView {
-    fn new(mtm: MainThreadMarker, frame: NSRect, emu: Rc<RefCell<Emulator>>) -> Retained<Self> {
+    fn new(
+        mtm: MainThreadMarker,
+        frame: NSRect,
+        emu: Rc<RefCell<Emulator>>,
+        interacted: Rc<Cell<bool>>,
+    ) -> Retained<Self> {
         let this = Self::alloc(mtm).set_ivars(LcdIvars {
             emu,
-            emu_log_label: RefCell::new(None),
+            interacted,
+            log_label: RefCell::new(None),
+            loading_overlay: Cell::new(false),
         });
         let v: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame] };
         v.updateTrackingAreas();
@@ -902,23 +1353,30 @@ impl LcdView {
     }
 
     fn set_log_label(&self, lbl: Retained<NSTextField>) {
-        *self.ivars().emu_log_label.borrow_mut() = Some(lbl);
+        *self.ivars().log_label.borrow_mut() = Some(lbl);
+    }
+
+    fn set_loading_overlay(&self, on: bool) {
+        if self.ivars().loading_overlay.get() != on {
+            self.ivars().loading_overlay.set(on);
+            self.setNeedsDisplay(true);
+        }
     }
 
     fn sync_emu_log(&self) {
         if let Some(msg) = self.ivars().emu.borrow_mut().poll_log() {
-            if let Some(lbl) = self.ivars().emu_log_label.borrow().as_ref() {
+            if let Some(lbl) = self.ivars().log_label.borrow().as_ref() {
                 set_text(
                     lbl,
                     &msg,
                     TextSpec {
-                        size: 11.0,
+                        size: 11.5,
                         weight: FW_REGULAR,
-                        kern: 0.0,
-                        mono: true,
+                        kern: -0.05,
+                        mono: false,
                         align: NSTextAlignment::Left,
                     },
-                    COL_INK_1,
+                    COL_INK_2,
                 );
             }
         }
@@ -936,43 +1394,73 @@ impl LcdView {
     }
 }
 
-// ------------------------------------------------------------ App Controller
-
+// ============================================================================
+// AppController: Unified Camera Hardware + USB State Machine
+// ============================================================================
 struct ControllerIvars {
     emu: Rc<RefCell<Emulator>>,
     bridge: InstallerBridge,
     selected_body: RefCell<&'static str>,
-    drawer_open: Cell<bool>,
-    window: RefCell<Option<Retained<NSWindow>>>,
-    drawer_view: RefCell<Option<Retained<NSView>>>,
-    toggle_emu_btn: RefCell<Option<Retained<VoidButton>>>,
-    lcd_view: RefCell<Option<Retained<LcdView>>>,
-    emu_log_label: RefCell<Option<Retained<NSTextField>>>,
-    body_buttons: RefCell<Vec<(&'static str, Retained<VoidButton>)>>,
-    body_badge_label: RefCell<Option<Retained<NSTextField>>>,
-    usb_dot: RefCell<Option<Retained<NSView>>>,
-    usb_label: RefCell<Option<Retained<NSTextField>>>,
-    usb_mode_label: RefCell<Option<Retained<NSTextField>>>,
-    status_label: RefCell<Option<Retained<NSTextField>>>,
-    log_view: RefCell<Option<Retained<NSTextView>>>,
+    auto_selected_usb: Cell<bool>,
+    has_interacted: Rc<Cell<bool>>,
+    log_expanded: Cell<bool>,
     last_log_count: Cell<usize>,
     tick_count: Cell<u32>,
-    auto_selected_usb: Cell<bool>,
-    // Stateful camera buttons
+
+    // Stage & Camera controls
+    stage_view: RefCell<Option<Retained<CameraStageView>>>,
+    lcd_view: RefCell<Option<Retained<LcdView>>>,
+    stage_code_lbl: RefCell<Option<Retained<NSTextField>>>,
+    stage_spec_lbl: RefCell<Option<Retained<NSTextField>>>,
+    chassis_badge_lbl: RefCell<Option<Retained<NSTextField>>>,
+    rear_dial_lbl: RefCell<Option<Retained<NSTextField>>>,
+    usbc_lbl: RefCell<Option<Retained<NSTextField>>>,
+    footer_dot: RefCell<Option<Retained<NSView>>>,
+    footer_lbl: RefCell<Option<Retained<NSTextField>>>,
+
+    body_tabs: RefCell<Vec<(&'static str, Retained<VoidButton>)>>,
+    btn_webcam: RefCell<Option<Retained<VoidButton>>>,
+    btn_drive: RefCell<Option<Retained<VoidButton>>>,
+    btn_focus: RefCell<Option<Retained<VoidButton>>>,
     btn_mode: RefCell<Option<Retained<VoidButton>>>,
-    btn_still_mov: RefCell<Option<Retained<VoidButton>>>,
-    btn_rec: RefCell<Option<Retained<VoidButton>>>,
+    btn_smq: RefCell<Option<Retained<VoidButton>>>,
+    btn_top_slot1: RefCell<Option<Retained<VoidButton>>>,
+    btn_ev: RefCell<Option<Retained<VoidButton>>>,
+    btn_power: RefCell<Option<Retained<VoidButton>>>,
+    btn_menu: RefCell<Option<Retained<VoidButton>>>,
+    btn_rear_evf: RefCell<Option<Retained<VoidButton>>>,
     btn_ael: RefCell<Option<Retained<VoidButton>>>,
     btn_play: RefCell<Option<Retained<VoidButton>>>,
-    btn_power: RefCell<Option<Retained<VoidButton>>>,
-    btn_webcam: RefCell<Option<Retained<VoidButton>>>,
-    btn_osd16: RefCell<Option<Retained<VoidButton>>>,
+    btn_c5: RefCell<Option<Retained<VoidButton>>>,
+
+    // Right USB State-Machine Rail views
+    rail_dot: RefCell<Option<Retained<NSView>>>,
+    rail_eyebrow: RefCell<Option<Retained<NSTextField>>>,
+    rail_title: RefCell<Option<Retained<NSTextField>>>,
+    rail_sub: RefCell<Option<Retained<NSTextField>>>,
+
+    // 4 reusable horizontal ledger/spec/step rows
+    row_lines: RefCell<Vec<Retained<NSView>>>,
+    row_lefts: RefCell<Vec<Retained<NSTextField>>>,
+    row_rights: RefCell<Vec<Retained<NSTextField>>>,
+    row_bottom_line: RefCell<Option<Retained<NSView>>>,
+
+    // Collapsible log drawer inside right rail
+    btn_log_toggle: RefCell<Option<Retained<VoidButton>>>,
+    log_scroll: RefCell<Option<Retained<NSScrollView>>>,
+    log_text: RefCell<Option<Retained<NSTextView>>>,
+
+    // Bottom CTA area of right rail
+    btn_primary: RefCell<Option<Retained<VoidButton>>>,
+    btn_secondary: RefCell<Option<Retained<VoidButton>>>,
+    rail_foot: RefCell<Option<Retained<NSTextField>>>,
+    btn_unload_link: RefCell<Option<Retained<VoidButton>>>,
 }
 
 define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[name = "VoidSonyAppController"]
+    #[name = "VoidSonyC2Controller"]
     #[ivars = ControllerIvars]
     struct AppController;
 
@@ -983,481 +1471,1169 @@ define_class!(
             self.trigger_updates(mtm);
         }
 
-        #[unsafe(method(onToggleEmulatorMenu:))]
-        fn on_toggle_emulator_menu(&self, _sender: Option<&AnyObject>) {
-            self.toggle_drawer();
+        #[unsafe(method(onMenuUnload:))]
+        fn on_menu_unload(&self, _sender: Option<&AnyObject>) {
+            self.start_installer_action(Action::Revert);
+        }
+
+        #[unsafe(method(onMenuReadOnly:))]
+        fn on_menu_readonly(&self, _sender: Option<&AnyObject>) {
+            self.start_installer_action(Action::Check);
+        }
+
+        #[unsafe(method(onMenuDryRun:))]
+        fn on_menu_dryrun(&self, _sender: Option<&AnyObject>) {
+            self.start_installer_action(Action::DryRunInstall);
+        }
+
+        #[unsafe(method(onMenuOsd16:))]
+        fn on_menu_osd16(&self, _sender: Option<&AnyObject>) {
+            let next = !self.ivars().emu.borrow().rgba4444();
+            self.ivars().emu.borrow_mut().set_rgba4444(next);
+            self.set_footer_hint(if next { "16-bit RGBA4444 OSD preview on" } else { "24-bit OSD preview" });
+            self.redraw_lcd();
+        }
+
+        #[unsafe(method(onMenuFind:))]
+        fn on_menu_find(&self, _sender: Option<&AnyObject>) {
+            self.ivars().emu.borrow_mut().open_find();
+            self.redraw_lcd();
+        }
+
+        #[unsafe(method(onMenuProfiles:))]
+        fn on_menu_profiles(&self, _sender: Option<&AnyObject>) {
+            self.ivars().emu.borrow_mut().open_profiles();
+            self.redraw_lcd();
+        }
+
+        #[unsafe(method(onMenuReset:))]
+        fn on_menu_reset(&self, _sender: Option<&AnyObject>) {
+            self.ivars().emu.borrow_mut().reset();
+            self.set_footer_hint("Simulator reset");
+            self.sync_all();
+            self.redraw_lcd();
+        }
+
+        #[unsafe(method(onReportBug:))]
+        fn on_report_bug(&self, _sender: Option<&AnyObject>) {
+            self.open_bug_report();
         }
 
         #[unsafe(method(onTick:))]
         fn on_tick(&self, _timer: &NSTimer) {
-            let tick_now = self.ivars().tick_count.get().wrapping_add(1);
-            self.ivars().tick_count.set(tick_now);
+            let tick = self.ivars().tick_count.get().wrapping_add(1);
+            self.ivars().tick_count.set(tick);
 
-            if tick_now == 45 {
+            if tick == 45 {
                 let mtm = MainThreadMarker::from(self);
                 let _ = sparkle::init_if_bundled(mtm);
             }
 
-            if self.ivars().drawer_open.get() {
-                let dirty = self.ivars().emu.borrow_mut().tick();
-                if dirty {
-                    if let Some(lcd) = self.ivars().lcd_view.borrow().as_ref() {
-                        lcd.sync_emu_log();
-                        lcd.setNeedsDisplay(true);
-                    }
-                    self.sync_camera_buttons();
-                }
-            }
-
-            if tick_now % 60 == 0 {
-                let usb = self.ivars().bridge.refresh_usb();
-                if let Some(det) = usb.detected_body_id {
-                    if !self.ivars().auto_selected_usb.get() {
-                        self.ivars().auto_selected_usb.set(true);
-                        self.select_body(det);
-                    }
-                }
-            }
-            self.sync_installer_ui();
-        }
-    }
-);
-
-impl AppController {
-    fn new(
-        mtm: MainThreadMarker,
-        emu: Rc<RefCell<Emulator>>,
-        bridge: InstallerBridge,
-    ) -> Retained<Self> {
-        let this = Self::alloc(mtm).set_ivars(ControllerIvars {
-            emu,
-            bridge,
-            selected_body: RefCell::new(DEFAULT_BODY_ID),
-            drawer_open: Cell::new(false),
-            window: RefCell::new(None),
-            drawer_view: RefCell::new(None),
-            toggle_emu_btn: RefCell::new(None),
-            lcd_view: RefCell::new(None),
-            emu_log_label: RefCell::new(None),
-            body_buttons: RefCell::new(Vec::new()),
-            body_badge_label: RefCell::new(None),
-            usb_dot: RefCell::new(None),
-            usb_label: RefCell::new(None),
-            usb_mode_label: RefCell::new(None),
-            status_label: RefCell::new(None),
-            log_view: RefCell::new(None),
-            last_log_count: Cell::new(0),
-            tick_count: Cell::new(0),
-            auto_selected_usb: Cell::new(false),
-            btn_mode: RefCell::new(None),
-            btn_still_mov: RefCell::new(None),
-            btn_rec: RefCell::new(None),
-            btn_ael: RefCell::new(None),
-            btn_play: RefCell::new(None),
-            btn_power: RefCell::new(None),
-            btn_webcam: RefCell::new(None),
-            btn_osd16: RefCell::new(None),
-        });
-        unsafe { msg_send![super(this), init] }
-    }
-
-    fn handle_tag(&self, tag: isize) {
-        let mtm = MainThreadMarker::from(self);
-        let bodies = all_bodies();
-        if tag >= TAG_BODY_BASE && (tag - TAG_BODY_BASE) < bodies.len() as isize {
-            self.select_body(bodies[(tag - TAG_BODY_BASE) as usize].id);
-            return;
-        }
-        match tag {
-            TAG_TOGGLE_EMU => self.toggle_drawer(),
-            TAG_ACT_INSTALL => self.start_installer(Action::Install),
-            TAG_ACT_CHECK => self.start_installer(Action::Check),
-            TAG_ACT_REVERT => self.start_installer(Action::Revert),
-            TAG_ACT_DRYRUN => self.start_installer(Action::DryRunInstall),
-            TAG_ACT_UPDATES => self.trigger_updates(mtm),
-
-            TAG_CAM_DRIVE => self.with_emu(|e| e.step_drive_dial(1)),
-            TAG_CAM_FOCUS => self.with_emu(|e| e.step_focus_dial(1)),
-            TAG_CAM_MODE => self.with_emu(|e| e.cycle_mode_dial()),
-            TAG_CAM_STILL_MOV => self.with_emu(|e| e.cycle_still_movie()),
-            TAG_CAM_EV => self.with_emu(|e| e.step_ev_dial(1)),
-            TAG_CAM_ISO => self.with_emu(|e| e.step_iso_dial(1)),
-            TAG_CAM_C1 => self.with_emu(|e| e.c_btn(1)),
-            TAG_CAM_C2 => self.with_emu(|e| e.c_btn(2)),
-            TAG_CAM_C3 => self.with_emu(|e| e.c_btn(3)),
-            TAG_CAM_C4 => self.with_emu(|e| e.c_btn(4)),
-            TAG_CAM_C5 => self.with_emu(|e| e.c_btn(5)),
-            TAG_CAM_REC => self.with_emu(|e| e.movie_rec()),
-            TAG_CAM_HALF => self.with_emu(|e| e.shutter_half()),
-            TAG_CAM_SHUTTER => self.with_emu(|e| e.shutter_full()),
-            TAG_CAM_POWER => self.with_emu(|e| e.power_toggle()),
-
-            TAG_CAM_MENU => self.with_emu(|e| e.send(HuiEvt::BtnMenu)),
-            TAG_CAM_DISP => self.with_emu(|e| e.send(HuiEvt::BtnDisp)),
-            TAG_CAM_AEL => self.with_emu(|e| e.ael()),
-            TAG_CAM_AFON => self.with_emu(|e| e.af_on()),
-            TAG_CAM_LEFT => self.with_emu(|e| e.wheel_dir(3)),
-            TAG_CAM_UP => self.with_emu(|e| e.wheel_dir(0)),
-            TAG_CAM_OK => self.with_emu(|e| e.send(HuiEvt::BtnCenter)),
-            TAG_CAM_DOWN => self.with_emu(|e| e.wheel_dir(2)),
-            TAG_CAM_RIGHT => self.with_emu(|e| e.wheel_dir(1)),
-            TAG_CAM_FN => self.with_emu(|e| e.send(HuiEvt::BtnFn)),
-            TAG_CAM_PLAY => self.with_emu(|e| e.playback()),
-            TAG_CAM_BACK => self.with_emu(|e| e.send(HuiEvt::BtnTrash)),
-
-            TAG_CAM_FRONT_CCW => self.with_emu(|e| e.send(HuiEvt::DialFrontCcw)),
-            TAG_CAM_FRONT_CW => self.with_emu(|e| e.send(HuiEvt::DialFrontCw)),
-            TAG_CAM_REAR_CCW => self.with_emu(|e| e.send(HuiEvt::DialRearCcw)),
-            TAG_CAM_REAR_CW => self.with_emu(|e| e.send(HuiEvt::DialRearCw)),
-            TAG_CAM_FIND => self.with_emu(|e| e.open_find()),
-            TAG_CAM_PROFILES => self.with_emu(|e| e.open_profiles()),
-            TAG_CAM_THEME => self.with_emu(|e| e.cycle_theme()),
-            TAG_CAM_WEBCAM => {
-                let msg = self.ivars().emu.borrow_mut().toggle_webcam();
-                if let Some(lbl) = self.ivars().emu_log_label.borrow().as_ref() {
-                    set_text(
-                        lbl,
-                        msg,
-                        TextSpec {
-                            size: 11.0,
-                            weight: FW_REGULAR,
-                            kern: 0.0,
-                            mono: true,
-                            align: NSTextAlignment::Left,
-                        },
-                        COL_SAGE,
-                    );
-                }
-                if let Some(lcd) = self.ivars().lcd_view.borrow().as_ref() {
-                    lcd.setNeedsDisplay(true);
-                }
-                self.sync_camera_buttons();
-            }
-            TAG_CAM_OSD16 => {
-                let next = !self.ivars().emu.borrow().rgba4444();
-                self.ivars().emu.borrow_mut().set_rgba4444(next);
-                if let Some(lcd) = self.ivars().lcd_view.borrow().as_ref() {
-                    lcd.setNeedsDisplay(true);
-                }
-                self.sync_camera_buttons();
-            }
-            TAG_CAM_RESET => {
-                self.ivars().emu.borrow_mut().reset();
+            let dirty = self.ivars().emu.borrow_mut().tick();
+            if dirty {
                 if let Some(lcd) = self.ivars().lcd_view.borrow().as_ref() {
                     lcd.sync_emu_log();
                     lcd.setNeedsDisplay(true);
                 }
                 self.sync_camera_buttons();
             }
-            _ => {}
+
+            if tick % 45 == 0 {
+                let usb = self.ivars().bridge.refresh_usb();
+                if let Some(det) = usb.detected_body_id {
+                    if !self.ivars().auto_selected_usb.get() {
+                        self.ivars().auto_selected_usb.set(true);
+                        self.select_body(det);
+                    }
+                } else {
+                    self.ivars().auto_selected_usb.set(false);
+                }
+            }
+
+            if tick % 8 == 0 {
+                self.sync_body_hardware();
+                self.sync_rail_and_stage();
+            }
+        }
+    }
+);
+
+impl AppController {
+    fn selected_body(&self) -> &'static str {
+        *self.ivars().selected_body.borrow()
+    }
+
+    fn set_footer_hint(&self, text: &str) {
+        if let Some(lbl) = self.ivars().footer_lbl.borrow().as_ref() {
+            set_text(
+                lbl,
+                text,
+                TextSpec {
+                    size: 11.5,
+                    weight: FW_REGULAR,
+                    kern: -0.05,
+                    mono: false,
+                    align: NSTextAlignment::Left,
+                },
+                COL_INK_2,
+            );
         }
     }
 
-    fn with_emu<F: FnOnce(&mut Emulator)>(&self, f: F) {
-        f(&mut self.ivars().emu.borrow_mut());
+    fn redraw_lcd(&self) {
         if let Some(lcd) = self.ivars().lcd_view.borrow().as_ref() {
             lcd.sync_emu_log();
             lcd.setNeedsDisplay(true);
         }
-        self.sync_camera_buttons();
     }
 
-    fn toggle_drawer(&self) {
-        let open = !self.ivars().drawer_open.get();
-        self.ivars().drawer_open.set(open);
-        if !open {
-            self.ivars().emu.borrow_mut().stop_webcam();
-            self.sync_camera_buttons();
+    fn select_body(&self, body_id: &'static str) {
+        let canonical = find_body(body_id).map(|b| b.id).unwrap_or(DEFAULT_BODY_ID);
+        *self.ivars().selected_body.borrow_mut() = canonical;
+        self.sync_all();
+    }
+
+    fn start_installer_action(&self, action: Action) {
+        let body_id = self.selected_body();
+        if self.ivars().bridge.start_action(body_id, action) {
+            self.ivars().log_expanded.set(false);
+            self.sync_rail_and_stage();
         }
-        if let Some(dv) = self.ivars().drawer_view.borrow().as_ref() {
-            dv.setHidden(!open);
+    }
+
+    fn open_bug_report(&self) {
+        let spec = hw_spec(self.selected_body());
+        let url_str = format!(
+            "https://github.com/stefanpenner/void-sony/issues/new?labels=bug&title=%5BmacOS%5D%20&body=App%3A%20VoidSony%20v{}%20(macOS)%0ACamera%3A%20{}%20({})%0A%0ASteps%20to%20reproduce%3A%0A1.%20",
+            env!("CARGO_PKG_VERSION"),
+            spec.code,
+            spec.fw
+        );
+        if let Some(url) = NSURL::URLWithString(&NSString::from_str(&url_str)) {
+            NSWorkspace::sharedWorkspace().openURL(&url);
         }
-        if let Some(btn) = self.ivars().toggle_emu_btn.borrow().as_ref() {
-            btn.set_title_text(if open { "Hide Emulator" } else { "Emulator" });
-            btn.set_active(open);
+    }
+
+    fn trigger_updates(&self, mtm: MainThreadMarker) {
+        if sparkle::check_for_updates(mtm) {
+            self.set_footer_hint("Checking for updates via Sparkle…");
+        } else if let Some(url) = NSURL::URLWithString(&NSString::from_str(
+            "https://github.com/stefanpenner/void-sony/releases/latest",
+        )) {
+            NSWorkspace::sharedWorkspace().openURL(&url);
         }
-        if let Some(win) = self.ivars().window.borrow().as_ref() {
-            let mut fr = win.frame();
-            fr.size.width = if open { EXPANDED_W } else { COMPACT_W };
-            win.setFrame_display_animate(fr, true, true);
-            if open {
-                if let Some(lcd) = self.ivars().lcd_view.borrow().as_ref() {
-                    win.makeFirstResponder(Some(lcd));
-                    lcd.setNeedsDisplay(true);
+    }
+
+    fn open_overflow_menu(&self, anchor: &VoidButton) {
+        let mtm = MainThreadMarker::from(self);
+        let menu = NSMenu::initWithTitle(NSMenu::alloc(mtm), &NSString::from_str("Options"));
+        menu.setAutoenablesItems(false);
+
+        let osd_label = if self.ivars().emu.borrow().rgba4444() {
+            "✓ 16-bit RGBA4444 OSD"
+        } else {
+            "16-bit RGBA4444 OSD"
+        };
+
+        let items: &[(&str, objc2::runtime::Sel)] = &[
+            ("Unload over USB", sel!(onMenuUnload:)),
+            ("Read-only check", sel!(onMenuReadOnly:)),
+            ("Dry-run check (offline)", sel!(onMenuDryRun:)),
+        ];
+        for &(title, action) in items {
+            let it = unsafe {
+                NSMenuItem::initWithTitle_action_keyEquivalent(
+                    NSMenuItem::alloc(mtm),
+                    &NSString::from_str(title),
+                    Some(action),
+                    &NSString::from_str(""),
+                )
+            };
+            unsafe { it.setTarget(Some(self)) };
+            menu.addItem(&it);
+        }
+        menu.addItem(&NSMenuItem::separatorItem(mtm));
+
+        let sim_items: &[(&str, objc2::runtime::Sel)] = &[
+            (osd_label, sel!(onMenuOsd16:)),
+            ("Search settings (G)", sel!(onMenuFind:)),
+            ("Memory profiles (R)", sel!(onMenuProfiles:)),
+            ("Reset simulator", sel!(onMenuReset:)),
+        ];
+        for &(title, action) in sim_items {
+            let it = unsafe {
+                NSMenuItem::initWithTitle_action_keyEquivalent(
+                    NSMenuItem::alloc(mtm),
+                    &NSString::from_str(title),
+                    Some(action),
+                    &NSString::from_str(""),
+                )
+            };
+            unsafe { it.setTarget(Some(self)) };
+            menu.addItem(&it);
+        }
+        menu.addItem(&NSMenuItem::separatorItem(mtm));
+
+        let upd = unsafe {
+            NSMenuItem::initWithTitle_action_keyEquivalent(
+                NSMenuItem::alloc(mtm),
+                &NSString::from_str("Check for Updates…"),
+                Some(sel!(onCheckUpdates:)),
+                &NSString::from_str(""),
+            )
+        };
+        unsafe { upd.setTarget(Some(self)) };
+        menu.addItem(&upd);
+
+        let bug = unsafe {
+            NSMenuItem::initWithTitle_action_keyEquivalent(
+                NSMenuItem::alloc(mtm),
+                &NSString::from_str("Report a Bug…"),
+                Some(sel!(onReportBug:)),
+                &NSString::from_str(""),
+            )
+        };
+        unsafe { bug.setTarget(Some(self)) };
+        menu.addItem(&bug);
+
+        let pt = NSPoint::new(0.0, -4.0);
+        let _ = menu.popUpMenuPositioningItem_atLocation_inView(None, pt, Some(anchor));
+    }
+
+    fn handle_dial_scroll(&self, tag: isize, cw: bool) {
+        {
+            let mut emu = self.ivars().emu.borrow_mut();
+            match tag {
+                TAG_CAM_DRIVE => emu.step_drive_dial(if cw { 1 } else { -1 }),
+                TAG_CAM_FOCUS => emu.step_focus_dial(if cw { 1 } else { -1 }),
+                TAG_CAM_MODE => emu.cycle_mode_dial(),
+                TAG_CAM_SMQ => emu.cycle_still_movie(),
+                TAG_CAM_EV => emu.step_ev_dial(if cw { 1 } else { -1 }),
+                TAG_CAM_REAR_CCW | TAG_CAM_REAR_CW => {
+                    emu.send(if cw { HuiEvt::DialRearCw } else { HuiEvt::DialRearCcw });
                 }
+                TAG_CAM_WHEEL_U | TAG_CAM_WHEEL_D | TAG_CAM_WHEEL_L | TAG_CAM_WHEEL_R
+                | TAG_CAM_OK | TAG_CAM_FRONT_CCW | TAG_CAM_FRONT_CW => {
+                    emu.send(if cw { HuiEvt::DialFrontCw } else { HuiEvt::DialFrontCcw });
+                }
+                _ => return,
+            }
+        }
+        self.sync_camera_buttons();
+        self.redraw_lcd();
+    }
+
+    fn handle_tag(&self, tag: isize, sender: Option<&VoidButton>) {
+        match tag {
+            TAG_BODY_A1M2 => {
+                self.select_body("a1m2_400");
+                return;
+            }
+            TAG_BODY_A1 => {
+                self.select_body("a1_400");
+                return;
+            }
+            TAG_BODY_A7R5 => {
+                self.select_body("a7r5_400");
+                return;
+            }
+            TAG_TOGGLE_WEBCAM => {
+                let msg = self.ivars().emu.borrow_mut().toggle_webcam();
+                self.set_footer_hint(msg);
+                self.sync_camera_buttons();
+                self.redraw_lcd();
+                return;
+            }
+            TAG_OPEN_OVERFLOW => {
+                if let Some(btn) = sender {
+                    self.open_overflow_menu(btn);
+                }
+                return;
+            }
+            TAG_TOGGLE_LOG => {
+                self.ivars().log_expanded.set(!self.ivars().log_expanded.get());
+                self.sync_rail_and_stage();
+                return;
+            }
+            TAG_ACT_INSTALL => {
+                self.start_installer_action(Action::Install);
+                return;
+            }
+            TAG_ACT_CHECK => {
+                let snap = self.ivars().bridge.snapshot();
+                let mode = self.compute_rail_mode(&snap);
+                if matches!(mode, RailMode::Done | RailMode::Error) {
+                    self.ivars().bridge.clear_status();
+                    self.ivars().log_expanded.set(false);
+                    self.sync_rail_and_stage();
+                } else {
+                    self.start_installer_action(Action::Check);
+                }
+                return;
+            }
+            TAG_ACT_REVERT => {
+                self.start_installer_action(Action::Revert);
+                return;
+            }
+            TAG_ACT_DONE_CLEAR => {
+                self.ivars().bridge.clear_status();
+                self.ivars().log_expanded.set(false);
+                self.sync_rail_and_stage();
+                return;
+            }
+            TAG_URL_GITHUB => {
+                if let Some(url) = NSURL::URLWithString(&NSString::from_str("https://github.com/stefanpenner/void-sony")) {
+                    NSWorkspace::sharedWorkspace().openURL(&url);
+                }
+                return;
+            }
+            TAG_URL_TWITTER => {
+                if let Some(url) = NSURL::URLWithString(&NSString::from_str("https://twitter.com/stefanpenner")) {
+                    NSWorkspace::sharedWorkspace().openURL(&url);
+                }
+                return;
+            }
+            TAG_URL_INSTAGRAM => {
+                if let Some(url) = NSURL::URLWithString(&NSString::from_str("https://instagram.com/stefanpenner")) {
+                    NSWorkspace::sharedWorkspace().openURL(&url);
+                }
+                return;
+            }
+            TAG_URL_BUG => {
+                self.open_bug_report();
+                return;
+            }
+            _ => {}
+        }
+
+        let spec = hw_spec(self.selected_body());
+        if !self.ivars().has_interacted.get() {
+            self.ivars().has_interacted.set(true);
+            self.sync_body_hardware();
+        }
+        {
+            let mut emu = self.ivars().emu.borrow_mut();
+            match tag {
+                TAG_CAM_DRIVE => emu.step_drive_dial(1),
+                TAG_CAM_FOCUS => emu.step_focus_dial(1),
+                TAG_CAM_MODE => emu.cycle_mode_dial(),
+                TAG_CAM_SMQ => emu.cycle_still_movie(),
+                TAG_CAM_TOP_SLOT1 => {
+                    if spec.rec_on_rear {
+                        emu.c_btn(1);
+                    } else {
+                        emu.movie_rec();
+                    }
+                }
+                TAG_CAM_C2 => emu.c_btn(2),
+                TAG_CAM_EV => emu.step_ev_dial(1),
+                TAG_CAM_HALF => emu.shutter_half(),
+                TAG_CAM_SHUTTER => emu.shutter_full(),
+                TAG_CAM_POWER => emu.power_toggle(),
+                TAG_CAM_C3 => emu.c_btn(3),
+                TAG_CAM_MENU => emu.send(HuiEvt::BtnMenu),
+                TAG_CAM_REAR_EVF => {
+                    if spec.rec_on_rear {
+                        emu.movie_rec();
+                    } else {
+                        emu.c_btn(1);
+                    }
+                }
+                TAG_CAM_REAR_CCW => emu.send(HuiEvt::DialRearCcw),
+                TAG_CAM_REAR_CW => emu.send(HuiEvt::DialRearCw),
+                TAG_CAM_AFON => emu.af_on(),
+                TAG_CAM_AEL => emu.ael(),
+                TAG_CAM_JOY_U => emu.send(HuiEvt::BtnUp),
+                TAG_CAM_JOY_D => emu.send(HuiEvt::BtnDown),
+                TAG_CAM_JOY_L => emu.send(HuiEvt::BtnLeft),
+                TAG_CAM_JOY_R => emu.send(HuiEvt::BtnRight),
+                TAG_CAM_OK => emu.send(HuiEvt::BtnCenter),
+                TAG_CAM_FN => emu.send(HuiEvt::BtnFn),
+                TAG_CAM_WHEEL_U => emu.wheel_dir(0),
+                TAG_CAM_WHEEL_R => emu.wheel_dir(1),
+                TAG_CAM_WHEEL_D => emu.wheel_dir(2),
+                TAG_CAM_WHEEL_L => emu.wheel_dir(3),
+                TAG_CAM_FRONT_CCW => emu.send(HuiEvt::DialFrontCcw),
+                TAG_CAM_FRONT_CW => emu.send(HuiEvt::DialFrontCw),
+                TAG_CAM_PLAY => emu.playback(),
+                TAG_CAM_C4 => {
+                    if emu.is_open() || emu.is_playback() {
+                        emu.send(HuiEvt::BtnTrash);
+                    } else {
+                        emu.c_btn(4);
+                    }
+                }
+                TAG_CAM_C5 => emu.c_btn(5),
+                _ => return,
+            }
+        }
+        self.sync_camera_buttons();
+        self.redraw_lcd();
+    }
+
+    fn sync_all(&self) {
+        self.sync_body_hardware();
+        self.sync_camera_buttons();
+        self.sync_rail_and_stage();
+    }
+
+    fn sync_body_hardware(&self) {
+        let spec = hw_spec(self.selected_body());
+
+        if let Some(lbl) = self.ivars().stage_code_lbl.borrow().as_ref() {
+            set_text(
+                lbl,
+                &format!("{}  ·  {}", spec.code, spec.fw),
+                TextSpec {
+                    size: 11.0,
+                    weight: FW_MEDIUM,
+                    kern: 0.15,
+                    mono: true,
+                    align: NSTextAlignment::Left,
+                },
+                COL_INK_2,
+            );
+        }
+        if let Some(lbl) = self.ivars().stage_spec_lbl.borrow().as_ref() {
+            if self.ivars().has_interacted.get() {
+                set_text(
+                    lbl,
+                    spec.spec,
+                    TextSpec {
+                        size: 11.5,
+                        weight: FW_REGULAR,
+                        kern: -0.05,
+                        mono: false,
+                        align: NSTextAlignment::Right,
+                    },
+                    COL_INK_3,
+                );
+            } else {
+                set_text(
+                    lbl,
+                    "● Interactive — click screen or any button",
+                    TextSpec {
+                        size: 11.5,
+                        weight: FW_MEDIUM,
+                        kern: -0.05,
+                        mono: false,
+                        align: NSTextAlignment::Right,
+                    },
+                    COL_SAGE,
+                );
+            }
+        }
+        if let Some(lbl) = self.ivars().chassis_badge_lbl.borrow().as_ref() {
+            let combined = NSMutableAttributedString::new();
+            combined.appendAttributedString(&make_attributed(
+                "SONY   ",
+                TextSpec {
+                    size: 10.5,
+                    weight: FW_MEDIUM,
+                    kern: 1.8,
+                    mono: false,
+                    align: NSTextAlignment::Center,
+                },
+                COL_INK_4,
+            ));
+            combined.appendAttributedString(&make_attributed(
+                spec.short,
+                TextSpec {
+                    size: 11.0,
+                    weight: FW_SEMIBOLD,
+                    kern: 0.4,
+                    mono: false,
+                    align: NSTextAlignment::Center,
+                },
+                COL_INK_2,
+            ));
+            lbl.setAttributedStringValue(&combined);
+        }
+
+        // Morph physical hardware controls per camera body!
+        if let Some(b) = self.ivars().btn_drive.borrow().as_ref() {
+            b.setHidden(!spec.has_left_dials);
+        }
+        if let Some(b) = self.ivars().btn_focus.borrow().as_ref() {
+            b.setHidden(!spec.has_left_dials);
+        }
+        if let Some(b) = self.ivars().btn_smq.borrow().as_ref() {
+            b.setHidden(!spec.has_smq);
+        }
+        if let Some(b) = self.ivars().btn_c5.borrow().as_ref() {
+            b.setHidden(!spec.has_c5);
+        }
+        if let Some(b) = self.ivars().btn_ev.borrow().as_ref() {
+            b.set_title(if spec.ev_marked { "±3 EV" } else { "DIAL R" });
+            b.set_hint(if spec.ev_marked {
+                "Marked ±3 EV Dial (α1) — Click or scroll exposure"
+            } else {
+                "Lockable Rear Dial R (α1 II / α7R V) — Click or scroll exposure"
+            });
+        }
+        if let Some(lbl) = self.ivars().rear_dial_lbl.borrow().as_ref() {
+            set_text(
+                lbl,
+                if spec.ev_marked { "REAR DIAL" } else { "REAR DIAL L" },
+                TextSpec { size: 8.0, weight: FW_SEMIBOLD, kern: 1.0, mono: false, align: NSTextAlignment::Center },
+                COL_INK_4,
+            );
+        }
+        if let Some(top1) = self.ivars().btn_top_slot1.borrow().as_ref() {
+            if spec.rec_on_rear {
+                top1.set_title("C1");
+                top1.set_hint("C1 (Top Plate on α1 / α1 II) — Focus tab");
+            } else {
+                top1.set_title("● REC");
+                top1.set_hint("MOVIE REC (Top Plate on α7R V) — Start / stop recording");
+            }
+        }
+        if let Some(rear) = self.ivars().btn_rear_evf.borrow().as_ref() {
+            if spec.rec_on_rear {
+                rear.set_style(BtnStyle::HwRecDot);
+                rear.set_title("");
+                rear.set_hint("MOVIE REC (Rear EVF on α1 / α1 II) — Start / stop recording");
+            } else {
+                rear.set_style(BtnStyle::HwRect);
+                rear.set_title("C1");
+                rear.set_hint("C1 (Rear EVF on α7R V) — Focus tab");
             }
         }
     }
 
     fn sync_camera_buttons(&self) {
         let emu = self.ivars().emu.borrow();
-        let mode_lbl = match emu.shoot_mode() {
-            0 => "Mode: P",
-            1 => "Mode: A",
-            2 => "Mode: S",
-            3 => "Mode: M",
-            _ => "Mode: MR",
+        let spec = hw_spec(self.selected_body());
+        let mode_lbl = match emu.mode_dial_pos() {
+            0 => "MODE  M",
+            1 => "MODE  A",
+            2 => "MODE  S",
+            3 => "MODE  P",
+            4 => "MODE  1",
+            5 => "MODE  2",
+            6 => "MODE  3",
+            _ => "MODE  4",
         };
-        let sm_lbl = match emu.still_movie_pos() {
-            0 => "Still",
-            1 => "Movie",
-            _ => "S&Q",
+        let sm_pos = emu.still_movie_pos();
+        let sm_lbl = match sm_pos {
+            0 => "SUB  STILL",
+            1 => "SUB  MOVIE",
+            _ => "SUB  S&Q",
         };
-        let rec = emu.is_recording();
-        let ael = emu.is_ael();
-        let play = emu.is_playback();
         let pwr = emu.is_power_on();
-        let cam = emu.webcam_on();
-        let osd16 = emu.rgba4444();
-        drop(emu);
+        let rec = emu.is_recording();
 
         if let Some(b) = self.ivars().btn_mode.borrow().as_ref() {
-            b.set_title_text(mode_lbl);
+            b.set_title(mode_lbl);
         }
-        if let Some(b) = self.ivars().btn_still_mov.borrow().as_ref() {
-            b.set_title_text(sm_lbl);
+        if let Some(b) = self.ivars().btn_smq.borrow().as_ref() {
+            b.set_title(sm_lbl);
+            b.set_active(sm_pos > 0);
         }
-        if let Some(b) = self.ivars().btn_rec.borrow().as_ref() {
-            b.set_active(rec);
+        if let Some(b) = self.ivars().btn_top_slot1.borrow().as_ref() {
+            b.set_active(!spec.rec_on_rear && rec);
+        }
+        if let Some(b) = self.ivars().btn_rear_evf.borrow().as_ref() {
+            b.set_active(spec.rec_on_rear && rec);
         }
         if let Some(b) = self.ivars().btn_ael.borrow().as_ref() {
-            b.set_active(ael);
+            b.set_active(emu.is_ael());
         }
         if let Some(b) = self.ivars().btn_play.borrow().as_ref() {
-            b.set_active(play);
+            b.set_active(emu.is_playback());
         }
         if let Some(b) = self.ivars().btn_power.borrow().as_ref() {
-            b.set_title_text(if pwr { "Power On" } else { "Power Off" });
-            b.set_active(!pwr);
+            b.set_title(if pwr { "● ON" } else { "○ OFF" });
+            b.set_active(pwr);
         }
         if let Some(b) = self.ivars().btn_webcam.borrow().as_ref() {
-            b.set_title_text(if cam { "Camera Live" } else { "Laptop Camera" });
-            b.set_active(cam);
+            b.set_active(emu.webcam_on());
+            b.set_pip(Some(if emu.webcam_on() { COL_BLUE } else { COL_INK_3 }));
         }
-        if let Some(b) = self.ivars().btn_osd16.borrow().as_ref() {
-            b.set_active(osd16);
-        }
-    }
-
-    fn select_body(&self, body_id: &'static str) {
-        *self.ivars().selected_body.borrow_mut() = body_id;
-        let Ok(body) = find_body(body_id) else {
-            return;
-        };
-        for (id, btn) in self.ivars().body_buttons.borrow().iter() {
-            btn.set_active(*id == body.id);
-        }
-        if let Some(badge) = self.ivars().body_badge_label.borrow().as_ref() {
-            let (txt, col) = body_status_badge(body);
-            set_text(
-                badge,
-                txt,
-                TextSpec {
-                    size: 11.5,
-                    weight: FW_REGULAR,
-                    kern: 0.0,
-                    mono: false,
-                    align: NSTextAlignment::Left,
-                },
-                col,
-            );
+        if let Some(dot) = self.ivars().footer_dot.borrow().as_ref() {
+            let c = if !pwr { COL_INK_4 } else if rec { COL_RED } else { COL_SAGE };
+            set_layer_box(dot, Some(c), None, 0.0);
         }
     }
 
-    fn start_installer(&self, action: Action) {
-        let body_id = *self.ivars().selected_body.borrow();
-        let _ = self.ivars().bridge.start_action(body_id, action);
-        self.sync_installer_ui();
-    }
-
-    fn trigger_updates(&self, mtm: MainThreadMarker) {
-        if sparkle::check_for_updates(mtm) {
-            self.ivars()
-                .bridge
-                .push_log("Checking for VoidSony updates...");
+    fn compute_rail_mode(&self, snap: &crate::installer::InstallerSnapshot) -> RailMode {
+        if snap.running {
+            RailMode::Loading
+        } else if snap.status_ok == Some(true) {
+            RailMode::Done
+        } else if snap.status_ok == Some(false) {
+            RailMode::Error
+        } else if snap.usb.connected {
+            RailMode::Connected
+        } else if snap.usb.wrong_mode {
+            RailMode::WrongUsbMode
         } else {
-            self.ivars()
-                .bridge
-                .push_log("Opening GitHub Releases for the latest VoidSony build...");
-            if let Some(url) = NSURL::URLWithString(&NSString::from_str(
-                "https://github.com/stefanpenner/void-sony/releases/latest",
-            )) {
-                let ws = NSWorkspace::sharedWorkspace();
-                ws.openURL(&url);
+            RailMode::Disconnected
+        }
+    }
+
+    fn set_row(&self, idx: usize, visible: bool, left: &str, left_col: (u8, u8, u8), left_mono: bool, right: &str, right_col: (u8, u8, u8), right_mono: bool) {
+        if let Some(line) = self.ivars().row_lines.borrow().get(idx) {
+            line.setHidden(!visible);
+        }
+        if let Some(lbl) = self.ivars().row_lefts.borrow().get(idx) {
+            lbl.setHidden(!visible);
+            if visible {
+                set_text(
+                    lbl,
+                    left,
+                    TextSpec {
+                        size: if left_mono { 11.0 } else { 12.5 },
+                        weight: if left_mono { FW_SEMIBOLD } else { FW_REGULAR },
+                        kern: if left_mono { 0.1 } else { -0.05 },
+                        mono: left_mono,
+                        align: NSTextAlignment::Left,
+                    },
+                    left_col,
+                );
             }
         }
-        self.sync_installer_ui();
+        if let Some(lbl) = self.ivars().row_rights.borrow().get(idx) {
+            lbl.setHidden(!visible);
+            if visible {
+                set_text(
+                    lbl,
+                    right,
+                    TextSpec {
+                        size: if right_mono { 11.5 } else { 12.5 },
+                        weight: FW_MEDIUM,
+                        kern: if right_mono { 0.05 } else { -0.05 },
+                        mono: right_mono,
+                        align: NSTextAlignment::Right,
+                    },
+                    right_col,
+                );
+            }
+        }
     }
 
-    fn sync_installer_ui(&self) {
-        let snap = self.ivars().bridge.snapshot();
-        let wrong_mode = !snap.usb.connected && snap.usb.summary.contains("USB Mode");
-        let (left_txt, right_txt, left_col, right_col, dot_col) = if snap.usb.connected {
-            let cam_name = match snap.usb.detected_body_id {
-                Some("a1m2_400") => "Sony α1 II connected".into(),
-                Some("a1_400") => "Sony α1 connected".into(),
-                Some("a7r5_400") => "Sony α7R V connected".into(),
-                Some(id) => find_body(id)
-                    .map(|b| format!("{} connected", b.name))
-                    .unwrap_or_else(|_| "Sony camera connected".into()),
-                None => "Sony camera connected".into(),
-            };
-            let mode_str = if snap.usb.summary.contains("Service") {
-                "Service Mode · Ready"
-            } else {
-                "USB Mass Storage · Ready"
-            };
-            (cam_name, mode_str.to_string(), COL_INK_1, COL_SAGE, COL_SAGE)
-        } else if wrong_mode {
-            (
-                "Camera found in wrong USB mode".to_string(),
-                "Switch to Mass Storage".to_string(),
-                COL_WARM,
-                COL_WARM,
-                COL_WARM,
-            )
-        } else {
-            (
-                "No camera connected".to_string(),
-                "USB Mass Storage".to_string(),
-                COL_INK_2,
-                COL_INK_3,
-                COL_INK_4,
-            )
-        };
-
-        if let Some(dot) = self.ivars().usb_dot.borrow().as_ref() {
-            set_sharp_layer(dot, dot_col, None);
+    fn set_step_row(&self, idx: usize, num: &str, runs: &[(&str, bool)]) {
+        if let Some(line) = self.ivars().row_lines.borrow().get(idx) {
+            line.setHidden(false);
         }
-        if let Some(lbl) = self.ivars().usb_label.borrow().as_ref() {
+        if let Some(lbl) = self.ivars().row_lefts.borrow().get(idx) {
+            lbl.setHidden(false);
             set_text(
                 lbl,
-                &left_txt,
+                num,
                 TextSpec {
-                    size: 12.5,
-                    weight: FW_MEDIUM,
-                    kern: -0.1,
-                    mono: false,
+                    size: 11.0,
+                    weight: FW_SEMIBOLD,
+                    kern: 0.1,
+                    mono: true,
                     align: NSTextAlignment::Left,
                 },
-                left_col,
+                COL_BLUE,
             );
         }
-        if let Some(mlbl) = self.ivars().usb_mode_label.borrow().as_ref() {
-            set_text(
-                mlbl,
-                &right_txt,
-                TextSpec {
-                    size: 11.5,
-                    weight: FW_REGULAR,
-                    kern: 0.0,
-                    mono: false,
-                    align: NSTextAlignment::Right,
-                },
-                right_col,
-            );
+        if let Some(lbl) = self.ivars().row_rights.borrow().get(idx) {
+            lbl.setHidden(false);
+            let combined = NSMutableAttributedString::new();
+            let reg = TextSpec {
+                size: 12.5,
+                weight: FW_REGULAR,
+                kern: -0.05,
+                mono: false,
+                align: NSTextAlignment::Left,
+            };
+            let emph = TextSpec {
+                size: 12.5,
+                weight: FW_MEDIUM,
+                kern: -0.05,
+                mono: false,
+                align: NSTextAlignment::Left,
+            };
+            for &(part, bold) in runs {
+                combined.appendAttributedString(&make_attributed(
+                    part,
+                    if bold { emph } else { reg },
+                    if bold { COL_INK_1 } else { COL_INK_2 },
+                ));
+            }
+            lbl.setAttributedStringValue(&combined);
+        }
+    }
+
+    fn sync_rail_and_stage(&self) {
+        let snap = self.ivars().bridge.snapshot();
+        let mode = self.compute_rail_mode(&snap);
+        let body_id = self.selected_body();
+        let spec = hw_spec(body_id);
+        let emu = self.ivars().emu.borrow();
+        let pwr = emu.is_power_on();
+        let rec = emu.is_recording();
+        drop(emu);
+
+        // 1. Update top bar body tabs + USB-connected pip
+        for (id, btn) in self.ivars().body_tabs.borrow().iter() {
+            btn.set_active(*id == body_id);
+            let is_usb_here = snap.usb.detected_body_id == Some(*id);
+            if is_usb_here {
+                let bspec = hw_spec(id);
+                btn.set_pip(Some(if snap.usb.connected {
+                    if bspec.verified { COL_SAGE } else { COL_AMBER }
+                } else {
+                    COL_AMBER
+                }));
+            } else {
+                btn.set_pip(None);
+            }
         }
 
-        if let Some(sl) = self.ivars().status_label.borrow().as_ref() {
-            let col = match snap.status_ok {
-                Some(true) => COL_SAGE,
-                Some(false) => COL_RED,
-                None if snap.running => COL_WARM,
-                None => COL_INK_2,
+        // 2. Update CAD blueprint highlights & LCD transfer overlay
+        if let Some(st) = self.ivars().stage_view.borrow().as_ref() {
+            st.update_state(body_id, mode, snap.usb.connected, pwr, rec);
+        }
+        if let Some(lbl) = self.ivars().usbc_lbl.borrow().as_ref() {
+            let uc = match mode {
+                RailMode::Disconnected | RailMode::WrongUsbMode | RailMode::Loading => COL_BLUE,
+                RailMode::Connected | RailMode::Done => COL_SAGE,
+                RailMode::Error => COL_RED,
             };
             set_text(
-                sl,
-                &snap.status_line,
+                lbl,
+                "USB",
+                TextSpec {
+                    size: 8.5,
+                    weight: FW_SEMIBOLD,
+                    kern: 0.6,
+                    mono: true,
+                    align: NSTextAlignment::Center,
+                },
+                uc,
+            );
+        }
+        if let Some(b) = self.ivars().btn_smq.borrow().as_ref() {
+            b.set_highlighted(mode == RailMode::Disconnected);
+        }
+        if let Some(b) = self.ivars().btn_menu.borrow().as_ref() {
+            let done_hl = mode == RailMode::Done && snap.last_action == Some(Action::Install);
+            let try_hl = mode == RailMode::Disconnected && !self.ivars().has_interacted.get();
+            b.set_highlighted(done_hl || try_hl);
+        }
+        if let Some(lcd) = self.ivars().lcd_view.borrow().as_ref() {
+            lcd.set_loading_overlay(mode == RailMode::Loading);
+        }
+
+        // 3. Update Right USB State-Machine Rail
+        let (dot_col, eyebrow, title, sub): ((u8, u8, u8), String, String, String) = match mode {
+            RailMode::Disconnected => (
+                COL_INK_4,
+                "No camera connected".into(),
+                format!("Connect your {}", spec.short),
+                "A minimal dark-room menu for Sony cameras. Loads into temporary RAM only — never writes to flash.".into(),
+            ),
+            RailMode::WrongUsbMode => (
+                COL_AMBER,
+                "Wrong USB mode".into(),
+                "Switch to Mass Storage".into(),
+                "Sony camera detected, but USB mode is not Mass Storage (MSC).".into(),
+            ),
+            RailMode::Connected => (
+                if spec.verified { COL_SAGE } else { COL_AMBER },
+                if spec.verified {
+                    "Connected over USB".into()
+                } else {
+                    "Connected · Emulated".into()
+                },
+                spec.name.into(),
+                if spec.verified {
+                    "Detected automatically in Mass Storage mode.".into()
+                } else {
+                    "Verified in firmware emulation. Not yet confirmed on hardware.".into()
+                },
+            ),
+            RailMode::Loading => (
+                COL_BLUE,
+                match snap.active_action {
+                    Some(Action::Check) => "Running read-only check".into(),
+                    Some(Action::Revert) => "Unloading from RAM".into(),
+                    Some(Action::DryRunInstall) => "Running offline verifier".into(),
+                    _ => "Loading into RAM".into(),
+                },
+                spec.name.into(),
+                "Keep the USB cable connected until transfer finishes.".into(),
+            ),
+            RailMode::Done => match snap.last_action {
+                Some(Action::Install) => (
+                    COL_SAGE,
+                    "Ready in camera RAM".into(),
+                    "VoidSony loaded".into(),
+                    format!("Active on your {} until you pull the battery for 10 s.", spec.short),
+                ),
+                Some(Action::Revert) => (
+                    COL_SAGE,
+                    "Restored stock Sony".into(),
+                    "VoidSony unloaded".into(),
+                    format!("{} is back to stock Sony menu in RAM.", spec.short),
+                ),
+                Some(Action::DryRunInstall) => (
+                    COL_SAGE,
+                    "Offline verifier passed".into(),
+                    format!("{} ready", spec.short),
+                    "All 7 steps passed in firmware simulation. Nothing sent over USB.".into(),
+                ),
+                _ => (
+                    COL_SAGE,
+                    "Read-only check passed".into(),
+                    format!("{} verified", spec.short),
+                    "Firmware pins matched with zero memory writes.".into(),
+                ),
+            },
+            RailMode::Error => (
+                COL_RED,
+                "Stopped".into(),
+                "Could not complete".into(),
+                snap.status_line.clone(),
+            ),
+        };
+
+        if let Some(d) = self.ivars().rail_dot.borrow().as_ref() {
+            set_layer_box(d, Some(dot_col), None, 0.0);
+        }
+        if let Some(lbl) = self.ivars().rail_eyebrow.borrow().as_ref() {
+            set_text(
+                lbl,
+                &eyebrow,
                 TextSpec {
                     size: 12.0,
-                    weight: FW_REGULAR,
-                    kern: 0.0,
+                    weight: FW_MEDIUM,
+                    kern: -0.05,
                     mono: false,
                     align: NSTextAlignment::Left,
                 },
-                col,
+                COL_INK_2,
             );
         }
+        if let Some(lbl) = self.ivars().rail_title.borrow().as_ref() {
+            set_text(
+                lbl,
+                &title,
+                TextSpec {
+                    size: 25.0,
+                    weight: FW_MEDIUM,
+                    kern: -0.65,
+                    mono: false,
+                    align: NSTextAlignment::Left,
+                },
+                COL_INK_1,
+            );
+        }
+        if let Some(lbl) = self.ivars().rail_sub.borrow().as_ref() {
+            lbl.setAttributedStringValue(&make_attributed_wrap(
+                &sub,
+                TextSpec {
+                    size: 12.5,
+                    weight: FW_REGULAR,
+                    kern: -0.05,
+                    mono: false,
+                    align: NSTextAlignment::Left,
+                },
+                COL_INK_3,
+                3.0,
+            ));
+        }
 
+        // Layout rows per state
+        let visible_rows: usize = match mode {
+            RailMode::Disconnected => {
+                let s1 = if spec.has_smq { "STILL" } else { "M / STILL" };
+                self.set_step_row(0, "01", &[("Turn the camera to ", false), (s1, true), (" mode.", false)]);
+                self.set_step_row(1, "02", &[("Set USB to ", false), ("Mass Storage (MSC)", true), (".", false)]);
+                self.set_step_row(2, "03", &[("Connect the ", false), ("USB-C cable", true), (".", false)]);
+                self.set_row(3, false, "", COL_INK_3, false, "", COL_INK_1, false);
+                3
+            }
+            RailMode::WrongUsbMode => {
+                self.set_step_row(0, "01", &[("Open ", false), ("MENU → Setup → USB", true), (".", false)]);
+                self.set_step_row(1, "02", &[("Select ", false), ("Mass Storage (MSC)", true), (".", false)]);
+                self.set_step_row(2, "03", &[("Reconnect the ", false), ("USB-C cable", true), (".", false)]);
+                self.set_row(3, false, "", COL_INK_3, false, "", COL_INK_1, false);
+                3
+            }
+            RailMode::Connected => {
+                self.set_row(0, true, "Model", COL_INK_3, false, spec.code, COL_INK_1, true);
+                self.set_row(1, true, "Firmware", COL_INK_3, false, spec.fw, COL_INK_1, true);
+                self.set_row(
+                    2,
+                    true,
+                    "Status",
+                    COL_INK_3,
+                    false,
+                    if spec.verified { "Hardware verified" } else { "Emulated" },
+                    if spec.verified { COL_SAGE } else { COL_AMBER },
+                    true,
+                );
+                self.set_row(3, true, "Target", COL_INK_3, false, "Camera RAM only", COL_INK_1, true);
+                4
+            }
+            RailMode::Loading => {
+                let nlogs = snap.logs.len();
+                let step2 = if nlogs > 5 { "OK" } else { "…" };
+                let step3 = if nlogs > 8 { "STAGING" } else { "…" };
+                self.set_row(0, true, "Connect over USB", COL_INK_2, false, "OK", COL_SAGE, true);
+                self.set_row(1, true, &format!("Verify {}", spec.fw), COL_INK_1, false, step2, COL_BLUE, true);
+                self.set_row(2, true, "Load into RAM", COL_INK_1, false, step3, COL_BLUE, true);
+                self.set_row(3, false, "", COL_INK_3, false, "", COL_INK_1, false);
+                3
+            }
+            RailMode::Done => {
+                if snap.last_action == Some(Action::Install) {
+                    self.set_step_row(0, "01", &[("Unplug", true), (" the USB cable.", false)]);
+                    self.set_step_row(1, "02", &[("Press ", false), ("MENU", true), (" on your camera.", false)]);
+                } else {
+                    self.set_row(0, true, "Model", COL_INK_3, false, spec.code, COL_INK_1, true);
+                    self.set_row(1, true, "Target", COL_INK_3, false, "Zero flash written", COL_SAGE, true);
+                }
+                self.set_row(2, false, "", COL_INK_3, false, "", COL_INK_1, false);
+                self.set_row(3, false, "", COL_INK_3, false, "", COL_INK_1, false);
+                2
+            }
+            RailMode::Error => {
+                for i in 0..4 {
+                    self.set_row(i, false, "", COL_INK_3, false, "", COL_INK_1, false);
+                }
+                0
+            }
+        };
+        if let Some(bl) = self.ivars().row_bottom_line.borrow().as_ref() {
+            bl.setHidden(visible_rows == 0);
+            if visible_rows > 0 {
+                let by = 172.0 + (visible_rows as f64) * 38.0;
+                bl.setFrame(rect_td(STAGE_H, 26.0, by, RAIL_W - 52.0, 1.0));
+            }
+        }
+
+        // Collapsible Log Drawer (available in Loading, Error, Done; auto-expanded on Error)
+        let show_log_ctrl = matches!(mode, RailMode::Loading | RailMode::Error | RailMode::Done);
+        let log_open = show_log_ctrl && (mode == RailMode::Error || self.ivars().log_expanded.get());
+        let (log_btn_y, log_scroll_y, log_scroll_h) = if mode == RailMode::Error {
+            (172.0, 196.0, 222.0)
+        } else {
+            (310.0, 334.0, 84.0)
+        };
+        if let Some(btn) = self.ivars().btn_log_toggle.borrow().as_ref() {
+            btn.setHidden(!show_log_ctrl);
+            btn.setFrame(rect_td(STAGE_H, 26.0, log_btn_y, 72.0, 20.0));
+            btn.set_title(if log_open { "Log ▾" } else { "Log ▸" });
+        }
+        if let Some(sc) = self.ivars().log_scroll.borrow().as_ref() {
+            sc.setHidden(!log_open);
+            sc.setFrame(rect_td(STAGE_H, 26.0, log_scroll_y, RAIL_W - 52.0, log_scroll_h));
+        }
         if snap.logs.len() != self.ivars().last_log_count.get() {
             self.ivars().last_log_count.set(snap.logs.len());
-            if let Some(tv) = self.ivars().log_view.borrow().as_ref() {
+            if let Some(tv) = self.ivars().log_text.borrow().as_ref() {
                 let joined = snap.logs.join("\n");
-                let font = NSFont::monospacedSystemFontOfSize_weight(11.0, FW_REGULAR);
-                let fg = color_rgb((184, 190, 206));
-                let para = NSMutableParagraphStyle::new();
-                para.setLineSpacing(4.0);
-                let keys: [&NSString; 3] = unsafe {
-                    [
-                        NSFontAttributeName,
-                        NSForegroundColorAttributeName,
-                        NSParagraphStyleAttributeName,
-                    ]
-                };
-                let vals: [&AnyObject; 3] = [font.as_ref(), fg.as_ref(), para.as_ref()];
-                let attrs = NSDictionary::from_slices(&keys, &vals);
-                let attr_str = unsafe {
-                    NSAttributedString::initWithString_attributes(
-                        NSAttributedString::alloc(),
-                        &NSString::from_str(&joined),
-                        Some(&attrs),
-                    )
-                };
-                if let Some(storage) = unsafe { tv.textStorage() } {
-                    storage.setAttributedString(&attr_str);
-                } else {
-                    tv.setString(&NSString::from_str(&joined));
-                }
+                tv.setString(&NSString::from_str(&joined));
+                tv.setTextColor(Some(&color_rgb(COL_INK_2)));
+                tv.setFont(Some(&NSFont::monospacedSystemFontOfSize_weight(10.5, FW_REGULAR)));
                 let len = joined.encode_utf16().count();
                 tv.scrollRangeToVisible(NSRange::new(len, 0));
             }
         }
+
+        // Bottom CTAs & Footnote
+        let primary = self.ivars().btn_primary.borrow();
+        let secondary = self.ivars().btn_secondary.borrow();
+        let foot = self.ivars().rail_foot.borrow();
+        let unload = self.ivars().btn_unload_link.borrow();
+
+        match mode {
+            RailMode::Disconnected => {
+                if let Some(b) = primary.as_ref() { b.setHidden(true); }
+                if let Some(b) = secondary.as_ref() { b.setHidden(true); }
+                if let Some(b) = unload.as_ref() { b.setHidden(true); }
+                if let Some(f) = foot.as_ref() {
+                    f.setHidden(false);
+                    f.setAttributedStringValue(&make_attributed_wrap(
+                        &format!("Try the live {} controls and screen on the left before connecting.", spec.short),
+                        TextSpec { size: 12.0, weight: FW_REGULAR, kern: -0.05, mono: false, align: NSTextAlignment::Left },
+                        COL_INK_3,
+                        2.5,
+                    ));
+                }
+            }
+            RailMode::WrongUsbMode => {
+                if let Some(b) = primary.as_ref() { b.setHidden(true); }
+                if let Some(b) = secondary.as_ref() { b.setHidden(true); }
+                if let Some(b) = unload.as_ref() { b.setHidden(true); }
+                if let Some(f) = foot.as_ref() {
+                    f.setHidden(false);
+                    f.setAttributedStringValue(&make_attributed_wrap(
+                        "VoidSony connects only in USB Mass Storage (MSC) mode.",
+                        TextSpec { size: 12.0, weight: FW_REGULAR, kern: -0.05, mono: false, align: NSTextAlignment::Left },
+                        COL_INK_3,
+                        2.5,
+                    ));
+                }
+            }
+            RailMode::Connected => {
+                if let Some(b) = primary.as_ref() {
+                    b.setHidden(false);
+                    b.set_title("Load VoidSony");
+                }
+                if let Some(b) = secondary.as_ref() {
+                    b.setHidden(spec.verified);
+                    b.set_title("Run read-only check first");
+                }
+                if let Some(b) = unload.as_ref() { b.setHidden(true); }
+                if let Some(f) = foot.as_ref() {
+                    f.setHidden(false);
+                    f.setAttributedStringValue(&make_attributed_wrap(
+                        "Remove the battery for 10 s at any time to restore stock Sony.",
+                        TextSpec { size: 11.5, weight: FW_REGULAR, kern: -0.05, mono: false, align: NSTextAlignment::Left },
+                        COL_INK_3,
+                        2.5,
+                    ));
+                }
+            }
+            RailMode::Loading => {
+                if let Some(b) = primary.as_ref() { b.setHidden(true); }
+                if let Some(b) = secondary.as_ref() { b.setHidden(true); }
+                if let Some(b) = unload.as_ref() { b.setHidden(true); }
+                if let Some(f) = foot.as_ref() {
+                    f.setHidden(false);
+                    f.setAttributedStringValue(&make_attributed_wrap(
+                        "macOS may ask for admin authorization to release Sony's USB Mass Storage driver.",
+                        TextSpec { size: 11.5, weight: FW_REGULAR, kern: -0.05, mono: false, align: NSTextAlignment::Left },
+                        COL_INK_3,
+                        2.5,
+                    ));
+                }
+            }
+            RailMode::Done => {
+                if let Some(b) = primary.as_ref() { b.setHidden(true); }
+                if let Some(b) = secondary.as_ref() {
+                    b.setHidden(false);
+                    b.set_title("Done");
+                }
+                if let Some(b) = unload.as_ref() {
+                    b.setHidden(snap.last_action != Some(Action::Install));
+                }
+                if let Some(f) = foot.as_ref() {
+                    f.setHidden(false);
+                    f.setAttributedStringValue(&make_attributed_wrap(
+                        "Zero flash written.",
+                        TextSpec { size: 11.5, weight: FW_REGULAR, kern: -0.05, mono: false, align: NSTextAlignment::Left },
+                        COL_INK_3,
+                        2.0,
+                    ));
+                }
+            }
+            RailMode::Error => {
+                if let Some(b) = primary.as_ref() {
+                    b.setHidden(false);
+                    b.set_title("Try again");
+                }
+                if let Some(b) = secondary.as_ref() {
+                    b.setHidden(false);
+                    b.set_title("Dismiss");
+                }
+                if let Some(b) = unload.as_ref() { b.setHidden(true); }
+                if let Some(f) = foot.as_ref() { f.setHidden(true); }
+            }
+        }
     }
 }
 
-fn body_status_badge(body: &BodyBundle) -> (&'static str, (u8, u8, u8)) {
-    match body.status {
-        "hardware_verified" | "recon_verified" => (
-            "Verified on physical camera · Firmware 4.00 · RAM-only",
-            COL_SAGE,
-        ),
-        "emulated" => (
-            "Emulated only (Firmware 4.00) — run Check Camera first",
-            COL_WARM,
-        ),
-        _ => ("Experimental · Firmware 4.00", COL_INK_2),
+// ============================================================================
+// Application Entrypoint
+// ============================================================================
+pub fn run_app() {
+    let mtm = MainThreadMarker::new().expect("macOS GUI must run on main thread");
+    let app = NSApplication::sharedApplication(mtm);
+    app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
+
+    if let Some(dark) = unsafe { NSAppearance::appearanceNamed(NSAppearanceNameDarkAqua) } {
+        app.setAppearance(Some(&dark));
     }
-}
 
-fn build_menu_bar(mtm: MainThreadMarker, app: &NSApplication, controller: &AppController) {
-    let main_menu = NSMenu::new(mtm);
-    let app_item = NSMenuItem::new(mtm);
-    main_menu.addItem(&app_item);
+    let emu = Rc::new(RefCell::new(Emulator::new()));
+    let interacted = Rc::new(Cell::new(false));
+    let bridge = InstallerBridge::new();
 
-    let app_menu = NSMenu::new(mtm);
-    let emu_item = unsafe {
-        NSMenuItem::initWithTitle_action_keyEquivalent(
-            NSMenuItem::alloc(mtm),
-            &NSString::from_str("Toggle Camera Emulator"),
-            Some(sel!(onToggleEmulatorMenu:)),
-            &NSString::from_str("e"),
-        )
-    };
-    unsafe { emu_item.setTarget(Some(controller)) };
-    app_menu.addItem(&emu_item);
+    let ctrl_alloc = AppController::alloc(mtm).set_ivars(ControllerIvars {
+        emu: emu.clone(),
+        bridge,
+        selected_body: RefCell::new(DEFAULT_BODY_ID),
+        auto_selected_usb: Cell::new(false),
+        has_interacted: interacted.clone(),
+        log_expanded: Cell::new(false),
+        last_log_count: Cell::new(usize::MAX),
+        tick_count: Cell::new(0),
+        stage_view: RefCell::new(None),
+        lcd_view: RefCell::new(None),
+        stage_code_lbl: RefCell::new(None),
+        stage_spec_lbl: RefCell::new(None),
+        chassis_badge_lbl: RefCell::new(None),
+        rear_dial_lbl: RefCell::new(None),
+        usbc_lbl: RefCell::new(None),
+        footer_dot: RefCell::new(None),
+        footer_lbl: RefCell::new(None),
+        body_tabs: RefCell::new(Vec::new()),
+        btn_webcam: RefCell::new(None),
+        btn_drive: RefCell::new(None),
+        btn_focus: RefCell::new(None),
+        btn_mode: RefCell::new(None),
+        btn_smq: RefCell::new(None),
+        btn_top_slot1: RefCell::new(None),
+        btn_ev: RefCell::new(None),
+        btn_power: RefCell::new(None),
+        btn_menu: RefCell::new(None),
+        btn_rear_evf: RefCell::new(None),
+        btn_ael: RefCell::new(None),
+        btn_play: RefCell::new(None),
+        btn_c5: RefCell::new(None),
+        rail_dot: RefCell::new(None),
+        rail_eyebrow: RefCell::new(None),
+        rail_title: RefCell::new(None),
+        rail_sub: RefCell::new(None),
+        row_lines: RefCell::new(Vec::new()),
+        row_lefts: RefCell::new(Vec::new()),
+        row_rights: RefCell::new(Vec::new()),
+        row_bottom_line: RefCell::new(None),
+        btn_log_toggle: RefCell::new(None),
+        log_scroll: RefCell::new(None),
+        log_text: RefCell::new(None),
+        btn_primary: RefCell::new(None),
+        btn_secondary: RefCell::new(None),
+        rail_foot: RefCell::new(None),
+        btn_unload_link: RefCell::new(None),
+    });
+    let controller: Retained<AppController> = unsafe { msg_send![super(ctrl_alloc), init] };
 
-    let updates_item = unsafe {
+    // Native macOS Menu Bar
+    let menubar = NSMenu::new(mtm);
+    let app_menu_item = NSMenuItem::new(mtm);
+    menubar.addItem(&app_menu_item);
+    let app_menu = NSMenu::initWithTitle(NSMenu::alloc(mtm), &NSString::from_str("VoidSony"));
+    let check_upd = unsafe {
         NSMenuItem::initWithTitle_action_keyEquivalent(
             NSMenuItem::alloc(mtm),
             &NSString::from_str("Check for Updates…"),
             Some(sel!(onCheckUpdates:)),
-            &NSString::from_str("u"),
+            &NSString::from_str(""),
         )
     };
-    unsafe { updates_item.setTarget(Some(controller)) };
-    app_menu.addItem(&updates_item);
+    unsafe { check_upd.setTarget(Some(&controller)) };
+    app_menu.addItem(&check_upd);
+    let report_bug = unsafe {
+        NSMenuItem::initWithTitle_action_keyEquivalent(
+            NSMenuItem::alloc(mtm),
+            &NSString::from_str("Report a Bug…"),
+            Some(sel!(onReportBug:)),
+            &NSString::from_str(""),
+        )
+    };
+    unsafe { report_bug.setTarget(Some(&controller)) };
+    app_menu.addItem(&report_bug);
     app_menu.addItem(&NSMenuItem::separatorItem(mtm));
-
     let quit_item = unsafe {
         NSMenuItem::initWithTitle_action_keyEquivalent(
             NSMenuItem::alloc(mtm),
@@ -1467,34 +2643,18 @@ fn build_menu_bar(mtm: MainThreadMarker, app: &NSApplication, controller: &AppCo
         )
     };
     app_menu.addItem(&quit_item);
-    app_item.setSubmenu(Some(&app_menu));
-    app.setMainMenu(Some(&main_menu));
-}
+    app_menu_item.setSubmenu(Some(&app_menu));
+    app.setMainMenu(Some(&menubar));
 
-pub fn run_app() {
-    let mtm = MainThreadMarker::new().expect("VoidSony must run on the main thread");
-    let app = NSApplication::sharedApplication(mtm);
-    app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
-
-    if let Some(dark) = NSAppearance::appearanceNamed(unsafe { NSAppearanceNameDarkAqua }) {
-        app.setAppearance(Some(&dark));
-    }
-
-    let emu = Rc::new(RefCell::new(Emulator::new()));
-    let bridge = InstallerBridge::new();
-    let controller = AppController::new(mtm, emu.clone(), bridge);
-
-    build_menu_bar(mtm, &app, &controller);
-
+    // Unified Window (1080 x 640, Flush Dark Titlebar)
     let style = NSWindowStyleMask::Titled
         | NSWindowStyleMask::Closable
         | NSWindowStyleMask::Miniaturizable
         | NSWindowStyleMask::FullSizeContentView;
-    let frame = NSRect::new(NSPoint::new(140.0, 120.0), NSSize::new(COMPACT_W, WIN_H));
     let win = unsafe {
         NSWindow::initWithContentRect_styleMask_backing_defer(
             NSWindow::alloc(mtm),
-            frame,
+            NSRect::new(NSPoint::new(140.0, 120.0), NSSize::new(WIN_W, WIN_H)),
             style,
             NSBackingStoreType::Buffered,
             false,
@@ -1503,654 +2663,639 @@ pub fn run_app() {
     win.setTitle(&NSString::from_str("VoidSony"));
     win.setTitleVisibility(objc2_app_kit::NSWindowTitleVisibility::Hidden);
     win.setTitlebarAppearsTransparent(true);
-    win.setAcceptsMouseMovedEvents(true);
-    let bg_win = color_rgb(COL_BG);
-    win.setBackgroundColor(Some(&bg_win));
+    win.setMovableByWindowBackground(true);
+    win.setBackgroundColor(Some(&color_rgb(COL_BG)));
     win.center();
-    *controller.ivars().window.borrow_mut() = Some(win.clone());
 
-    let content = win.contentView().expect("window contentView");
-    set_sharp_layer(&content, COL_BG, None);
+    let content = win.contentView().expect("window has content view");
+    set_layer_box(&content, Some(COL_BG), None, 0.0);
 
-    // =========================================================================
-    // LEFT COLUMN (0..504): Calm, Studio-Grade Installer
-    // =========================================================================
+    // ========================================================================
+    // 1. TOP CHROME BAR (y = 0..44)
+    // ========================================================================
+    let topbar = add_box(mtm, &content, WIN_H, 0.0, 0.0, WIN_W, TOP_H, COL_OBSIDIAN, None);
+    let _ = add_hline(mtm, &content, WIN_H, 0.0, TOP_H, WIN_W);
 
-    // Title Bar (y = 0..46)
-    let _ = add_box(mtm, &content, WIN_H, 0.0, 0.0, COMPACT_W, 46.0, COL_CHROME, None);
-    add_hline(mtm, &content, WIN_H, 0.0, 46.0, COMPACT_W);
-
-    let brand_lbl = make_text(
+    topbar.addSubview(&make_text(
         mtm,
-        rect_td(WIN_H, 80.0, 13.0, 92.0, 20.0),
+        rect_td(TOP_H, 82.0, 13.0, 96.0, 18.0),
         "VoidSony",
         TextSpec {
-            size: 14.0,
+            size: 13.5,
             weight: FW_SEMIBOLD,
             kern: -0.25,
             mono: false,
             align: NSTextAlignment::Left,
         },
         COL_INK_1,
-    );
-    content.addSubview(&brand_lbl);
-
-    let ver_lbl = make_text(
-        mtm,
-        rect_td(WIN_H, 152.0, 16.0, 56.0, 16.0),
-        env!("CARGO_PKG_VERSION"),
-        TextSpec {
-            size: 11.0,
-            weight: FW_REGULAR,
-            kern: 0.0,
-            mono: true,
-            align: NSTextAlignment::Left,
-        },
-        COL_INK_3,
-    );
-    content.addSubview(&ver_lbl);
-
-    // Borderless ghost chrome actions in titlebar
-    let toggle_emu_btn = VoidButton::new(
-        mtm,
-        rect_td(WIN_H, COMPACT_W - 182.0, 9.0, 96.0, 28.0),
-        "Emulator",
-        None,
-        TAG_TOGGLE_EMU,
-        BtnStyle::Ghost,
-        12.0,
-        FW_MEDIUM,
-        -0.05,
-        &controller,
-    );
-    content.addSubview(&toggle_emu_btn);
-    *controller.ivars().toggle_emu_btn.borrow_mut() = Some(toggle_emu_btn);
-
-    let upd_btn = VoidButton::new(
-        mtm,
-        rect_td(WIN_H, COMPACT_W - 82.0, 9.0, 66.0, 28.0),
-        "Updates",
-        None,
-        TAG_ACT_UPDATES,
-        BtnStyle::Ghost,
-        12.0,
-        FW_REGULAR,
-        -0.05,
-        &controller,
-    );
-    content.addSubview(&upd_btn);
-
-    // Live USB Status Strip (y = 47..88)
-    let usb_dot = add_box(mtm, &content, WIN_H, PAD_X, 64.0, 6.0, 6.0, COL_INK_4, None);
-    *controller.ivars().usb_dot.borrow_mut() = Some(usb_dot);
-
-    let usb_lbl = make_text(
-        mtm,
-        rect_td(WIN_H, PAD_X + 14.0, 58.0, 240.0, 18.0),
-        "No camera connected",
-        TextSpec {
-            size: 12.5,
-            weight: FW_MEDIUM,
-            kern: -0.1,
-            mono: false,
-            align: NSTextAlignment::Left,
-        },
-        COL_INK_2,
-    );
-    content.addSubview(&usb_lbl);
-    *controller.ivars().usb_label.borrow_mut() = Some(usb_lbl);
-
-    let usb_mode_lbl = make_text(
-        mtm,
-        rect_td(WIN_H, PAD_X + 256.0, 59.0, COL_W - 256.0, 16.0),
-        "USB Mass Storage",
-        TextSpec {
-            size: 11.5,
-            weight: FW_REGULAR,
-            kern: 0.0,
-            mono: false,
-            align: NSTextAlignment::Right,
-        },
-        COL_INK_3,
-    );
-    content.addSubview(&usb_mode_lbl);
-    *controller.ivars().usb_mode_label.borrow_mut() = Some(usb_mode_lbl);
-    add_hline(mtm, &content, WIN_H, 0.0, 88.0, COMPACT_W);
-
-    // Section: Setup Steps (ASD-STE100, clean natural typography, y = 89..286)
-    content.addSubview(&make_text(
-        mtm,
-        rect_td(WIN_H, PAD_X, 104.0, 180.0, 16.0),
-        "Setup",
-        spec_section(),
-        COL_INK_3,
-    ));
-    content.addSubview(&make_text(
-        mtm,
-        rect_td(WIN_H, PAD_X + 180.0, 104.0, COL_W - 180.0, 16.0),
-        "RAM-only · Zero flash writes",
-        spec_section_right(),
-        COL_INK_3,
     ));
 
-    let ste_steps: [(&str, &[(&str, bool)]); 5] = [
-        ("1", &[("Confirm firmware ", false), ("Ver. 4.00", true), (" in Setup → Version.", false)]),
-        ("2", &[("Set USB Connection Mode to ", false), ("Mass Storage", true), (".", false)]),
-        ("3", &[("Switch camera to ", false), ("STILL", true), (" and connect USB.", false)]),
-        ("4", &[("Select your camera below, then click ", false), ("Check", true), (" or ", false), ("Install", true), (".", false)]),
-        ("5", &[("Unplug USB. Press ", false), ("MENU", true), (" for VoidSony, or pull battery 10 s.", false)]),
+    // Centered Camera Body Selector Tabs (α1 II · α1 · α7R V)
+    let tab_defs = [
+        ("a1m2_400", "α1 II", TAG_BODY_A1M2, 414.0),
+        ("a1_400", "α1", TAG_BODY_A1, 498.0),
+        ("a7r5_400", "α7R V", TAG_BODY_A7R5, 582.0),
     ];
-    for (i, (num, runs)) in ste_steps.iter().enumerate() {
-        let row_y = 130.0 + (i as f64) * 29.0;
-        content.addSubview(&make_text(
+    for (id, label, tag, tx) in tab_defs {
+        let tab = VoidButton::new(
             mtm,
-            rect_td(WIN_H, PAD_X, row_y + 1.0, 18.0, 18.0),
-            num,
+            rect_td(TOP_H, tx, 0.0, 84.0, TOP_H),
+            label,
+            &format!("Switch camera body to {label}"),
+            tag,
+            BtnStyle::Tab,
             TextSpec {
-                size: 11.5,
-                weight: FW_SEMIBOLD,
-                kern: 0.0,
-                mono: true,
-                align: NSTextAlignment::Left,
+                size: 12.5,
+                weight: FW_MEDIUM,
+                kern: -0.1,
+                mono: false,
+                align: NSTextAlignment::Center,
             },
-            COL_BLUE,
-        ));
-
-        let tf = make_label_field(mtm, rect_td(WIN_H, PAD_X + 22.0, row_y, COL_W - 22.0, 19.0));
-        let rich = make_rich_line(runs, 12.5);
-        tf.setAttributedStringValue(&rich);
-        content.addSubview(&tf);
-    }
-    add_hline(mtm, &content, WIN_H, 0.0, 286.0, COMPACT_W);
-
-    // Section: Camera Body (Unified 3-cell hairline-divided segmented control, y = 287..406)
-    content.addSubview(&make_text(
-        mtm,
-        rect_td(WIN_H, PAD_X, 302.0, 180.0, 16.0),
-        "Camera",
-        spec_section(),
-        COL_INK_3,
-    ));
-
-    // Outer 1px hairline container holding 3 flush two-line segments
-    let seg_y = 324.0;
-    let seg_h = 50.0;
-    let _ = add_box(
-        mtm,
-        &content,
-        WIN_H,
-        PAD_X,
-        seg_y,
-        COL_W,
-        seg_h,
-        COL_BORDER,
-        None,
-    );
-    let bodies = all_bodies();
-    let count = bodies.len().max(1);
-    let inner_w = COL_W - (count as f64 + 1.0); // 1px outer & inner seams
-    let cell_w = (inner_w / count as f64).floor();
-    for (i, b) in bodies.iter().enumerate() {
-        let (title, sub) = match b.id {
-            "a1m2_400" => ("Sony α1 II", "ILCE-1M2 · 4.00"),
-            "a1_400" => ("Sony α1", "ILCE-1 · 4.00"),
-            "a7r5_400" => ("Sony α7R V", "ILCE-7RM5 · 4.00"),
-            _ => (b.name, b.model),
-        };
-        let x = PAD_X + 1.0 + (i as f64) * (cell_w + 1.0);
-        let w = if i + 1 == count {
-            (PAD_X + COL_W - 1.0) - x
-        } else {
-            cell_w
-        };
-        let btn = VoidButton::new(
-            mtm,
-            rect_td(WIN_H, x, seg_y + 1.0, w, seg_h - 2.0),
-            title,
-            Some(sub),
-            TAG_BODY_BASE + i as isize,
-            BtnStyle::Segment,
-            13.0,
-            FW_SEMIBOLD,
-            -0.15,
             &controller,
         );
-        content.addSubview(&btn);
-        controller
-            .ivars()
-            .body_buttons
-            .borrow_mut()
-            .push((b.id, btn));
+        topbar.addSubview(&tab);
+        controller.ivars().body_tabs.borrow_mut().push((id, tab));
     }
 
-    let badge_lbl = make_text(
+    // Right Topbar: Report bug + Webcam toggle + ··· Overflow
+    topbar.addSubview(&VoidButton::new(
         mtm,
-        rect_td(WIN_H, PAD_X, 381.0, COL_W, 17.0),
-        "",
-        TextSpec {
-            size: 11.5,
-            weight: FW_REGULAR,
-            kern: 0.0,
-            mono: false,
-            align: NSTextAlignment::Left,
-        },
-        COL_SAGE,
-    );
-    content.addSubview(&badge_lbl);
-    *controller.ivars().body_badge_label.borrow_mut() = Some(badge_lbl);
-    add_hline(mtm, &content, WIN_H, 0.0, 408.0, COMPACT_W);
-
-    // Section: Primary & Secondary Actions (y = 409..524)
-    let install_btn = VoidButton::new(
-        mtm,
-        rect_td(WIN_H, PAD_X, 424.0, COL_W, 44.0),
-        "Install VoidSony",
-        None,
-        TAG_ACT_INSTALL,
-        BtnStyle::Primary,
-        13.5,
-        FW_SEMIBOLD,
-        -0.15,
-        &controller,
-    );
-    content.addSubview(&install_btn);
-
-    // Unified 3-cell hairline-divided secondary action strip (no noisy boxes)
-    let sec_y = 476.0;
-    let sec_h = 34.0;
-    let _ = add_box(mtm, &content, WIN_H, PAD_X, sec_y, COL_W, sec_h, COL_BORDER, None);
-    let sec_w = ((COL_W - 4.0) / 3.0).floor();
-    let sec_items: [(&str, isize); 3] = [
-        ("Check Camera", TAG_ACT_CHECK),
-        ("Restore Sony", TAG_ACT_REVERT),
-        ("Dry-Run Test", TAG_ACT_DRYRUN),
-    ];
-    for (i, (lbl, tag)) in sec_items.iter().enumerate() {
-        let x = PAD_X + 1.0 + (i as f64) * (sec_w + 1.0);
-        let w = if i == 2 { (PAD_X + COL_W - 1.0) - x } else { sec_w };
-        let b = VoidButton::new(
-            mtm,
-            rect_td(WIN_H, x, sec_y + 1.0, w, sec_h - 2.0),
-            lbl,
-            None,
-            *tag,
-            BtnStyle::Segment,
-            12.0,
-            FW_MEDIUM,
-            -0.05,
-            &controller,
-        );
-        content.addSubview(&b);
-    }
-    add_hline(mtm, &content, WIN_H, 0.0, 526.0, COMPACT_W);
-
-    // Flush Full-Bleed Activity Log Drawer (y = 527..740)
-    let _ = add_box(mtm, &content, WIN_H, 0.0, 527.0, COMPACT_W, WIN_H - 527.0, COL_CHROME, None);
-
-    content.addSubview(&make_text(
-        mtm,
-        rect_td(WIN_H, PAD_X, 538.0, 90.0, 15.0),
-        "Activity",
-        spec_section(),
-        COL_INK_3,
-    ));
-
-    let status_lbl = make_text(
-        mtm,
-        rect_td(WIN_H, PAD_X, 557.0, COL_W, 18.0),
-        "Ready.",
+        rect_td(TOP_H, WIN_W - 222.0, 8.0, 82.0, 28.0),
+        "Report bug",
+        "Open a new GitHub issue on stefanpenner/void-sony",
+        TAG_URL_BUG,
+        BtnStyle::Ghost,
         TextSpec {
             size: 12.0,
             weight: FW_REGULAR,
-            kern: 0.0,
+            kern: -0.05,
             mono: false,
-            align: NSTextAlignment::Left,
+            align: NSTextAlignment::Center,
         },
-        COL_INK_2,
-    );
-    content.addSubview(&status_lbl);
-    *controller.ivars().status_label.borrow_mut() = Some(status_lbl);
-    add_hline(mtm, &content, WIN_H, PAD_X, 582.0, COL_W);
-
-    let scroll = NSScrollView::initWithFrame(
-        NSScrollView::alloc(mtm),
-        rect_td(WIN_H, 0.0, 583.0, COMPACT_W, WIN_H - 583.0),
-    );
-    scroll.setHasVerticalScroller(true);
-    scroll.setDrawsBackground(true);
-    let col_console = color_rgb(COL_CHROME);
-    scroll.setBackgroundColor(&col_console);
-    set_sharp_layer(&scroll, COL_CHROME, None);
-
-    let tv = NSTextView::initWithFrame(
-        NSTextView::alloc(mtm),
-        NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(COMPACT_W - 6.0, WIN_H - 583.0)),
-    );
-    tv.setEditable(false);
-    tv.setSelectable(true);
-    tv.setDrawsBackground(true);
-    tv.setBackgroundColor(&col_console);
-    tv.setTextContainerInset(NSSize::new(PAD_X - 4.0, 10.0));
-    scroll.setDocumentView(Some(&tv));
-    content.addSubview(&scroll);
-    *controller.ivars().log_view.borrow_mut() = Some(tv);
-
-    // =========================================================================
-    // RIGHT DRAWER (504..1384): Camera-Body Simulator + Recessed Optical Monitor
-    // =========================================================================
-    let drawer = NSView::initWithFrame(
-        NSView::alloc(mtm),
-        rect_td(WIN_H, COMPACT_W, 0.0, DRAWER_W, WIN_H),
-    );
-    set_sharp_layer(&drawer, COL_CHASSIS, None);
-    drawer.setHidden(true);
-    content.addSubview(&drawer);
-    *controller.ivars().drawer_view.borrow_mut() = Some(drawer.clone());
-
-    add_vline(mtm, &drawer, WIN_H, 0.0, 0.0, WIN_H);
-
-    // Drawer Header Bar (y = 0..46)
-    let _ = add_box(mtm, &drawer, WIN_H, 1.0, 0.0, DRAWER_W - 1.0, 46.0, COL_CHROME, None);
-    add_hline(mtm, &drawer, WIN_H, 1.0, 46.0, DRAWER_W - 1.0);
-
-    drawer.addSubview(&make_text(
-        mtm,
-        rect_td(WIN_H, 18.0, 14.0, 150.0, 18.0),
-        "Camera Simulator",
-        TextSpec {
-            size: 13.0,
-            weight: FW_SEMIBOLD,
-            kern: -0.2,
-            mono: false,
-            align: NSTextAlignment::Left,
-        },
-        COL_INK_1,
-    ));
-    drawer.addSubview(&make_text(
-        mtm,
-        rect_td(WIN_H, 150.0, 16.0, 160.0, 16.0),
-        "640×480 Live C99",
-        TextSpec {
-            size: 11.0,
-            weight: FW_REGULAR,
-            kern: 0.0,
-            mono: true,
-            align: NSTextAlignment::Left,
-        },
-        COL_INK_3,
+        &controller,
     ));
 
     let btn_webcam = VoidButton::new(
         mtm,
-        rect_td(WIN_H, DRAWER_W - 350.0, 9.0, 118.0, 28.0),
-        "Laptop Camera",
-        None,
-        TAG_CAM_WEBCAM,
-        BtnStyle::CamSage,
-        11.5,
-        FW_MEDIUM,
-        -0.05,
-        &controller,
-    );
-    drawer.addSubview(&btn_webcam);
-    *controller.ivars().btn_webcam.borrow_mut() = Some(btn_webcam);
-
-    let btn_osd16 = VoidButton::new(
-        mtm,
-        rect_td(WIN_H, DRAWER_W - 224.0, 9.0, 80.0, 28.0),
-        "16-bit OSD",
-        None,
-        TAG_CAM_OSD16,
+        rect_td(TOP_H, WIN_W - 134.0, 8.0, 82.0, 28.0),
+        "  Webcam",
+        "Stream laptop camera live inside the camera LCD",
+        TAG_TOGGLE_WEBCAM,
         BtnStyle::Ghost,
-        11.5,
-        FW_REGULAR,
-        -0.05,
-        &controller,
-    );
-    drawer.addSubview(&btn_osd16);
-    *controller.ivars().btn_osd16.borrow_mut() = Some(btn_osd16);
-
-    drawer.addSubview(&VoidButton::new(
-        mtm,
-        rect_td(WIN_H, DRAWER_W - 138.0, 9.0, 62.0, 28.0),
-        "Theme",
-        None,
-        TAG_CAM_THEME,
-        BtnStyle::Ghost,
-        11.5,
-        FW_REGULAR,
-        -0.05,
-        &controller,
-    ));
-    drawer.addSubview(&VoidButton::new(
-        mtm,
-        rect_td(WIN_H, DRAWER_W - 72.0, 9.0, 56.0, 28.0),
-        "Reset",
-        None,
-        TAG_CAM_RESET,
-        BtnStyle::Ghost,
-        11.5,
-        FW_REGULAR,
-        -0.05,
-        &controller,
-    ));
-
-    // -------------------------------------------------------------------------
-    // TOP PLATE (y = 47..170): Grouped Like Sony a1 II Top Deck (3 Zones)
-    // -------------------------------------------------------------------------
-    let _ = add_box(mtm, &drawer, WIN_H, 1.0, 47.0, DRAWER_W - 1.0, 123.0, COL_CHASSIS_DECK, None);
-    add_hline(mtm, &drawer, WIN_H, 1.0, 170.0, DRAWER_W - 1.0);
-
-    let add_cam_btn = |x: f64, y: f64, w: f64, h: f64, lbl: &str, tag: isize, st: BtnStyle| {
-        let (size, weight) = match st {
-            BtnStyle::Primary => (12.0, FW_SEMIBOLD),
-            BtnStyle::CamMenu => (11.5, FW_SEMIBOLD),
-            _ => (11.5, FW_MEDIUM),
-        };
-        let b = VoidButton::new(
-            mtm,
-            rect_td(WIN_H, x, y, w, h),
-            lbl,
-            None,
-            tag,
-            st,
-            size,
-            weight,
-            -0.05,
-            &controller,
-        );
-        drawer.addSubview(&b);
-        b
-    };
-
-    // ZONE 1: Left Shoulder Dials
-    drawer.addSubview(&make_text(mtm, rect_td(WIN_H, 18.0, 56.0, 200.0, 15.0), "Left Dials", spec_zone(), COL_INK_3));
-    let _ = add_cam_btn(18.0, 77.0, 84.0, 36.0, "Drive", TAG_CAM_DRIVE, BtnStyle::CamSubtle);
-    let _ = add_cam_btn(107.0, 77.0, 84.0, 36.0, "Focus", TAG_CAM_FOCUS, BtnStyle::CamSubtle);
-    let _ = add_cam_btn(196.0, 77.0, 82.0, 36.0, "C3", TAG_CAM_C3, BtnStyle::CamKey);
-    let btn_mode = add_cam_btn(18.0, 119.0, 128.0, 36.0, "Mode: M", TAG_CAM_MODE, BtnStyle::CamKey);
-    *controller.ivars().btn_mode.borrow_mut() = Some(btn_mode);
-    let btn_sm = add_cam_btn(151.0, 119.0, 127.0, 36.0, "Still", TAG_CAM_STILL_MOV, BtnStyle::CamKey);
-    *controller.ivars().btn_still_mov.borrow_mut() = Some(btn_sm);
-
-    add_vline(mtm, &drawer, WIN_H, 290.0, 56.0, 102.0);
-
-    // ZONE 2: Top Center · EVF
-    drawer.addSubview(&make_text(mtm, rect_td(WIN_H, 302.0, 56.0, 200.0, 15.0), "Top Center · EVF", spec_zone(), COL_INK_3));
-    let _ = add_cam_btn(302.0, 77.0, 90.0, 36.0, "MENU", TAG_CAM_MENU, BtnStyle::CamMenu);
-    let btn_rec = add_cam_btn(397.0, 77.0, 78.0, 36.0, "● Rec", TAG_CAM_REC, BtnStyle::CamDanger);
-    *controller.ivars().btn_rec.borrow_mut() = Some(btn_rec);
-    let btn_pwr = add_cam_btn(480.0, 77.0, 72.0, 36.0, "Power On", TAG_CAM_POWER, BtnStyle::CamSubtle);
-    *controller.ivars().btn_power.borrow_mut() = Some(btn_pwr);
-    let _ = add_cam_btn(302.0, 119.0, 80.0, 36.0, "Find", TAG_CAM_FIND, BtnStyle::CamSubtle);
-    let _ = add_cam_btn(387.0, 119.0, 82.0, 36.0, "MR 1–4", TAG_CAM_PROFILES, BtnStyle::CamSubtle);
-    let _ = add_cam_btn(474.0, 119.0, 78.0, 36.0, "C5", TAG_CAM_C5, BtnStyle::CamKey);
-
-    add_vline(mtm, &drawer, WIN_H, 564.0, 56.0, 102.0);
-
-    // ZONE 3: Shutter & Exposure Deck
-    drawer.addSubview(&make_text(mtm, rect_td(WIN_H, 576.0, 56.0, 220.0, 15.0), "Shutter & Exposure", spec_zone(), COL_BLUE));
-    let _ = add_cam_btn(576.0, 77.0, 68.0, 36.0, "EV +", TAG_CAM_EV, BtnStyle::CamSubtle);
-    let _ = add_cam_btn(649.0, 77.0, 68.0, 36.0, "ISO +", TAG_CAM_ISO, BtnStyle::CamSubtle);
-    let _ = add_cam_btn(722.0, 77.0, 68.0, 36.0, "C1", TAG_CAM_C1, BtnStyle::CamKey);
-    let _ = add_cam_btn(795.0, 77.0, 67.0, 36.0, "C2", TAG_CAM_C2, BtnStyle::CamKey);
-    let _ = add_cam_btn(576.0, 119.0, 102.0, 36.0, "Half-Press", TAG_CAM_HALF, BtnStyle::CamKey);
-    let _ = add_cam_btn(683.0, 119.0, 179.0, 36.0, "Shutter", TAG_CAM_SHUTTER, BtnStyle::Primary);
-
-    // -------------------------------------------------------------------------
-    // REAR BODY (y = 184..688): Recessed Optical LCD Bezel | Right Physical Grip
-    // -------------------------------------------------------------------------
-    let _ = add_box(
-        mtm,
-        &drawer,
-        WIN_H,
-        16.0,
-        184.0,
-        656.0,
-        504.0,
-        COL_BEZEL,
-        Some((COL_BEZEL_OUTER, 1.0)),
-    );
-    drawer.addSubview(&make_text(
-        mtm,
-        rect_td(WIN_H, 24.0, 187.0, 220.0, 13.0),
-        "Camera Display · 640×480",
         TextSpec {
-            size: 10.0,
-            weight: FW_REGULAR,
-            kern: 0.0,
-            mono: false,
-            align: NSTextAlignment::Left,
-        },
-        COL_INK_3,
-    ));
-    drawer.addSubview(&make_text(
-        mtm,
-        rect_td(WIN_H, 444.0, 187.0, 220.0, 13.0),
-        "Interactive Touch Screen",
-        TextSpec {
-            size: 10.0,
-            weight: FW_REGULAR,
-            kern: 0.0,
-            mono: false,
-            align: NSTextAlignment::Right,
-        },
-        COL_INK_4,
-    ));
-    let _ = add_box(
-        mtm,
-        &drawer,
-        WIN_H,
-        23.0,
-        201.0,
-        642.0,
-        482.0,
-        (0, 0, 0),
-        Some((COL_BEZEL_INNER, 1.0)),
-    );
-    let lcd = LcdView::new(mtm, rect_td(WIN_H, 24.0, 202.0, 640.0, 480.0), emu);
-    drawer.addSubview(&lcd);
-    *controller.ivars().lcd_view.borrow_mut() = Some(lcd.clone());
-
-    // Right Rear Grip Chassis (x = 684..862, y = 184..688)
-    let _ = add_box(
-        mtm,
-        &drawer,
-        WIN_H,
-        684.0,
-        184.0,
-        178.0,
-        504.0,
-        COL_CHASSIS_DECK,
-        Some((COL_SEAM, 1.0)),
-    );
-
-    drawer.addSubview(&make_text(mtm, rect_td(WIN_H, 694.0, 195.0, 158.0, 14.0), "Front Dial", spec_zone_center(), COL_INK_3));
-    let _ = add_cam_btn(694.0, 212.0, 76.0, 30.0, "−", TAG_CAM_FRONT_CCW, BtnStyle::CamSubtle);
-    let _ = add_cam_btn(776.0, 212.0, 76.0, 30.0, "+", TAG_CAM_FRONT_CW, BtnStyle::CamSubtle);
-
-    drawer.addSubview(&make_text(mtm, rect_td(WIN_H, 694.0, 250.0, 158.0, 14.0), "Rear Dial", spec_zone_center(), COL_INK_3));
-    let _ = add_cam_btn(694.0, 267.0, 76.0, 30.0, "−", TAG_CAM_REAR_CCW, BtnStyle::CamSubtle);
-    let _ = add_cam_btn(776.0, 267.0, 76.0, 30.0, "+", TAG_CAM_REAR_CW, BtnStyle::CamSubtle);
-
-    add_hline(mtm, &drawer, WIN_H, 692.0, 309.0, 162.0);
-
-    let _ = add_cam_btn(694.0, 320.0, 76.0, 33.0, "AF-ON", TAG_CAM_AFON, BtnStyle::CamKey);
-    let btn_ael = add_cam_btn(776.0, 320.0, 76.0, 33.0, "AEL", TAG_CAM_AEL, BtnStyle::CamKey);
-    *controller.ivars().btn_ael.borrow_mut() = Some(btn_ael);
-    let _ = add_cam_btn(694.0, 359.0, 76.0, 33.0, "Fn", TAG_CAM_FN, BtnStyle::CamKey);
-    let _ = add_cam_btn(776.0, 359.0, 76.0, 33.0, "DISP", TAG_CAM_DISP, BtnStyle::CamKey);
-
-    add_hline(mtm, &drawer, WIN_H, 692.0, 404.0, 162.0);
-
-    // Physical 3x3 Control Wheel / D-Pad Cross
-    let _ = add_cam_btn(749.0, 416.0, 48.0, 36.0, "▲", TAG_CAM_UP, BtnStyle::CamKey);
-    let _ = add_cam_btn(695.0, 457.0, 48.0, 36.0, "◀", TAG_CAM_LEFT, BtnStyle::CamKey);
-    let _ = add_cam_btn(749.0, 457.0, 48.0, 36.0, "OK", TAG_CAM_OK, BtnStyle::CamMenu);
-    let _ = add_cam_btn(803.0, 457.0, 48.0, 36.0, "▶", TAG_CAM_RIGHT, BtnStyle::CamKey);
-    let _ = add_cam_btn(749.0, 498.0, 48.0, 36.0, "▼", TAG_CAM_DOWN, BtnStyle::CamKey);
-
-    add_hline(mtm, &drawer, WIN_H, 692.0, 547.0, 162.0);
-
-    let btn_play = add_cam_btn(694.0, 559.0, 76.0, 34.0, "Play", TAG_CAM_PLAY, BtnStyle::CamKey);
-    *controller.ivars().btn_play.borrow_mut() = Some(btn_play);
-    let _ = add_cam_btn(776.0, 559.0, 76.0, 34.0, "C4", TAG_CAM_C4, BtnStyle::CamKey);
-    let _ = add_cam_btn(694.0, 600.0, 158.0, 34.0, "Back / ⌫", TAG_CAM_BACK, BtnStyle::CamSubtle);
-
-    drawer.addSubview(&make_text(
-        mtm,
-        rect_td(WIN_H, 690.0, 650.0, 166.0, 15.0),
-        "Scroll Front · Shift Rear",
-        TextSpec {
-            size: 10.0,
-            weight: FW_REGULAR,
-            kern: 0.0,
+            size: 12.0,
+            weight: FW_MEDIUM,
+            kern: -0.05,
             mono: false,
             align: NSTextAlignment::Center,
         },
-        COL_INK_4,
-    ));
+        &controller,
+    );
+    topbar.addSubview(&btn_webcam);
+    *controller.ivars().btn_webcam.borrow_mut() = Some(btn_webcam);
 
-    // Bottom Telemetry Bar (y = 700..740)
-    let _ = add_box(mtm, &drawer, WIN_H, 1.0, 700.0, DRAWER_W - 1.0, 40.0, COL_CHROME, None);
-    add_hline(mtm, &drawer, WIN_H, 1.0, 700.0, DRAWER_W - 1.0);
-
-    let emu_log = make_text(
+    let btn_more = VoidButton::new(
         mtm,
-        rect_td(WIN_H, 18.0, 712.0, 340.0, 16.0),
-        "Tap LCD, scroll dials, or press M / Space",
+        rect_td(TOP_H, WIN_W - 46.0, 8.0, 34.0, 28.0),
+        "···",
+        "Tools, read-only check, dry-run, and updates",
+        TAG_OPEN_OVERFLOW,
+        BtnStyle::Ghost,
         TextSpec {
-            size: 11.0,
-            weight: FW_REGULAR,
-            kern: 0.0,
-            mono: true,
-            align: NSTextAlignment::Left,
+            size: 13.0,
+            weight: FW_SEMIBOLD,
+            kern: 0.4,
+            mono: false,
+            align: NSTextAlignment::Center,
         },
+        &controller,
+    );
+    topbar.addSubview(&btn_more);
+
+    // ========================================================================
+    // 2. LEFT CAMERA STAGE (x = 0..756, y = 44..640)
+    // ========================================================================
+    let stage = CameraStageView::new(mtm, rect_td(WIN_H, 0.0, TOP_H, STAGE_W, STAGE_H));
+    content.addSubview(&stage);
+    *controller.ivars().stage_view.borrow_mut() = Some(stage.clone());
+
+    let stage_code = make_text(
+        mtm,
+        rect_td(STAGE_H, 24.0, 12.0, 260.0, 16.0),
+        "ILCE-1M2  ·  Ver. 4.00",
+        TextSpec { size: 11.0, weight: FW_MEDIUM, kern: 0.15, mono: true, align: NSTextAlignment::Left },
         COL_INK_2,
     );
-    drawer.addSubview(&emu_log);
-    *controller.ivars().emu_log_label.borrow_mut() = Some(emu_log.clone());
-    lcd.set_log_label(emu_log);
+    stage.addSubview(&stage_code);
+    *controller.ivars().stage_code_lbl.borrow_mut() = Some(stage_code);
 
-    drawer.addSubview(&make_text(
+    let stage_spec = make_text(
         mtm,
-        rect_td(WIN_H, 370.0, 712.0, 492.0, 16.0),
-        "M Menu · Space Shutter · Arrows D-Pad · [ ] Front · - = Rear · 1–5 C · V Play",
-        TextSpec {
-            size: 10.5,
-            weight: FW_REGULAR,
-            kern: 0.0,
-            mono: false,
-            align: NSTextAlignment::Right,
-        },
+        rect_td(STAGE_H, STAGE_W - 314.0, 12.0, 290.0, 16.0),
+        "● Interactive — click screen or any button",
+        TextSpec { size: 11.5, weight: FW_MEDIUM, kern: -0.05, mono: false, align: NSTextAlignment::Right },
+        COL_SAGE,
+    );
+    stage.addSubview(&stage_spec);
+    *controller.ivars().stage_spec_lbl.borrow_mut() = Some(stage_spec);
+
+    // Unclipped USB-C label beside the left port
+    let usbc_lbl = make_text(
+        mtm,
+        rect_td(STAGE_H, 6.0, RIG_Y + 266.0, 30.0, 14.0),
+        "USB",
+        TextSpec { size: 8.5, weight: FW_SEMIBOLD, kern: 0.6, mono: true, align: NSTextAlignment::Center },
+        COL_BLUE,
+    );
+    stage.addSubview(&usbc_lbl);
+    *controller.ivars().usbc_lbl.borrow_mut() = Some(usbc_lbl);
+
+    let hw_spec_txt = TextSpec {
+        size: 9.5,
+        weight: FW_SEMIBOLD,
+        kern: 0.5,
+        mono: false,
+        align: NSTextAlignment::Center,
+    };
+    let dial_txt = TextSpec {
+        size: 9.5,
+        weight: FW_SEMIBOLD,
+        kern: 0.4,
+        mono: true,
+        align: NSTextAlignment::Center,
+    };
+    let add_hw = |rx: f64, ry: f64, w: f64, h: f64, lbl: &str, hint: &str, tag: isize, st: BtnStyle, sp: TextSpec| {
+        let b = VoidButton::new(
+            mtm,
+            rect_td(STAGE_H, RIG_X + rx, RIG_Y + ry, w, h),
+            lbl,
+            hint,
+            tag,
+            st,
+            sp,
+            &controller,
+        );
+        stage.addSubview(&b);
+        b
+    };
+
+    // Left Shoulder Stacked Dials (a1 II & a1)
+    let btn_drive = add_hw(
+        44.0, 20.0, 140.0, 24.0, "DRIVE  ±",
+        "Drive Mode Dial — Click or scroll burst speed",
+        TAG_CAM_DRIVE, BtnStyle::HwDial, dial_txt,
+    );
+    *controller.ivars().btn_drive.borrow_mut() = Some(btn_drive);
+
+    let btn_focus = add_hw(
+        40.0, 47.0, 148.0, 20.0, "FOCUS  ±",
+        "Focus Mode Dial — Click or scroll AF-C / AF-S / DMF / MF",
+        TAG_CAM_FOCUS, BtnStyle::HwDial, dial_txt,
+    );
+    *controller.ivars().btn_focus.borrow_mut() = Some(btn_focus);
+
+    // Right Top Deck
+    let btn_mode = add_hw(
+        386.0, 20.0, 90.0, 24.0, "MODE  M",
+        "Mode Dial — Click to cycle M / A / S / P / MR",
+        TAG_CAM_MODE, BtnStyle::HwDial, dial_txt,
+    );
+    *controller.ivars().btn_mode.borrow_mut() = Some(btn_mode);
+
+    let btn_smq = add_hw(
+        386.0, 47.0, 90.0, 20.0, "SUB  STILL",
+        "Still / Movie / S&Q Sub-Dial — Set to STILL for USB",
+        TAG_CAM_SMQ, BtnStyle::HwRect, dial_txt,
+    );
+    *controller.ivars().btn_smq.borrow_mut() = Some(btn_smq);
+
+    let btn_top_slot1 = add_hw(
+        482.0, 20.0, 48.0, 22.0, "C1",
+        "C1 — Focus tab",
+        TAG_CAM_TOP_SLOT1, BtnStyle::HwRect, hw_spec_txt,
+    );
+    *controller.ivars().btn_top_slot1.borrow_mut() = Some(btn_top_slot1);
+
+    let _ = add_hw(
+        482.0, 45.0, 48.0, 22.0, "C2",
+        "C2 (Top Plate) — Capture tab",
+        TAG_CAM_C2, BtnStyle::HwRect, hw_spec_txt,
+    );
+
+    let btn_ev = add_hw(
+        536.0, 20.0, 64.0, 47.0, "DIAL R",
+        "Rear Dial R — Click or scroll exposure",
+        TAG_CAM_EV, BtnStyle::HwDial, dial_txt,
+    );
+    *controller.ivars().btn_ev.borrow_mut() = Some(btn_ev);
+
+    let _ = add_hw(
+        606.0, 20.0, 24.0, 25.0, "½",
+        "Half-Press Shutter — Acquire AF Lock",
+        TAG_CAM_HALF, BtnStyle::HwRect, dial_txt,
+    );
+    let _ = add_hw(
+        632.0, 20.0, 48.0, 25.0, "SHOT",
+        "Shutter Release — Space to capture frame",
+        TAG_CAM_SHUTTER, BtnStyle::HwRect, hw_spec_txt,
+    );
+    let btn_power = add_hw(
+        606.0, 48.0, 74.0, 19.0, "● ON",
+        "Power Switch — Toggle camera power",
+        TAG_CAM_POWER, BtnStyle::HwRect, dial_txt,
+    );
+    *controller.ivars().btn_power.borrow_mut() = Some(btn_power);
+
+    // Rear Upper Row (above recessed monitor)
+    let _ = add_hw(
+        34.0, 83.0, 48.0, 28.0, "C3",
+        "C3 / Protect — Video tab",
+        TAG_CAM_C3, BtnStyle::HwRect, hw_spec_txt,
+    );
+    let btn_menu = add_hw(
+        89.0, 83.0, 62.0, 28.0, "MENU",
+        "MENU — Switch between VoidSony Menu and Live View (M)",
+        TAG_CAM_MENU, BtnStyle::HwRect, hw_spec_txt,
+    );
+    *controller.ivars().btn_menu.borrow_mut() = Some(btn_menu);
+
+    let chassis_badge = make_text(
+        mtm,
+        rect_td(STAGE_H, RIG_X + 210.0, RIG_Y + 89.0, 160.0, 16.0),
+        "SONY   α1 II",
+        TextSpec { size: 11.0, weight: FW_SEMIBOLD, kern: 0.8, mono: false, align: NSTextAlignment::Center },
+        COL_INK_2,
+    );
+    stage.addSubview(&chassis_badge);
+    *controller.ivars().chassis_badge_lbl.borrow_mut() = Some(chassis_badge);
+
+    let btn_rear_evf = add_hw(
+        482.0, 82.0, 30.0, 30.0, "",
+        "MOVIE REC — Start / stop recording",
+        TAG_CAM_REAR_EVF, BtnStyle::HwRecDot, hw_spec_txt,
+    );
+    *controller.ivars().btn_rear_evf.borrow_mut() = Some(btn_rear_evf);
+
+    // Recessed Live 640x480 C99 VoidSony LCD (mounted at exact 464x348 4:3)
+    let lcd = LcdView::new(
+        mtm,
+        rect_td(STAGE_H, RIG_X + MON_RX + 8.0, RIG_Y + MON_RY + 8.0, LCD_W, LCD_H),
+        emu,
+        interacted,
+    );
+    stage.addSubview(&lcd);
+    *controller.ivars().lcd_view.borrow_mut() = Some(lcd.clone());
+
+    // Rear Right Thumb Grip Column (x = ox+536..ox+672)
+    let _ = add_hw(
+        536.0, 84.0, 66.0, 23.0, "−",
+        "Rear Dial − — Decrease value",
+        TAG_CAM_REAR_CCW, BtnStyle::HwDial, dial_txt,
+    );
+    let _ = add_hw(
+        606.0, 84.0, 66.0, 23.0, "+",
+        "Rear Dial + — Increase value",
+        TAG_CAM_REAR_CW, BtnStyle::HwDial, dial_txt,
+    );
+    let rear_dial_lbl = make_text(
+        mtm,
+        rect_td(STAGE_H, RIG_X + 536.0, RIG_Y + 111.0, 136.0, 12.0),
+        "REAR DIAL L",
+        TextSpec { size: 8.0, weight: FW_SEMIBOLD, kern: 1.0, mono: false, align: NSTextAlignment::Center },
         COL_INK_4,
+    );
+    stage.addSubview(&rear_dial_lbl);
+    *controller.ivars().rear_dial_lbl.borrow_mut() = Some(rear_dial_lbl);
+
+    let _ = add_hw(
+        536.0, 132.0, 65.0, 30.0, "AF-ON",
+        "AF-ON — Tracking autofocus",
+        TAG_CAM_AFON, BtnStyle::HwRect, hw_spec_txt,
+    );
+    let btn_ael = add_hw(
+        607.0, 132.0, 65.0, 30.0, "AEL",
+        "AEL — Toggle Auto Exposure Lock",
+        TAG_CAM_AEL, BtnStyle::HwRect, hw_spec_txt,
+    );
+    *controller.ivars().btn_ael.borrow_mut() = Some(btn_ael);
+
+    // Circular Multi-Selector Joystick (centered over CAD circle at rx=536..612, ry=182..258)
+    let arrow_spec = TextSpec { size: 8.5, weight: FW_SEMIBOLD, kern: 0.0, mono: false, align: NSTextAlignment::Center };
+    let _ = add_hw(564.0, 184.0, 20.0, 18.0, "▲", "Joystick Up", TAG_CAM_JOY_U, BtnStyle::HwArrow, arrow_spec);
+    let _ = add_hw(564.0, 238.0, 20.0, 18.0, "▼", "Joystick Down", TAG_CAM_JOY_D, BtnStyle::HwArrow, arrow_spec);
+    let _ = add_hw(538.0, 210.0, 18.0, 20.0, "◀", "Joystick Left", TAG_CAM_JOY_L, BtnStyle::HwArrow, arrow_spec);
+    let _ = add_hw(592.0, 210.0, 18.0, 20.0, "▶", "Joystick Right", TAG_CAM_JOY_R, BtnStyle::HwArrow, arrow_spec);
+    let _ = add_hw(560.0, 206.0, 28.0, 28.0, "", "Joystick Center Press (OK)", TAG_CAM_OK, BtnStyle::HwCircle, arrow_spec);
+
+    let _ = add_hw(
+        622.0, 203.0, 50.0, 34.0, "Fn",
+        "Fn — Quick function menu (F)",
+        TAG_CAM_FN, BtnStyle::HwRect, hw_spec_txt,
+    );
+
+    // Circular Control Wheel (centered over CAD wheel at rx=546..662, ry=274..390)
+    let cw_lbl = TextSpec { size: 8.5, weight: FW_SEMIBOLD, kern: 0.4, mono: false, align: NSTextAlignment::Center };
+    let _ = add_hw(584.0, 280.0, 40.0, 18.0, "DISP", "DISP — Cycle Live View HUD (I)", TAG_CAM_WHEEL_U, BtnStyle::HwArrow, cw_lbl);
+    let _ = add_hw(584.0, 368.0, 40.0, 18.0, "EV", "Control Wheel Down — Exposure", TAG_CAM_WHEEL_D, BtnStyle::HwArrow, cw_lbl);
+    let _ = add_hw(550.0, 322.0, 32.0, 20.0, "DRV", "Control Wheel Left — Drive", TAG_CAM_WHEEL_L, BtnStyle::HwArrow, cw_lbl);
+    let _ = add_hw(626.0, 322.0, 32.0, 20.0, "ISO", "Control Wheel Right — ISO", TAG_CAM_WHEEL_R, BtnStyle::HwArrow, cw_lbl);
+    let _ = add_hw(585.0, 313.0, 38.0, 38.0, "OK", "Center OK — Confirm / Select (Enter)", TAG_CAM_OK, BtnStyle::HwCircle, cw_lbl);
+
+    let _ = add_hw(
+        546.0, 398.0, 55.0, 20.0, "⟲",
+        "Rotate Control Wheel CCW",
+        TAG_CAM_FRONT_CCW, BtnStyle::HwRect, dial_txt,
+    );
+    let _ = add_hw(
+        607.0, 398.0, 55.0, 20.0, "⟳",
+        "Rotate Control Wheel CW",
+        TAG_CAM_FRONT_CW, BtnStyle::HwRect, dial_txt,
+    );
+
+    // Bottom Playback + C4/Trash
+    let btn_play = add_hw(
+        536.0, 436.0, 65.0, 30.0, "▶",
+        "Playback — Review captured shots (V)",
+        TAG_CAM_PLAY, BtnStyle::HwRect, hw_spec_txt,
+    );
+    *controller.ivars().btn_play.borrow_mut() = Some(btn_play);
+
+    let _ = add_hw(
+        607.0, 436.0, 65.0, 30.0, "C4 🗑",
+        "C4 / Trash — System tab in Live View, Back / Delete in Menu & Playback",
+        TAG_CAM_C4, BtnStyle::HwRect, hw_spec_txt,
+    );
+
+    // a1 II Exclusive Front-Grip C5 Speed Boost Tab
+    let btn_c5 = add_hw(
+        34.0, 496.0, 152.0, 20.0, "C5  FRONT SPEED BOOST",
+        "C5 (α1 II Front Button) — Continuous Shooting Speed Boost",
+        TAG_CAM_C5, BtnStyle::HwRect,
+        TextSpec { size: 8.5, weight: FW_SEMIBOLD, kern: 0.6, mono: false, align: NSTextAlignment::Center },
+    );
+    *controller.ivars().btn_c5.borrow_mut() = Some(btn_c5);
+
+    // Front Command Dial on Front-Right Grip Edge (Present on all 3 bodies: a1 II, a1, a7R V)
+    let _ = add_box(mtm, &stage, STAGE_H, RIG_X + 536.0, RIG_Y + 496.0, 82.0, 20.0, (15, 18, 27), Some((COL_CAD, 1.0)));
+    stage.addSubview(&make_text(
+        mtm,
+        rect_td(STAGE_H, RIG_X + 538.0, RIG_Y + 500.0, 78.0, 12.0),
+        "FRONT DIAL",
+        TextSpec { size: 8.0, weight: FW_SEMIBOLD, kern: 0.8, mono: false, align: NSTextAlignment::Center },
+        COL_INK_3,
+    ));
+    let _ = add_hw(
+        618.0, 496.0, 27.0, 20.0, "−",
+        "Front Command Dial − ([)",
+        TAG_CAM_FRONT_CCW, BtnStyle::HwDial, dial_txt,
+    );
+    let _ = add_hw(
+        645.0, 496.0, 27.0, 20.0, "+",
+        "Front Command Dial + (])",
+        TAG_CAM_FRONT_CW, BtnStyle::HwDial, dial_txt,
+    );
+
+    // Stage Footer Readout (Zero LCD Toasts — clean status bar below camera)
+    let footer_dot = add_box(mtm, &stage, STAGE_H, 24.0, STAGE_H - 22.0, 6.0, 6.0, COL_SAGE, None);
+    *controller.ivars().footer_dot.borrow_mut() = Some(footer_dot);
+
+    let footer_lbl = make_text(
+        mtm,
+        rect_td(STAGE_H, 38.0, STAGE_H - 27.0, 420.0, 16.0),
+        "Click the camera screen or any hardware control",
+        TextSpec { size: 11.5, weight: FW_REGULAR, kern: -0.05, mono: false, align: NSTextAlignment::Left },
+        COL_INK_2,
+    );
+    stage.addSubview(&footer_lbl);
+    *controller.ivars().footer_lbl.borrow_mut() = Some(footer_lbl.clone());
+    lcd.set_log_label(footer_lbl);
+
+    stage.addSubview(&make_text(
+        mtm,
+        rect_td(STAGE_H, STAGE_W - 290.0, STAGE_H - 27.0, 266.0, 16.0),
+        "Scroll dials  ·  M Menu  ·  Space Shutter",
+        TextSpec { size: 10.5, weight: FW_REGULAR, kern: 0.0, mono: true, align: NSTextAlignment::Right },
+        COL_INK_3,
+    ));
+
+    // ========================================================================
+    // 3. RIGHT USB STATE-MACHINE RAIL (x = 756..1080, y = 44..640)
+    // ========================================================================
+    let rail = add_box(mtm, &content, WIN_H, STAGE_W, TOP_H, RAIL_W, STAGE_H, COL_OBSIDIAN, None);
+    let _ = add_vline(mtm, &content, WIN_H, STAGE_W, TOP_H, STAGE_H);
+
+    let rx = 26.0;
+    let rw = RAIL_W - rx * 2.0; // 272.0
+
+    let rail_dot = add_box(mtm, &rail, STAGE_H, rx, 36.0, 6.0, 6.0, COL_INK_4, None);
+    *controller.ivars().rail_dot.borrow_mut() = Some(rail_dot);
+
+    let rail_eyebrow = make_text(
+        mtm,
+        rect_td(STAGE_H, rx + 14.0, 31.0, rw - 14.0, 16.0),
+        "No camera connected",
+        TextSpec { size: 12.0, weight: FW_MEDIUM, kern: -0.05, mono: false, align: NSTextAlignment::Left },
+        COL_INK_2,
+    );
+    rail.addSubview(&rail_eyebrow);
+    *controller.ivars().rail_eyebrow.borrow_mut() = Some(rail_eyebrow);
+
+    let rail_title = make_text(
+        mtm,
+        rect_td(STAGE_H, rx, 56.0, rw, 34.0),
+        "Connect your α1 II",
+        TextSpec { size: 25.0, weight: FW_MEDIUM, kern: -0.65, mono: false, align: NSTextAlignment::Left },
+        COL_INK_1,
+    );
+    rail.addSubview(&rail_title);
+    *controller.ivars().rail_title.borrow_mut() = Some(rail_title);
+
+    let rail_sub = NSTextField::initWithFrame(NSTextField::alloc(mtm), rect_td(STAGE_H, rx, 94.0, rw, 60.0));
+    rail_sub.setEditable(false);
+    rail_sub.setSelectable(false);
+    rail_sub.setBordered(false);
+    rail_sub.setBezeled(false);
+    rail_sub.setDrawsBackground(false);
+    rail_sub.setMaximumNumberOfLines(4);
+    rail_sub.setPreferredMaxLayoutWidth(rw);
+    rail.addSubview(&rail_sub);
+    *controller.ivars().rail_sub.borrow_mut() = Some(rail_sub);
+
+    // 4 clean horizontal rows (steps / specs / loading ledger)
+    let rows_y0 = 172.0;
+    let row_h = 38.0;
+    for i in 0..4 {
+        let ry = rows_y0 + (i as f64) * row_h;
+        let line = add_hline(mtm, &rail, STAGE_H, rx, ry, rw);
+        let left = make_text(
+            mtm,
+            rect_td(STAGE_H, rx, ry + 10.0, 128.0, 18.0),
+            "",
+            TextSpec { size: 12.5, weight: FW_REGULAR, kern: 0.0, mono: false, align: NSTextAlignment::Left },
+            COL_INK_3,
+        );
+        let right = make_text(
+            mtm,
+            rect_td(STAGE_H, rx + 28.0, ry + 10.0, rw - 28.0, 18.0),
+            "",
+            TextSpec { size: 12.5, weight: FW_MEDIUM, kern: 0.0, mono: false, align: NSTextAlignment::Right },
+            COL_INK_1,
+        );
+        rail.addSubview(&left);
+        rail.addSubview(&right);
+        controller.ivars().row_lines.borrow_mut().push(line);
+        controller.ivars().row_lefts.borrow_mut().push(left);
+        controller.ivars().row_rights.borrow_mut().push(right);
+    }
+    let row_bottom = add_hline(mtm, &rail, STAGE_H, rx, rows_y0 + 4.0 * row_h, rw);
+    *controller.ivars().row_bottom_line.borrow_mut() = Some(row_bottom);
+
+    // Collapsible Log Toggle + Monospace Log ScrollView
+    let btn_log = VoidButton::new(
+        mtm,
+        rect_td(STAGE_H, rx, 330.0, 72.0, 20.0),
+        "Log ▸",
+        "Show or hide USB transfer log",
+        TAG_TOGGLE_LOG,
+        BtnStyle::Link,
+        TextSpec { size: 11.0, weight: FW_MEDIUM, kern: 0.1, mono: true, align: NSTextAlignment::Left },
+        &controller,
+    );
+    btn_log.setHidden(true);
+    rail.addSubview(&btn_log);
+    *controller.ivars().btn_log_toggle.borrow_mut() = Some(btn_log);
+
+    let scroll = NSScrollView::initWithFrame(
+        NSScrollView::alloc(mtm),
+        rect_td(STAGE_H, rx, 354.0, rw, 84.0),
+    );
+    scroll.setHasVerticalScroller(true);
+    scroll.setDrawsBackground(true);
+    scroll.setBackgroundColor(&color_rgb(COL_BG));
+    set_layer_box(&scroll, Some(COL_BG), Some((COL_SEAM, 1.0)), 0.0);
+
+    let tv = NSTextView::initWithFrame(
+        NSTextView::alloc(mtm),
+        NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(rw - 4.0, 84.0)),
+    );
+    tv.setEditable(false);
+    tv.setSelectable(true);
+    tv.setDrawsBackground(true);
+    tv.setBackgroundColor(&color_rgb(COL_BG));
+    tv.setTextContainerInset(NSSize::new(8.0, 8.0));
+    scroll.setDocumentView(Some(&tv));
+    scroll.setHidden(true);
+    rail.addSubview(&scroll);
+    *controller.ivars().log_scroll.borrow_mut() = Some(scroll);
+    *controller.ivars().log_text.borrow_mut() = Some(tv);
+
+    // Bottom Rail CTAs & Footer
+    let btn_primary = VoidButton::new(
+        mtm,
+        rect_td(STAGE_H, rx, STAGE_H - 166.0, rw, 44.0),
+        "Load VoidSony",
+        "Load VoidSony into camera temporary RAM over USB",
+        TAG_ACT_INSTALL,
+        BtnStyle::Primary,
+        TextSpec { size: 13.5, weight: FW_MEDIUM, kern: -0.1, mono: false, align: NSTextAlignment::Center },
+        &controller,
+    );
+    rail.addSubview(&btn_primary);
+    *controller.ivars().btn_primary.borrow_mut() = Some(btn_primary);
+
+    let btn_secondary = VoidButton::new(
+        mtm,
+        rect_td(STAGE_H, rx, STAGE_H - 114.0, rw, 36.0),
+        "Run read-only check first",
+        "Verify firmware pins with zero writes",
+        TAG_ACT_CHECK,
+        BtnStyle::Secondary,
+        TextSpec { size: 12.5, weight: FW_MEDIUM, kern: -0.05, mono: false, align: NSTextAlignment::Center },
+        &controller,
+    );
+    rail.addSubview(&btn_secondary);
+    *controller.ivars().btn_secondary.borrow_mut() = Some(btn_secondary);
+
+    let rail_foot = NSTextField::initWithFrame(
+        NSTextField::alloc(mtm),
+        rect_td(STAGE_H, rx, STAGE_H - 76.0, rw, 36.0),
+    );
+    rail_foot.setEditable(false);
+    rail_foot.setSelectable(false);
+    rail_foot.setBordered(false);
+    rail_foot.setBezeled(false);
+    rail_foot.setDrawsBackground(false);
+    rail_foot.setMaximumNumberOfLines(3);
+    rail_foot.setPreferredMaxLayoutWidth(rw);
+    rail.addSubview(&rail_foot);
+    *controller.ivars().rail_foot.borrow_mut() = Some(rail_foot);
+
+    let btn_unload = VoidButton::new(
+        mtm,
+        rect_td(STAGE_H, rx + rw - 110.0, STAGE_H - 68.0, 110.0, 20.0),
+        "Unload over USB",
+        "Restore stock Sony menu in RAM over USB",
+        TAG_ACT_REVERT,
+        BtnStyle::Link,
+        TextSpec { size: 11.5, weight: FW_REGULAR, kern: -0.05, mono: false, align: NSTextAlignment::Right },
+        &controller,
+    );
+    btn_unload.setHidden(true);
+    rail.addSubview(&btn_unload);
+    *controller.ivars().btn_unload_link.borrow_mut() = Some(btn_unload);
+
+    // Subtle Creator Credit Strip (@stefanpenner · GitHub · Twitter · Instagram)
+    let _ = add_hline(mtm, &rail, STAGE_H, rx, STAGE_H - 34.0, rw);
+    rail.addSubview(&make_text(
+        mtm,
+        rect_td(STAGE_H, rx, STAGE_H - 25.0, 96.0, 16.0),
+        "@stefanpenner",
+        TextSpec { size: 10.5, weight: FW_REGULAR, kern: 0.0, mono: false, align: NSTextAlignment::Left },
+        COL_INK_4,
+    ));
+    let credit_spec = TextSpec {
+        size: 10.5,
+        weight: FW_REGULAR,
+        kern: 0.0,
+        mono: false,
+        align: NSTextAlignment::Right,
+    };
+    rail.addSubview(&VoidButton::new(
+        mtm,
+        rect_td(STAGE_H, rx + rw - 162.0, STAGE_H - 27.0, 44.0, 18.0),
+        "GitHub",
+        "github.com/stefanpenner/void-sony",
+        TAG_URL_GITHUB,
+        BtnStyle::Link,
+        credit_spec,
+        &controller,
+    ));
+    rail.addSubview(&VoidButton::new(
+        mtm,
+        rect_td(STAGE_H, rx + rw - 114.0, STAGE_H - 27.0, 44.0, 18.0),
+        "Twitter",
+        "twitter.com/stefanpenner",
+        TAG_URL_TWITTER,
+        BtnStyle::Link,
+        credit_spec,
+        &controller,
+    ));
+    rail.addSubview(&VoidButton::new(
+        mtm,
+        rect_td(STAGE_H, rx + rw - 66.0, STAGE_H - 27.0, 66.0, 18.0),
+        "Instagram",
+        "instagram.com/stefanpenner",
+        TAG_URL_INSTAGRAM,
+        BtnStyle::Link,
+        credit_spec,
+        &controller,
     ));
 
     let _ = AnyClass::get(c"NSObject");
 
+    // Re-wire secondary button tag dynamically when Done/Error vs Emulated-Connected:
+    // Let's handle Done/Dismiss cleanly inside handle_tag by checking rail mode!
     controller.select_body(DEFAULT_BODY_ID);
-    controller.sync_camera_buttons();
-    controller.sync_installer_ui();
 
     let _timer = unsafe {
         NSTimer::scheduledTimerWithTimeInterval_target_selector_userInfo_repeats(
@@ -2163,6 +3308,7 @@ pub fn run_app() {
     };
 
     win.makeKeyAndOrderFront(None);
+    win.makeFirstResponder(Some(&lcd));
     #[allow(deprecated)]
     app.activateIgnoringOtherApps(true);
 

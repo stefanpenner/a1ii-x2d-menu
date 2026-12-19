@@ -8,26 +8,36 @@
   <style>
     :root {
       color-scheme: dark;
-      --bg: #0c0d10;
-      --body: #181a1f;
-      --body-edge: #282b33;
-      --well: #090a0d;
-      --btn: #22252d;
-      --btn-hover: #2c303a;
-      --btn-active: #393e4a;
-      --accent: #f26522;
-      --red: #e53935;
-      --green: #4cd98b;
-      --amber: #f5c242;
-      --text: #eceef2;
-      --muted: #8b919e;
-      --dim: #5d6370;
-      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      --bg-stage: #030305;
+      --void: #050507;
+      --obsidian: #090A0E;
+      --elevated: #101219;
+      --hover: #171B26;
+      --hairline: #1B1E29;
+      --hairline-strong: #2A2F40;
+      --cad-line: #32384C;
+      --cad-line-hi: #4C5673;
+      --ink-1: #F3F5F9;
+      --ink-2: #9EA4B8;
+      --ink-3: #666D82;
+      --ink-4: #42485B;
+      --blue: #7AA2F0;
+      --blue-btn: #2A477D;
+      --blue-btn-hover: #355898;
+      --blue-btn-edge: #547CC4;
+      --blue-wash: rgba(122, 162, 240, 0.14);
+      --sage: #6ECFB0;
+      --amber: #F0D070;
+      --rec: #E5484D;
+      --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", system-ui, sans-serif;
+      --display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+      --mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
 
     * {
       box-sizing: border-box;
+      margin: 0;
+      padding: 0;
       -webkit-tap-highlight-color: transparent;
     }
 
@@ -36,1859 +46,2325 @@
       -webkit-text-size-adjust: 100%;
     }
 
-    body {
-      margin: 0;
-      min-height: 100vh;
-      min-height: 100dvh;
-      background: radial-gradient(circle at 50% 0%, #171a22 0%, var(--bg) 68%);
-      color: var(--text);
+    html, body {
+      min-height: 100%;
+      background-color: #030406;
+      color: var(--ink-1);
       font-family: var(--sans);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: max(18px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
       -webkit-font-smoothing: antialiased;
-      -webkit-user-select: none;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: optimizeLegibility;
       user-select: none;
+      -webkit-user-select: none;
       -webkit-touch-callout: none;
-      touch-action: manipulation;
     }
 
-    header {
+    #void-webgl {
+      position: fixed;
+      inset: 0;
       width: 100%;
-      max-width: 1000px;
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-      margin-bottom: 14px;
+      height: 100%;
+      display: block;
+      pointer-events: none;
+      z-index: 0;
     }
 
-    header h1 {
-      margin: 0;
-      font-size: 1.02rem;
-      font-weight: 600;
-      letter-spacing: -0.01em;
-    }
-
-    header .subtitle {
-      color: var(--muted);
-      font-weight: 400;
-      margin-left: 8px;
-      font-size: 0.88rem;
-    }
-
-    header a {
-      color: var(--muted);
-      text-decoration: none;
-      font-size: 0.84rem;
-      border-bottom: 1px solid transparent;
-    }
-
-    header a:hover {
-      color: var(--text);
-      border-bottom-color: var(--accent);
-    }
-
-    .header-links {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-    }
-
-    .header-links .install-link {
-      color: #ff9c6e;
-      font-weight: 500;
-    }
-
-    /* Camera housing */
-    .camera-shell {
-      width: 100%;
-      max-width: 1000px;
-      background: linear-gradient(180deg, #1e2128 0%, var(--body) 100%);
-      border: 1px solid var(--body-edge);
-      border-radius: 16px;
-      padding: 14px;
-      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    body {
+      min-height: 100dvh;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      align-items: center;
+      justify-content: center;
+      padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
     }
 
-    /* ---- Top Plate (Drive / Focus / Mode / Still-Movie / C1-C2-C5 / REC / Shutter / PWR) ---- */
-    .top-plate {
-      background: var(--well);
-      border: 1px solid #242730;
-      border-radius: 11px;
-      padding: 8px 10px;
+    /* ── Main Instrument Frame (Solid Obsidian Monolith Resting in Subtle Darkroom Void) ── */
+    .app-window {
+      width: 1080px;
+      max-width: 100%;
+      min-height: 640px;
+      background: rgba(6, 7, 11, 0.94);
+      border: 1px solid #1E2332;
+      box-shadow:
+        0 40px 100px rgba(0, 0, 0, 0.88),
+        0 0 0 1px rgba(255, 255, 255, 0.025);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* ── Top Chrome Bar (44px) ── */
+    .topbar {
+      height: 44px;
+      background: #090A0F;
+      border-bottom: 1px solid var(--hairline);
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      padding: 0 16px;
+      flex-shrink: 0;
+    }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand {
+      font-family: var(--display);
+      font-size: 13.5px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--ink-1);
+    }
+    .brand-tag {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--ink-3);
+      border-left: 1px solid var(--hairline-strong);
+      padding-left: 10px;
+      letter-spacing: 0.04em;
+    }
+
+    .body-tabs {
+      display: flex;
+      height: 44px;
+      align-items: stretch;
+    }
+    .body-tab {
+      background: transparent;
+      border: none;
+      color: var(--ink-3);
+      font: 500 12.5px/1 var(--sans);
+      letter-spacing: -0.01em;
+      padding: 0 20px;
+      cursor: pointer;
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: color 120ms, background 120ms;
+    }
+    .body-tab:hover { color: var(--ink-1); background: rgba(255,255,255,0.02); }
+    .body-tab.on { color: var(--ink-1); }
+    .body-tab.on::after {
+      content: "";
+      position: absolute; bottom: 0; left: 0; right: 0; height: 2px;
+      background: var(--blue);
+    }
+    .body-pip { width: 5px; height: 5px; display: inline-block; }
+    .body-pip.sage { background: var(--sage); }
+    .body-pip.amber { background: var(--amber); }
+
+    .topbar-right {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 4px;
+      position: relative;
+    }
+    .ghost-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--ink-2);
+      font: 500 12px/1 var(--sans);
+      letter-spacing: -0.01em;
+      padding: 6px 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 120ms, color 120ms, border-color 120ms;
+    }
+    .ghost-btn:hover { background: var(--hover); color: var(--ink-1); }
+    .ghost-btn.on {
+      background: var(--blue-wash);
+      border-color: rgba(122,162,240,0.4);
+      color: var(--blue);
+    }
+    .ghost-btn.hidden { display: none; }
+    .dot-tiny { width: 5px; height: 5px; background: currentColor; }
+
+    .overflow-menu {
+      position: absolute;
+      top: 38px;
+      right: 0;
+      width: 220px;
+      background: #101219;
+      border: 1px solid var(--hairline-strong);
+      box-shadow: 0 18px 44px rgba(0,0,0,0.8);
+      display: none;
+      flex-direction: column;
+      z-index: 50;
+    }
+    .overflow-menu.show { display: flex; }
+    .overflow-menu button,
+    .overflow-menu label {
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid var(--hairline);
+      color: var(--ink-2);
+      font: 400 12.5px/1 var(--sans);
+      padding: 11px 14px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .overflow-menu button:last-child { border-bottom: none; }
+    .overflow-menu button:hover,
+    .overflow-menu label:hover { background: var(--hover); color: var(--ink-1); }
+    .overflow-menu .k { font-family: var(--mono); font-size: 10px; color: var(--ink-4); }
+    .overflow-menu input[type="checkbox"] { accent-color: var(--blue); cursor: pointer; }
+
+    /* ── Main Split: Camera Stage | Download Rail ── */
+    .main-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 324px;
+      min-height: 596px;
+    }
+
+    /* ── LEFT: Precision Architectural Camera Stage ── */
+    .camera-stage {
+      background: radial-gradient(ellipse at 50% 48%, #0A0C13 0%, #050609 74%, #030406 100%);
+      border-right: 1px solid var(--hairline);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 24px 14px;
+      position: relative;
+      overflow: hidden;
+    }
+    .camera-stage::before {
+      content: "";
+      position: absolute; inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(122,162,240,0.022) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(122,162,240,0.022) 1px, transparent 1px);
+      background-size: 36px 36px;
+      pointer-events: none;
+    }
+
+    .stage-header {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      z-index: 2;
+    }
+    .stage-header .model-meta {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.02em;
+      color: var(--ink-3);
+      font-variant-numeric: tabular-nums;
+    }
+    .stage-header .model-meta strong { color: var(--ink-2); font-weight: 500; }
+    .stage-header .hw-spec {
+      font-size: 11.5px;
+      color: var(--ink-3);
+      letter-spacing: -0.005em;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .try-cue {
+      color: var(--ink-2);
+    }
+    .try-dot {
+      width: 6px;
+      height: 6px;
+      background: var(--sage);
+      display: inline-block;
+      animation: tryPulse 2.4s ease-in-out infinite;
+    }
+    @keyframes tryPulse {
+      0%, 100% { opacity: 0.45; transform: scale(0.92); }
+      50% { opacity: 1; transform: scale(1.1); }
+    }
+    .hw-btn.try-halo {
+      border-color: var(--blue);
+      color: var(--ink-1);
+      box-shadow: 0 0 0 1px rgba(122, 162, 240, 0.35), 0 0 16px rgba(122, 162, 240, 0.35);
+      animation: menuHalo 2.4s ease-in-out infinite;
+    }
+    @keyframes menuHalo {
+      0%, 100% { box-shadow: 0 0 0 1px rgba(122,162,240,0.22), 0 0 10px rgba(122,162,240,0.22); }
+      50% { box-shadow: 0 0 0 2px rgba(122,162,240,0.5), 0 0 20px rgba(122,162,240,0.48); }
+    }
+    .mobile-try-btn {
+      display: none;
+      width: 100%;
+      height: 36px;
+      margin-top: 8px;
+      background: rgba(122, 162, 240, 0.08);
+      border: 1px solid rgba(122, 162, 240, 0.36);
+      color: var(--blue);
+      font: 500 12.5px/1 var(--sans);
+      cursor: pointer;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .mobile-try-btn:hover { background: rgba(122, 162, 240, 0.16); color: var(--ink-1); }
+    @media (max-width: 1100px) {
+      .mobile-try-btn { display: inline-flex; }
+    }
+
+    /* ── THE PRECISION CAMERA RIG (704 x 474, scales smoothly on smaller viewports) ── */
+    .rig-scaler {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 2;
+      flex: 1;
+    }
+    .camera-rig {
+      position: relative;
+      width: 704px;
+      height: 516px;
+      flex-shrink: 0;
+      transform-origin: center center;
+    }
+
+    .cad-underlay {
+      position: absolute;
+      inset: 0;
+      width: 704px;
+      height: 516px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Knurled machined metallic dial texture */
+    .knurled {
+      background-image:
+        repeating-linear-gradient(
+          90deg,
+          rgba(255,255,255,0.065) 0px,
+          rgba(255,255,255,0.065) 1px,
+          transparent 1px,
+          transparent 4px
+        ),
+        linear-gradient(180deg, #191E2A 0%, #0D1017 100%);
+    }
+
+    /* Left Shoulder Stacked Drive + Focus Dials (a1 II & a1 only) */
+    .left-dials {
+      position: absolute;
+      left: 44px;
+      top: 19px;
+      width: 140px;
+      height: 52px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      gap: 3px;
+      z-index: 4;
+      transition: opacity 160ms;
+    }
+    .left-dials.hidden { opacity: 0; pointer-events: none; }
+
+    .shoulder-dial {
+      width: 100%;
+      border: 1px solid var(--cad-line);
+      color: var(--ink-2);
+      cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      flex-wrap: wrap;
+      padding: 0 9px;
+      transition: border-color 110ms, color 110ms;
+    }
+    .shoulder-dial.drive { height: 24px; }
+    .shoulder-dial.focus { height: 20px; width: 148px; margin-left: -4px; }
+    .shoulder-dial:hover { border-color: var(--blue); color: var(--ink-1); }
+    .shoulder-dial:active { transform: translateY(1px); }
+    .shoulder-dial .dk {
+      font-family: var(--sans);
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: var(--ink-3);
+    }
+    .shoulder-dial .dv {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--ink-1);
+      font-variant-numeric: tabular-nums;
     }
 
-    .top-cluster {
+    /* Right Top Deck Controls */
+    .right-deck {
+      position: absolute;
+      left: 386px;
+      right: 24px;
+      top: 17px;
+      height: 54px;
+      display: flex;
+      align-items: flex-end;
+      gap: 6px;
+      z-index: 4;
+    }
+    .mode-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      width: 90px;
+    }
+    .top-ctrl {
+      border: 1px solid var(--cad-line);
+      color: var(--ink-2);
+      cursor: pointer;
       display: flex;
       align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-      min-width: 0;
+      justify-content: space-between;
+      padding: 0 8px;
+      transition: border-color 110ms, color 110ms;
     }
-
-    .mini-dial {
-      display: inline-flex;
-      align-items: center;
-      background: #14161b;
-      border: 1px solid #2c303b;
-      border-radius: 8px;
-      padding: 2px;
-      gap: 2px;
-    }
-
-    .mini-dial .dial-lbl {
-      font-size: 0.67rem;
-      font-weight: 600;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
-      color: var(--muted);
-      padding: 0 6px;
-      white-space: nowrap;
-    }
-
-    .mini-dial button {
-      background: var(--btn);
-      color: var(--text);
-      border: 1px solid #323643;
-      border-radius: 5px;
-      width: 24px;
-      height: 24px;
-      padding: 0;
-      font-size: 0.8rem;
-      font-weight: 600;
-      cursor: pointer;
-      touch-action: manipulation;
-    }
-
-    .mini-dial button:hover { background: var(--btn-hover); }
-    .mini-dial button:active { background: var(--btn-active); }
-
-    /* Mode Dial & Still/Movie Switch */
-    .seg-group {
-      display: inline-flex;
-      background: #14161b;
-      border: 1px solid #2c303b;
-      border-radius: 8px;
-      padding: 2px;
-      gap: 2px;
-    }
-
-    .seg-btn {
-      background: transparent;
-      color: var(--muted);
-      border: 1px solid transparent;
-      border-radius: 5px;
-      padding: 4px 7px;
-      font-size: 0.7rem;
-      font-weight: 600;
+    .top-ctrl:hover { border-color: var(--blue); color: var(--ink-1); }
+    .top-ctrl:active { transform: translateY(1px); }
+    .top-ctrl.mode-dial { height: 24px; }
+    .top-ctrl.smq-dial { height: 20px; background: #10131B; }
+    .top-ctrl.smq-dial.hidden { visibility: hidden; pointer-events: none; }
+    .top-ctrl.smq-dial.movie-active { border-color: rgba(229, 72, 77, 0.7); }
+    .top-ctrl.smq-dial.movie-active .dv { color: #ff8c8f; }
+    .top-ctrl .dk {
       font-family: var(--sans);
+      font-size: 8.5px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: var(--ink-3);
+    }
+    .top-ctrl .dv {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--ink-1);
+    }
+
+    .top-btn-col { display: flex; flex-direction: column; gap: 3px; }
+    .top-mini {
+      height: 22px;
+      min-width: 44px;
+      padding: 0 7px;
+      background: #12151E;
+      border: 1px solid var(--cad-line);
+      color: var(--ink-2);
+      font: 600 9.5px/1 var(--sans);
+      letter-spacing: 0.05em;
       cursor: pointer;
-      touch-action: manipulation;
-    }
-
-    .seg-btn:hover { color: var(--text); background: #1e2129; }
-    .seg-btn.active {
-      background: #2b2f3b;
-      color: var(--text);
-      border-color: #464c5f;
-    }
-
-    .seg-btn.active.movie-mode {
-      border-color: rgba(229, 57, 53, 0.7);
-      color: #ff8a80;
-    }
-
-    /* Shutter, REC, Power, C-buttons */
-    .shutter-wrap {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: #14161b;
-      border: 1px solid #2e3340;
-      border-radius: 999px;
-      padding: 3px 5px 3px 8px;
-    }
-
-    .shutter-btn {
-      width: 40px;
-      height: 40px;
-      border-radius: 50%;
-      background: radial-gradient(circle at 35% 30%, #4b505e 0%, #242730 70%, #171920 100%);
-      border: 2px solid #596072;
-      box-shadow: inset 0 1px 2px rgba(255,255,255,0.22), 0 2px 6px rgba(0,0,0,0.6);
-      color: #fff;
-      font-size: 0.62rem;
-      font-weight: 700;
-      letter-spacing: 0.04em;
-      cursor: pointer;
-      touch-action: manipulation;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      transition: transform 0.06s, border-color 0.1s;
+      gap: 4px;
+      transition: border-color 110ms, background 110ms, color 110ms;
     }
+    .top-mini:hover { border-color: var(--blue); color: var(--ink-1); background: #191E2B; }
+    .top-mini:active { transform: translateY(1px); }
+    .top-mini.rec-btn .rec-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--rec); }
+    .top-mini.rec-btn.active { border-color: var(--rec); background: rgba(229,72,77,0.24); color: #fff; }
 
-    .shutter-btn:hover { border-color: #828ca3; }
-    .shutter-btn:active { transform: scale(0.93); border-color: var(--accent); }
-
-    .half-btn {
-      background: var(--btn);
-      color: var(--muted);
-      border: 1px solid #323643;
-      border-radius: 999px;
-      padding: 5px 8px;
-      font-size: 0.68rem;
-      font-weight: 600;
+    .ev-dial-btn {
+      height: 47px;
+      width: 64px;
+      border: 1px solid var(--cad-line);
+      color: var(--ink-2);
       cursor: pointer;
-      touch-action: manipulation;
-    }
-
-    .half-btn:hover { color: var(--text); background: var(--btn-hover); }
-    .half-btn:active { background: #1e3328; color: var(--green); border-color: var(--green); }
-
-    .rec-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      background: #231618;
-      color: #ffb3b3;
-      border: 1px solid #5a2528;
-      border-radius: 999px;
-      padding: 6px 10px;
-      font-size: 0.7rem;
-      font-weight: 700;
-      cursor: pointer;
-      touch-action: manipulation;
-    }
-
-    .rec-btn .dot {
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      background: var(--red);
-      box-shadow: 0 0 6px rgba(229, 57, 53, 0.7);
-    }
-
-    .rec-btn.recording {
-      background: #421417;
-      border-color: var(--red);
-      color: #fff;
-      box-shadow: 0 0 12px rgba(229, 57, 53, 0.35);
-    }
-
-    .pwr-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      background: var(--btn);
-      color: var(--muted);
-      border: 1px solid #323643;
-      border-radius: 7px;
-      padding: 6px 8px;
-      font-size: 0.68rem;
-      font-weight: 700;
-      cursor: pointer;
-      touch-action: manipulation;
-    }
-
-    .pwr-btn .led {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: #444954;
-    }
-
-    .pwr-btn.on .led {
-      background: var(--green);
-      box-shadow: 0 0 6px rgba(76, 217, 139, 0.7);
-    }
-
-    .c-pill {
-      background: var(--btn);
-      color: var(--text);
-      border: 1px solid #333846;
-      border-radius: 6px;
-      padding: 6px 8px;
-      font-size: 0.7rem;
-      font-weight: 700;
-      cursor: pointer;
-      touch-action: manipulation;
-    }
-
-    .c-pill:hover { background: var(--btn-hover); }
-    .c-pill:active { background: var(--btn-active); }
-    .c-pill.c5 {
-      border-color: rgba(242, 101, 34, 0.55);
-      color: #ff9c6e;
-    }
-
-    /* ---- Main Rear Deck (LCD Left + Rear Plate Right) ---- */
-    .rear-deck {
-      display: grid;
-      grid-template-columns: minmax(0, 640px) minmax(240px, 1fr);
-      gap: 14px;
-      align-items: start;
-    }
-
-    .screen-col {
       display: flex;
       flex-direction: column;
-      gap: 10px;
-      min-width: 0;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      transition: border-color 110ms;
+    }
+    .ev-dial-btn:hover { border-color: var(--blue); color: var(--ink-1); }
+    .ev-dial-btn .dk {
+      font-family: var(--sans);
+      font-size: 8.5px;
+      font-weight: 600;
+      letter-spacing: 0.07em;
+      color: var(--ink-3);
+    }
+    .ev-dial-btn .dv {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--ink-1);
     }
 
-    .lcd-bezel {
-      background: #050507;
-      border-radius: 10px;
-      padding: 9px;
-      border: 1px solid #2b2e37;
-      box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.85);
+    .shutter-wrap {
+      margin-left: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      align-items: flex-end;
+    }
+    .shutter-pair {
+      display: flex;
+      gap: 2px;
+      width: 72px;
+    }
+    .half-btn {
+      width: 24px;
+      height: 25px;
+      background: #141822;
+      border: 1px solid var(--cad-line);
+      color: var(--ink-2);
+      font: 600 9px/1 var(--mono);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: border-color 110ms, background 110ms, color 110ms;
+    }
+    .half-btn:hover { border-color: var(--blue); color: var(--ink-1); background: #1E2536; }
+    .half-btn:active { background: var(--blue-btn); color: #fff; }
+    .shutter-btn {
+      flex: 1;
+      height: 25px;
+      background: linear-gradient(180deg, #222838 0%, #131620 100%);
+      border: 1px solid var(--cad-line-hi);
+      color: var(--ink-1);
+      font: 600 8.5px/1 var(--sans);
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: border-color 110ms, background 110ms;
+    }
+    .shutter-btn:hover { border-color: var(--blue); background: #273046; }
+    .shutter-btn:active { background: var(--blue-btn); }
+    .pwr-btn {
+      width: 72px;
+      height: 19px;
+      background: #0E1017;
+      border: 1px solid var(--cad-line);
+      color: var(--sage);
+      font: 600 8.5px/1 var(--mono);
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+    .pwr-btn.off { color: var(--ink-4); }
+    .pwr-btn:hover { border-color: var(--blue); }
+
+    /* ── REAR INTERACTIVE LAYER ── */
+    .rear-layer {
+      position: absolute;
+      left: 20px;
+      right: 16px;
+      top: 72px;
+      bottom: 22px;
+      display: grid;
+      grid-template-columns: 482px 1fr;
+      padding: 10px 14px 12px 14px;
+      gap: 16px;
+      z-index: 3;
+    }
+
+    .rear-left {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .upper-rear-row {
+      height: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 2px;
+    }
+    .left-evf-btns, .right-evf-btns {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .body-engraving {
+      font-family: var(--display);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.16em;
+      color: var(--ink-4);
+      text-align: center;
+    }
+    .body-engraving span {
+      color: var(--ink-2);
+      letter-spacing: 0.04em;
+      font-weight: 600;
+    }
+
+    /* Precision Machined Hardware Button */
+    .hw-btn {
+      height: 28px;
+      min-width: 48px;
+      padding: 0 10px;
+      background: linear-gradient(180deg, #171B26 0%, #10131B 100%);
+      border: 1px solid var(--cad-line);
+      color: var(--ink-2);
+      font: 600 9.5px/1 var(--sans);
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: border-color 110ms, background 110ms, color 110ms, box-shadow 120ms;
+    }
+    .hw-btn:hover {
+      border-color: var(--blue);
+      background: #1D2332;
+      color: var(--ink-1);
+    }
+    .hw-btn:active {
+      background: var(--blue-btn);
+      border-color: var(--blue);
+      color: #fff;
+      transform: translateY(1px);
+    }
+    .hw-btn.rec-hw {
+      border-radius: 50%;
+      width: 28px;
+      height: 28px;
+      min-width: 28px;
+      padding: 0;
+    }
+    .hw-btn.rec-hw .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--rec); }
+    .hw-btn.rec-hw.active {
+      border-color: var(--rec);
+      box-shadow: 0 0 14px rgba(229,72,77,0.55);
+    }
+    .hw-btn.active-state {
+      border-color: var(--sage);
+      color: var(--sage);
+      background: rgba(110, 207, 176, 0.12);
+    }
+    .hw-btn.active-amber {
+      border-color: var(--amber);
+      color: var(--amber);
+      background: rgba(240, 208, 112, 0.12);
+    }
+
+    /* Front-edge C5 (a1 II exclusive) & Front Dial (all bodies) */
+    .c5-tab {
+      position: absolute;
+      left: 36px;
+      bottom: -1px;
+      height: 21px;
+      padding: 0 10px;
+      background: #0F121B;
+      border: 1px solid var(--cad-line);
+      color: var(--ink-2);
+      font: 600 9px/1 var(--sans);
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      z-index: 4;
+      transition: border-color 110ms, color 110ms;
+    }
+    .c5-tab:hover { border-color: var(--blue); color: var(--ink-1); }
+    .c5-tab .tag { color: var(--blue); font-family: var(--mono); }
+    .c5-tab.hidden { display: none; }
+
+    .front-dial-tab {
+      position: absolute;
+      right: 32px;
+      bottom: -1px;
+      height: 21px;
+      background: #0F121B;
+      border: 1px solid var(--cad-line);
+      display: inline-flex;
+      align-items: stretch;
+      z-index: 4;
+    }
+    .front-dial-tab span {
+      padding: 0 8px;
+      display: inline-flex;
+      align-items: center;
+      font: 600 8.5px/1 var(--sans);
+      letter-spacing: 0.08em;
+      color: var(--ink-3);
+    }
+    .front-dial-tab button {
+      width: 24px;
+      background: #141824;
+      border: none;
+      border-left: 1px solid var(--cad-line);
+      color: var(--ink-2);
+      font: 600 10px/1 var(--mono);
+      cursor: pointer;
+    }
+    .front-dial-tab button:hover { background: #1F2638; color: var(--ink-1); }
+
+    /* ── RECESSED MONITOR CAVITY (Exact 480x360 = 4:3 for 640x480 C99 WASM) ── */
+    .monitor-housing {
+      width: 482px;
+      height: 366px;
+      background: #030305;
+      border: 1px solid #262C3D;
+      box-shadow:
+        inset 0 0 0 6px #06070B,
+        inset 0 0 0 7px #171B26;
+      padding: 8px;
       position: relative;
-      touch-action: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .monitor-housing.hinge-4axis::before {
+      content: "";
+      position: absolute;
+      left: -3px;
+      top: 38px;
+      bottom: 38px;
+      width: 2px;
+      background: #353D54;
     }
 
-    #lcd {
-      display: block;
-      width: 100%;
-      max-width: 100%;
-      height: auto;
-      aspect-ratio: 4 / 3;
+    .lcd-well {
+      width: 464px;
+      height: 348px;
       background: #000;
-      border-radius: 3px;
-      cursor: default;
+      border: 1px solid #1C202B;
+      position: relative;
+      overflow: hidden;
+    }
+
+    canvas#lcd {
+      display: block;
+      width: 464px;
+      height: 348px;
       touch-action: none;
-      image-rendering: pixelated;
-      image-rendering: crisp-edges;
+      cursor: default;
     }
 
     .loading-overlay {
       position: absolute;
-      inset: 9px;
-      background: rgba(5, 5, 7, 0.9);
+      inset: 0;
       display: flex;
       align-items: center;
       justify-content: center;
+      background: #040507;
+      color: var(--ink-3);
       font-family: var(--mono);
-      font-size: 0.84rem;
-      color: var(--muted);
-      border-radius: 3px;
+      font-size: 11px;
+      letter-spacing: 0.04em;
     }
-
     .loading-overlay.hidden { display: none; }
 
-    .status-strip {
+    /* ── RIGHT GRIP COLUMN (Physical Rear Thumb Controls) ── */
+    .rear-right {
       display: flex;
-      align-items: center;
+      flex-direction: column;
       justify-content: space-between;
-      gap: 10px;
-      flex-wrap: wrap;
-      padding: 8px 11px;
-      background: var(--well);
-      border: 1px solid #23262e;
-      border-radius: 8px;
-      font-size: 0.78rem;
+      padding: 2px 0 2px 10px;
+      border-left: 1px solid #191D29;
     }
 
-    .log-readout {
-      font-family: var(--mono);
-      color: var(--muted);
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      flex: 1 1 200px;
-    }
-
-    .log-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--green);
-      flex: none;
-    }
-
-    .fsm-pill {
-      font-family: var(--mono);
-      font-size: 0.68rem;
-      font-weight: 600;
-      padding: 2px 7px;
-      border-radius: 5px;
-      background: #171a22;
-      border: 1px solid #303545;
-      color: #a8b0c2;
-      white-space: nowrap;
-      flex: none;
-    }
-
-    .fsm-pill.open {
-      border-color: rgba(242, 101, 34, 0.55);
-      color: #ff9c6e;
-      background: #241712;
-    }
-
-    .log-readout strong {
-      color: var(--text);
-      font-weight: 500;
-    }
-
-    .status-tools {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex: none;
-    }
-
-    .toggle-label {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      color: var(--muted);
+    .rear-dial-row { display: flex; gap: 4px; }
+    .dial-step {
+      flex: 1;
+      height: 22px;
+      border: 1px solid var(--cad-line);
+      color: var(--ink-2);
+      font: 600 10px/1 var(--sans);
       cursor: pointer;
-      font-size: 0.76rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
-
-    .toggle-label input { accent-color: var(--accent); cursor: pointer; }
-
-    .mini-btn {
-      background: var(--btn);
-      color: var(--text);
-      border: 1px solid #303440;
-      border-radius: 6px;
-      padding: 4px 8px;
-      font-size: 0.74rem;
+    .dial-step:hover { border-color: var(--blue); color: var(--ink-1); }
+    .dial-lbl {
       font-family: var(--sans);
-      cursor: pointer;
-      touch-action: manipulation;
-    }
-
-    .mini-btn:hover { background: var(--btn-hover); }
-    .mini-btn.cam-off {
-      border-color: rgba(242, 101, 34, 0.55);
-      color: #ff9c6e;
-      background: #241712;
-    }
-    .mini-btn.cam-on {
-      border-color: var(--green);
-      color: var(--green);
-      background: #12261c;
-    }
-    .mini-btn.hidden { display: none; }
-
-    /* Rear plate controls */
-    .controls-col {
-      display: flex;
-      flex-direction: column;
-      gap: 9px;
-      min-width: 0;
-    }
-
-    .ctrl-group {
-      background: var(--well);
-      border: 1px solid #23262e;
-      border-radius: 10px;
-      padding: 9px;
-      min-width: 0;
-    }
-
-    .ctrl-label {
-      font-size: 0.65rem;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--dim);
-      margin-bottom: 7px;
-      display: flex;
-      justify-content: space-between;
-    }
-
-    .btn-grid-4 {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 6px;
-    }
-
-    .cam-btn {
-      background: var(--btn);
-      color: var(--text);
-      border: 1px solid #323643;
-      border-radius: 7px;
-      padding: 7px 5px;
-      font-size: 0.74rem;
+      font-size: 8px;
       font-weight: 600;
-      font-family: var(--sans);
-      cursor: pointer;
+      color: var(--ink-4);
       text-align: center;
-      touch-action: manipulation;
-      transition: background 0.08s, border-color 0.08s, transform 0.05s;
+      letter-spacing: 0.12em;
+      margin-top: 3px;
     }
 
-    .cam-btn:hover { background: var(--btn-hover); border-color: #414757; }
-    .cam-btn:active { background: var(--btn-active); transform: translateY(1px); }
+    .af-ael-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .af-ael-row .hw-btn { width: 100%; min-width: 0; padding: 0 4px; font-size: 9px; }
 
-    .cam-btn.primary {
-      border-color: rgba(242, 101, 34, 0.55);
-      color: #ff9c6e;
-    }
-
-    .cam-btn.lit-amber {
-      border-color: var(--amber);
-      color: var(--amber);
-      background: #272010;
-    }
-
-    .cam-btn.lit-green {
-      border-color: var(--green);
-      color: var(--green);
-      background: #12261c;
-    }
-
-    .cam-btn .sub {
-      display: block;
-      font-size: 0.6rem;
-      font-weight: 400;
-      font-family: var(--mono);
-      color: var(--dim);
-      margin-top: 1px;
-    }
-
-    /* 4 Command Dials */
-    .dial-row {
-      display: grid;
-      grid-template-columns: 32px minmax(0, 1fr) 32px;
-      align-items: center;
-      gap: 5px;
-      margin-bottom: 5px;
-    }
-
-    .dial-row:last-child { margin-bottom: 0; }
-
-    .dial-name {
-      text-align: center;
-      font-size: 0.72rem;
-      color: var(--muted);
-      background: #14161b;
-      border: 1px dashed #2c303b;
-      border-radius: 6px;
-      padding: 5px 4px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .dial-row .cam-btn {
-      padding: 5px 0;
-      font-size: 0.85rem;
-    }
-
-    /* Sony Control Wheel + Multi-Selector */
-    .wheel-wrap {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-    }
-
-    .wheel-spin {
-      width: 34px;
-      height: 54px;
-      padding: 0;
-      font-size: 1rem;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .wheel-ring {
-      display: grid;
-      grid-template-columns: repeat(3, 48px);
-      grid-template-rows: repeat(3, 38px);
-      gap: 4px;
-      padding: 6px;
-      border-radius: 18px;
-      background: #12141a;
-      border: 1px solid #2b2f3c;
-    }
-
-    .wheel-ring .cam-btn {
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      line-height: 1.05;
-      font-size: 0.74rem;
-    }
-
-    .wheel-ring .ok-btn {
+    .joy-fn-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .joystick {
+      width: 74px;
+      height: 74px;
+      background: #0A0C12;
+      border: 1px solid var(--cad-line);
       border-radius: 50%;
-      background: #2b303c;
-      border-color: #495064;
-      font-size: 0.7rem;
-    }
-
-    .w-up    { grid-column: 2; grid-row: 1; }
-    .w-left  { grid-column: 1; grid-row: 2; }
-    .w-ok    { grid-column: 2; grid-row: 2; }
-    .w-right { grid-column: 3; grid-row: 2; }
-    .w-down  { grid-column: 2; grid-row: 3; }
-
-    /* Install guide card */
-    .install-card {
-      width: 100%;
-      max-width: 1000px;
-      margin-top: 16px;
-      background: linear-gradient(180deg, #16181e 0%, #121419 100%);
-      border: 1px solid #262932;
-      border-radius: 14px;
-      padding: 18px 20px;
-      color: var(--text);
-      -webkit-user-select: text;
-      user-select: text;
-    }
-
-    .install-head {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-      margin-bottom: 10px;
-    }
-
-    .install-head h2 {
-      margin: 0;
-      font-size: 0.98rem;
-      font-weight: 600;
-      letter-spacing: -0.01em;
-    }
-
-    .install-badges {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-
-    .badge {
-      font-family: var(--mono);
-      font-size: 0.68rem;
-      padding: 3px 8px;
-      border-radius: 999px;
-      background: #1b1e26;
-      border: 1px solid #2e3340;
-      color: var(--muted);
-    }
-
-    .badge.safe {
-      background: #11241a;
-      border-color: rgba(76, 217, 139, 0.45);
-      color: var(--green);
-    }
-
-    .badge.warn {
-      background: #241910;
-      border-color: rgba(242, 101, 34, 0.45);
-      color: #ff9c6e;
-    }
-
-    .badge.emu {
-      background: #221d0f;
-      border-color: rgba(245, 194, 66, 0.45);
-      color: var(--amber);
-    }
-
-    .bodies-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 10px;
-      margin-bottom: 14px;
-    }
-
-    .body-pill {
-      background: var(--well);
-      border: 1px solid #242833;
-      border-radius: 10px;
-      padding: 10px 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .body-pill-top {
+      position: relative;
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      font-size: 0.84rem;
-      font-weight: 600;
-      color: var(--text);
+      justify-content: center;
+      box-shadow: inset 0 0 0 4px #06070B;
     }
-
-    .body-pill-meta {
-      font-family: var(--mono);
-      font-size: 0.7rem;
-      color: var(--muted);
-    }
-
-    .desktop-banner {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 14px;
-      flex-wrap: wrap;
-      background: linear-gradient(135deg, rgba(242, 101, 34, 0.12) 0%, #0b0c10 65%);
-      border: 1px solid rgba(242, 101, 34, 0.35);
-      border-radius: 12px;
-      padding: 14px 16px;
-      margin-bottom: 14px;
-    }
-
-    .desktop-banner-copy h3 {
-      margin: 0 0 4px;
-      font-size: 0.9rem;
-      font-weight: 600;
-      color: var(--text);
-    }
-
-    .desktop-banner-copy p {
-      margin: 0;
-      font-size: 0.78rem;
-      color: var(--muted);
-      line-height: 1.5;
-      max-width: 58ch;
-    }
-
-    .desktop-ctas {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-
-    .cta-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 9px 14px;
-      border-radius: 8px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      text-decoration: none;
-      border: 1px solid #303542;
-      background: #1b1e26;
-      color: var(--text);
-      transition: border-color 120ms ease, background 120ms ease;
-    }
-
-    .cta-btn:hover {
-      border-color: #50586d;
-      background: #242834;
-    }
-
-    .cta-btn.primary {
-      background: var(--accent);
-      border-color: #ff884d;
-      color: #ffffff;
-    }
-
-    .cta-btn.primary:hover {
-      background: #ff7533;
-    }
-
-    @media (max-width: 780px) {
-      .bodies-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    .install-lead {
-      margin: 0 0 16px;
-      color: var(--muted);
-      font-size: 0.85rem;
-      line-height: 1.6;
-      max-width: 78ch;
-    }
-
-    .install-lead strong {
-      color: var(--text);
-      font-weight: 500;
-    }
-
-    .install-note {
-      font-size: 0.72rem;
-      color: var(--dim);
-      line-height: 1.45;
-    }
-
-    .install-steps {
-      margin: 0;
-      padding: 0;
-      list-style: none;
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 12px;
-    }
-
-    .install-step {
-      background: var(--well);
-      border: 1px solid #23262e;
-      border-radius: 10px;
-      padding: 12px 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      min-width: 0;
-    }
-
-    .step-title {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 0.84rem;
-      font-weight: 600;
-    }
-
-    .step-num {
+    .joy-dir {
+      position: absolute;
+      background: transparent;
+      border: none;
+      color: var(--ink-4);
+      font-size: 8px;
+      cursor: pointer;
       width: 20px;
       height: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .joy-dir:hover { color: var(--blue); }
+    .joy-u { top: 2px; left: 50%; transform: translateX(-50%); }
+    .joy-d { bottom: 2px; left: 50%; transform: translateX(-50%); }
+    .joy-l { left: 2px; top: 50%; transform: translateY(-50%); }
+    .joy-r { right: 2px; top: 50%; transform: translateY(-50%); }
+    .joy-nub {
+      width: 26px;
+      height: 26px;
       border-radius: 50%;
-      background: rgba(242, 101, 34, 0.16);
-      border: 1px solid rgba(242, 101, 34, 0.55);
-      color: #ff9c6e;
+      background: radial-gradient(circle at 35% 30%, #2B3144 0%, #141720 72%);
+      border: 1px solid var(--cad-line-hi);
+      cursor: pointer;
+      transition: border-color 110ms, transform 90ms;
+    }
+    .joy-nub:hover { border-color: var(--blue); }
+    .joy-nub:active { transform: scale(0.92); background: var(--blue-btn); }
+
+    .wheel-wrap { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+    .control-wheel {
+      width: 112px;
+      height: 112px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #0D1017 0%, #161A25 60%, #10131C 100%);
+      border: 1px solid var(--cad-line-hi);
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.04), inset 0 0 0 10px rgba(0,0,0,0.28);
+    }
+    .control-wheel:hover { border-color: #5A678B; }
+    .cw-btn {
+      position: absolute;
+      background: transparent;
+      border: none;
+      color: var(--ink-2);
+      font: 600 8px/1 var(--sans);
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      padding: 4px 5px;
+      transition: color 100ms;
+    }
+    .cw-btn:hover { color: var(--blue); }
+    .cw-u { top: 8px; left: 50%; transform: translateX(-50%); }
+    .cw-d { bottom: 7px; left: 50%; transform: translateX(-50%); }
+    .cw-l { left: 6px; top: 50%; transform: translateY(-50%); }
+    .cw-r { right: 6px; top: 50%; transform: translateY(-50%); }
+    .cw-center {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: #0E1119;
+      border: 1px solid var(--cad-line-hi);
+      color: var(--ink-1);
+      font: 600 9px/1 var(--sans);
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      transition: border-color 110ms, background 110ms;
+    }
+    .cw-center:hover { border-color: var(--blue); background: #1B2336; }
+    .cw-center:active { background: var(--blue-btn); }
+
+    .wheel-spin-row { display: flex; gap: 5px; width: 112px; }
+    .wheel-spin-row button {
+      flex: 1;
+      height: 19px;
+      background: #10131B;
+      border: 1px solid #262C3C;
+      color: var(--ink-3);
+      font: 500 9.5px/1 var(--mono);
+      cursor: pointer;
+    }
+    .wheel-spin-row button:hover { border-color: var(--blue); color: var(--ink-1); }
+
+    .bottom-rear-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .bottom-rear-row .hw-btn { width: 100%; min-width: 0; padding: 0 4px; font-size: 9.5px; }
+
+    /* Hardware Status Footer (outside the LCD — zero LCD toasts) */
+    .stage-footer {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-size: 11.5px;
+      color: var(--ink-3);
+      letter-spacing: -0.005em;
+      z-index: 2;
+    }
+    .stage-footer .status-readout {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--ink-2);
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      background: var(--sage);
+      flex-shrink: 0;
+    }
+    .stage-footer .kbd {
       font-family: var(--mono);
-      font-size: 0.7rem;
+      font-size: 10.5px;
+      color: var(--ink-3);
+      white-space: nowrap;
+    }
+    .stage-footer .kbd span { color: var(--blue); }
+
+    /* ── RIGHT: DOWNLOAD RAIL ── */
+    .rail {
+      background: var(--obsidian);
+      padding: 32px 26px 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-2);
+      letter-spacing: -0.005em;
+      margin-bottom: 14px;
+    }
+    .dot { width: 6px; height: 6px; background: var(--ink-4); }
+    .dot.sage { background: var(--sage); }
+    .dot.amber { background: var(--amber); }
+
+    .rail-title {
+      font-family: var(--display);
+      font-size: 26px;
+      font-weight: 500;
+      letter-spacing: -0.032em;
+      line-height: 1.12;
+      color: var(--ink-1);
+      margin-bottom: 10px;
+    }
+    .rail-sub {
+      font-size: 13px;
+      color: var(--ink-3);
+      line-height: 1.55;
+      letter-spacing: -0.005em;
+    }
+
+    .spec-table {
+      margin-top: 22px;
+      border-top: 1px solid var(--hairline);
+    }
+    .spec-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--hairline);
+      font-size: 12.5px;
+    }
+    .spec-row .sk { color: var(--ink-3); }
+    .spec-row .sv {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--ink-1);
+      font-variant-numeric: tabular-nums;
+    }
+    .spec-row .sv.sage { color: var(--sage); }
+    .spec-row .sv.amber { color: var(--amber); }
+
+    .cta-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .cta-primary {
+      width: 100%;
+      height: 44px;
+      background: var(--blue-btn);
+      border: 1px solid var(--blue-btn-edge);
+      color: #fff;
+      font: 500 13.5px/1 var(--sans);
+      letter-spacing: -0.01em;
+      text-decoration: none;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      flex: none;
+      gap: 8px;
+      cursor: pointer;
+      transition: background 120ms, border-color 120ms;
     }
+    .cta-primary:hover { background: var(--blue-btn-hover); border-color: var(--blue); }
 
-    .install-step p {
-      margin: 0;
-      font-size: 0.78rem;
-      line-height: 1.5;
-      color: var(--muted);
-    }
-
-    .install-step a {
-      color: #ff9c6e;
+    .cta-secondary {
+      width: 100%;
+      height: 38px;
+      background: transparent;
+      border: 1px solid var(--hairline-strong);
+      color: var(--ink-2);
+      font: 500 12.5px/1 var(--sans);
       text-decoration: none;
-      border-bottom: 1px solid rgba(242, 101, 34, 0.35);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 120ms, color 120ms, border-color 120ms;
     }
+    .cta-secondary:hover { background: var(--hover); color: var(--ink-1); border-color: var(--cad-line-hi); }
 
-    .install-step a:hover { border-bottom-color: var(--accent); }
-
-    .code-wrap {
-      position: relative;
-      background: #060709;
-      border: 1px solid #22252e;
-      border-radius: 7px;
-      padding: 9px 54px 9px 10px;
-      overflow-x: auto;
-    }
-
-    .code-wrap pre {
-      margin: 0;
+    .cli-toggle {
+      margin-top: 8px;
+      background: none;
+      border: none;
+      color: var(--ink-3);
       font-family: var(--mono);
-      font-size: 0.73rem;
-      line-height: 1.55;
-      color: #dfe3ec;
-      white-space: pre;
+      font-size: 11px;
+      cursor: pointer;
+      padding: 4px 0;
+      text-align: left;
     }
+    .cli-toggle:hover { color: var(--ink-1); }
 
-    .copy-btn {
-      position: absolute;
-      top: 6px;
-      right: 6px;
-      background: #1b1e26;
-      color: var(--muted);
-      border: 1px solid #303543;
-      border-radius: 5px;
-      padding: 3px 7px;
+    .cli-box {
+      display: none;
+      margin-top: 6px;
+      background: #050507;
+      border: 1px solid var(--hairline);
+      padding: 10px 10px 8px;
+    }
+    .cli-box.show { display: block; }
+    .cli-cmd {
       font-family: var(--mono);
-      font-size: 0.65rem;
+      font-size: 10.5px;
+      color: var(--ink-2);
+      line-height: 1.5;
+      word-break: break-all;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .cli-actions {
+      margin-top: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--ink-4);
+    }
+    .copy-mini {
+      background: #12151E;
+      border: 1px solid var(--cad-line);
+      color: var(--ink-2);
+      font-family: var(--mono);
+      font-size: 10px;
+      padding: 3px 8px;
       cursor: pointer;
     }
+    .copy-mini:hover { border-color: var(--blue); color: var(--ink-1); }
+    .copy-mini.copied { border-color: var(--sage); color: var(--sage); }
 
-    .copy-btn:hover { color: var(--text); background: #262a35; }
-    .copy-btn.copied { color: var(--green); border-color: rgba(76, 217, 139, 0.55); }
-
-    .install-foot {
+    .rail-foot {
+      margin-top: 12px;
+      font-size: 11.5px;
+      color: var(--ink-3);
+      line-height: 1.5;
+    }
+    .rail-links {
       margin-top: 12px;
       padding-top: 10px;
-      border-top: 1px solid #21242c;
+      border-top: 1px solid var(--hairline);
       display: flex;
+      justify-content: space-between;
       align-items: center;
-      justify-content: space-between;
+      font-size: 11px;
+      color: var(--ink-4);
+    }
+    .rail-links .credit-links {
+      display: inline-flex;
       gap: 10px;
-      flex-wrap: wrap;
-      font-size: 0.76rem;
-      color: var(--muted);
     }
-
-    .install-foot a {
-      color: var(--text);
+    .rail-links a {
+      color: var(--ink-3);
       text-decoration: none;
-      border-bottom: 1px solid #3c4252;
+      transition: color 120ms;
     }
+    .rail-links a:hover { color: var(--blue); }
 
-    .install-foot a:hover { border-bottom-color: var(--accent); }
-
-    /* Shortcuts & notes */
-    .footer-notes {
-      width: 100%;
-      max-width: 1000px;
-      margin-top: 12px;
-      color: var(--muted);
-      font-size: 0.8rem;
-      line-height: 1.5;
-    }
-
-    details {
-      background: rgba(24, 26, 31, 0.7);
-      border: 1px solid #23262e;
-      border-radius: 10px;
-      padding: 9px 13px;
-    }
-
-    summary {
-      cursor: pointer;
-      font-weight: 500;
-      color: var(--text);
-    }
-
-    .kbd-grid {
-      margin-top: 10px;
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-      gap: 5px 16px;
-      font-size: 0.76rem;
-    }
-
-    .kbd-item {
-      display: flex;
-      justify-content: space-between;
-      gap: 8px;
-      border-bottom: 1px solid #1e2128;
-      padding: 3px 0;
-    }
-
-    kbd {
-      font-family: var(--mono);
-      background: #23262e;
-      border: 1px solid #353a47;
-      border-radius: 4px;
-      padding: 1px 5px;
-      font-size: 0.7rem;
-      color: var(--text);
-    }
-
-    @media (max-width: 860px) {
-      .rear-deck {
-        grid-template-columns: minmax(0, 1fr);
+    /* Responsive fallback */
+    @media (max-width: 1100px) {
+      .app-window {
+        width: 100%;
+        min-height: 0;
       }
-      .controls-col {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+      .main-grid {
+        grid-template-columns: 1fr;
+        min-height: 0;
       }
-      .install-steps {
-        grid-template-columns: minmax(0, 1fr);
+      .rail {
+        order: -1;
+        padding: 24px 20px;
+        border-bottom: 1px solid var(--hairline);
+      }
+      .camera-stage {
+        border-right: none;
+        padding: 14px 12px;
       }
     }
-
-    @media (max-width: 560px) {
-      body {
-        padding: max(8px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
-      }
-      header { margin-bottom: 8px; }
-      header .subtitle { display: none; }
-      .camera-shell { padding: 8px; gap: 8px; border-radius: 12px; }
-      .top-plate { padding: 7px 8px; gap: 6px; }
-      .lcd-bezel { padding: 4px; border-radius: 8px; }
-      .controls-col {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 8px;
-      }
-      .btn-grid-4 {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-      }
-      .ctrl-group { padding: 8px; }
-      .ctrl-label span:last-child { display: none; }
-      .cam-btn { padding: 8px 3px; font-size: 0.72rem; }
-      .seg-btn { padding: 4px 5px; font-size: 0.66rem; }
-      .shutter-btn { width: 36px; height: 36px; }
-      .wheel-ring {
-        grid-template-columns: repeat(3, 46px);
-        grid-template-rows: repeat(3, 36px);
-      }
-      .status-strip { padding: 7px 8px; gap: 6px; }
+    @media (max-width: 740px) {
+      .brand-tag, .stage-header .hw-spec, .stage-footer .kbd { display: none; }
+      .body-tab { padding: 0 12px; }
     }
   </style>
 </head>
 <body>
-  <header>
-    <div>
-      <h1>VoidSony<span class="subtitle">Minimal Dark-Room Menu &amp; RAM-Only Overlay for Sony α1 II, α1 &amp; α7R V</span></h1>
+
+<canvas id="void-webgl" aria-hidden="true"></canvas>
+
+<div class="app-window">
+  <!-- TOP BAR -->
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="brand">VoidSony</div>
+      <span class="brand-tag">WASM · C99</span>
     </div>
-    <nav class="header-links" aria-label="Links">
-      <a class="install-link" href="#install">Download App / Install</a>
-      <a href="https://github.com/stefanpenner/void-sony" target="_blank" rel="noopener">GitHub &rarr;</a>
-    </nav>
-  </header>
 
-  <main class="camera-shell">
-    <!-- Top Plate -->
-    <section class="top-plate" aria-label="Sony A1 II Top Plate Controls">
-      <div class="top-cluster">
-        <div class="mini-dial" data-scroll-dial="drive" title="Drive Mode Dial (Single / Hi+ 30fps / Hi / Mid / Lo)">
-          <button type="button" data-fn="drive-ccw" aria-label="Drive dial CCW">−</button>
-          <span class="dial-lbl">Drive</span>
-          <button type="button" data-fn="drive-cw" aria-label="Drive dial CW">+</button>
-        </div>
+    <div class="body-tabs" id="bodyTabs">
+      <button type="button" class="body-tab on" data-body="a1m2">
+        <span class="body-pip sage"></span>α1 II
+      </button>
+      <button type="button" class="body-tab" data-body="a1">
+        <span class="body-pip amber"></span>α1
+      </button>
+      <button type="button" class="body-tab" data-body="a7r5">
+        <span class="body-pip amber"></span>α7R V
+      </button>
+    </div>
 
-        <div class="mini-dial" data-scroll-dial="focus" title="Focus Mode Dial (AF-S / AF-C / DMF / MF)">
-          <button type="button" data-fn="focus-ccw" aria-label="Focus dial CCW">−</button>
-          <span class="dial-lbl">Focus</span>
-          <button type="button" data-fn="focus-cw" aria-label="Focus dial CW">+</button>
-        </div>
+    <div class="topbar-right">
+      <button type="button" class="ghost-btn hidden" id="btn-flip" title="Switch camera">⇄</button>
+      <button type="button" class="ghost-btn" id="btn-cam" title="Use your laptop or phone camera inside the LCD">
+        <span class="dot-tiny"></span>Webcam
+      </button>
+      <button type="button" class="ghost-btn" id="menuMoreBtn">···</button>
+      <div class="overflow-menu" id="overflowMenu">
+        <label>
+          <span>16-bit RGBA4444 OSD</span>
+          <input type="checkbox" id="chk-4444">
+        </label>
+        <button type="button" id="btn-png">Save 640×480 PNG <span class="k">P</span></button>
+        <button type="button" id="btn-find">Search settings <span class="k">G</span></button>
+        <button type="button" id="btn-profiles">Memory profiles <span class="k">R</span></button>
+        <button type="button" id="btn-reset">Reset simulator</button>
+        <button type="button" id="btn-bug">Report a bug <span class="k">↗</span></button>
+      </div>
+    </div>
+  </div>
 
-        <div class="seg-group" id="mode-dial" role="group" aria-label="Mode Dial">
-          <button type="button" class="seg-btn" data-mode="3">P</button>
-          <button type="button" class="seg-btn" data-mode="1">A</button>
-          <button type="button" class="seg-btn" data-mode="2">S</button>
-          <button type="button" class="seg-btn active" data-mode="0">M</button>
-          <button type="button" class="seg-btn" data-mode="4" title="Memory Recall 1">1</button>
-          <button type="button" class="seg-btn" data-mode="5" title="Memory Recall 2">2</button>
-          <button type="button" class="seg-btn" data-mode="6" title="Memory Recall 3">3</button>
-          <button type="button" class="seg-btn" data-mode="7" title="Memory Recall 4">4</button>
-        </div>
+  <!-- MAIN WORKSPACE -->
+  <div class="main-grid">
+    <!-- LEFT: PRECISION CAMERA BODY + REAL WASM VOIDSONY LCD -->
+    <section class="camera-stage" id="cameraStage" aria-label="Interactive Sony Camera Emulator">
+      <div class="stage-header">
+        <span class="model-meta"><strong id="stageCode">ILCE-1M2</strong> &nbsp;·&nbsp; <span id="stageFw">Ver. 4.00</span></span>
+        <span class="hw-spec try-cue" id="stageSpec"><span class="try-dot"></span>Interactive demo — tap screen or any button</span>
+      </div>
 
-        <div class="seg-group" id="sm-switch" role="group" aria-label="Still Movie S&Q Switch">
-          <button type="button" class="seg-btn active" data-sm="0">STILL</button>
-          <button type="button" class="seg-btn" data-sm="1">MOVIE</button>
-          <button type="button" class="seg-btn" data-sm="2">S&amp;Q</button>
+      <div class="rig-scaler" id="rigScaler">
+        <div class="camera-rig" id="cameraRig">
+          <svg class="cad-underlay" id="cadUnderlay" viewBox="0 0 704 516" fill="none" xmlns="http://www.w3.org/2000/svg"></svg>
+
+          <!-- Left Shoulder Twin Stacked Dials (a1 II & a1 only) -->
+          <div class="left-dials" id="leftDials">
+            <button type="button" class="shoulder-dial drive knurled" data-fn="drive-cw" data-scroll-dial="drive" data-hint="Drive Mode Dial — Click or scroll burst speed">
+              <span class="dk">DRIVE</span><span class="dv">±</span>
+            </button>
+            <button type="button" class="shoulder-dial focus knurled" data-fn="focus-cw" data-scroll-dial="focus" data-hint="Focus Mode Dial — Click or scroll AF-C / AF-S / DMF / MF">
+              <span class="dk">FOCUS</span><span class="dv">±</span>
+            </button>
+          </div>
+
+          <!-- Right Shoulder Controls -->
+          <div class="right-deck">
+            <div class="mode-stack">
+              <button type="button" class="top-ctrl mode-dial knurled" id="modeDialBtn" data-scroll-dial="mode" data-hint="Mode Dial — Click or scroll M / A / S / P / MR 1–4">
+                <span class="dk">MODE</span><span class="dv" id="modeVal">M</span>
+              </button>
+              <button type="button" class="top-ctrl smq-dial" id="smqDialBtn" data-scroll-dial="smq" data-hint="Still / Movie / S&Q Sub-Dial — Click or scroll shooting deck">
+                <span class="dk">SUB</span><span class="dv" id="smqVal">STILL</span>
+              </button>
+            </div>
+
+            <div class="top-btn-col">
+              <button type="button" class="top-mini" id="topSlot1">C1</button>
+              <button type="button" class="top-mini" data-c="2" data-hint="C2 (Top Plate) — Capture tab">C2</button>
+            </div>
+
+            <button type="button" class="ev-dial-btn knurled" id="evDialBtn" data-fn="ev-cw" data-scroll-dial="ev" data-hint="Rear Dial R / Exposure Compensation — Click or scroll">
+              <span class="dk" id="evDialLabel">DIAL R</span>
+              <span class="dv">±EV</span>
+            </button>
+
+            <div class="shutter-wrap">
+              <div class="shutter-pair">
+                <button type="button" class="half-btn" id="btn-half" data-hint="Half-Press Shutter — Acquire AF Lock">½</button>
+                <button type="button" class="shutter-btn" id="btn-shutter" data-hint="Shutter Release — Space to capture frame">SHOT</button>
+              </div>
+              <button type="button" class="pwr-btn" id="btn-pwr" data-hint="Power Switch — Toggle camera power">● ON</button>
+            </div>
+          </div>
+
+          <!-- MAIN REAR CONTROLS + RECESSED 480x360 LIVE WASM LCD -->
+          <div class="rear-layer">
+            <div class="rear-left">
+              <div class="upper-rear-row">
+                <div class="left-evf-btns">
+                  <button type="button" class="hw-btn" data-c="3" data-hint="C3 / Protect — Video tab">C3</button>
+                  <button type="button" class="hw-btn try-halo" id="btn-menu" data-evt="9" data-hint="MENU — Toggle VoidSony Menu and Live View (M)">MENU</button>
+                </div>
+                <div class="body-engraving">SONY &nbsp;<span id="chassisBadge">α1 II</span></div>
+                <div class="right-evf-btns">
+                  <button type="button" class="hw-btn rec-hw" id="rearEvfSlot">
+                    <span class="rec-dot"></span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- RECESSED MONITOR HOUSING + LIVE 640x480 C99 WASM CANVAS -->
+              <div class="monitor-housing hinge-4axis" id="monitorHousing">
+                <div class="lcd-well">
+                  <canvas id="lcd" width="640" height="480" aria-label="VoidSony 640x480 Camera Touchscreen"></canvas>
+                  <div id="loading" class="loading-overlay">Loading hui_menu.wasm?v=3f62372e88f2…</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- REAR RIGHT THUMB CONTROLS -->
+            <div class="rear-right">
+              <div data-scroll-dial="rear">
+                <div class="rear-dial-row">
+                  <button type="button" class="dial-step knurled" data-evt="19" data-hint="Rear Dial − — Decrease value">−</button>
+                  <button type="button" class="dial-step knurled" data-evt="18" data-hint="Rear Dial + — Increase value">+</button>
+                </div>
+                <div class="dial-lbl" id="rearDialLbl">REAR DIAL L</div>
+              </div>
+
+              <div class="af-ael-row">
+                <button type="button" class="hw-btn" id="btn-afon" data-hint="AF-ON — Tracking / Half-press AF">AF-ON</button>
+                <button type="button" class="hw-btn" id="btn-ael" data-hint="AEL — Auto Exposure Lock">AEL</button>
+              </div>
+
+              <div class="joy-fn-row">
+                <div class="joystick" data-hint="Multi-Selector — Navigate tiles and press center">
+                  <button type="button" class="joy-dir joy-u" data-evt="4" aria-label="Up">▲</button>
+                  <button type="button" class="joy-dir joy-d" data-evt="5" aria-label="Down">▼</button>
+                  <button type="button" class="joy-dir joy-l" data-evt="6" aria-label="Left">◀</button>
+                  <button type="button" class="joy-dir joy-r" data-evt="7" aria-label="Right">▶</button>
+                  <button type="button" class="joy-nub" data-evt="8" title="Center OK"></button>
+                </div>
+                <button type="button" class="hw-btn" style="height:34px;min-width:48px;" data-evt="10" data-hint="Fn — Function menu (F)">Fn</button>
+              </div>
+
+              <div class="wheel-wrap">
+                <div class="control-wheel" data-scroll-dial="front" data-hint="Control Wheel — Scroll to adjust · Click DISP, DRV, ISO, EV, or OK">
+                  <button type="button" class="cw-btn cw-u" data-wheel="0">DISP</button>
+                  <button type="button" class="cw-btn cw-l" data-wheel="3">DRV</button>
+                  <button type="button" class="cw-btn cw-r" data-wheel="1">ISO</button>
+                  <button type="button" class="cw-btn cw-d" data-wheel="2">EV</button>
+                  <button type="button" class="cw-center" data-evt="8">OK</button>
+                </div>
+                <div class="wheel-spin-row">
+                  <button type="button" data-evt="17" title="Control wheel CCW">⟲</button>
+                  <button type="button" data-evt="16" title="Control wheel CW">⟳</button>
+                </div>
+              </div>
+
+              <div class="bottom-rear-row">
+                <button type="button" class="hw-btn" id="btn-play" data-hint="Playback — Review captured shots (V)">▶</button>
+                <button type="button" class="hw-btn" id="btn-c4" data-hint="C4 / 🗑 — System tab in Live View, Back / Delete in Menu & Playback">C4 🗑</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- a1 II Exclusive Front-Grip C5 Speed Boost -->
+          <button type="button" class="c5-tab" id="c5Tab" data-c="5" data-hint="C5 (α1 II Front Button) — Continuous Shooting Speed Boost">
+            <span class="tag">C5</span> FRONT SPEED BOOST
+          </button>
+
+          <!-- Front Grip Command Dial (All 3 bodies) -->
+          <div class="front-dial-tab" data-scroll-dial="front" data-hint="Front Command Dial — Click or scroll primary value ([ / ])">
+            <span>FRONT DIAL</span>
+            <button type="button" data-evt="17" aria-label="Front dial CCW">−</button>
+            <button type="button" data-evt="16" aria-label="Front dial CW">+</button>
+          </div>
         </div>
       </div>
 
-      <div class="top-cluster">
-        <button type="button" class="c-pill" data-c="1" title="C1 — Focus tab">C1</button>
-        <button type="button" class="c-pill" data-c="2" title="C2 — Capture tab">C2</button>
-        <button type="button" class="c-pill c5" data-c="5" title="Front C5 — Speed Boost">C5</button>
-
-        <button type="button" class="rec-btn" id="btn-rec" title="Movie Record button">
-          <span class="dot"></span>REC
-        </button>
-
-        <div class="shutter-wrap" title="2-stage Shutter Release (Space = Capture)">
-          <button type="button" class="half-btn" id="btn-half" title="Half-press Shutter (AF Lock)">AF½</button>
-          <button type="button" class="shutter-btn" id="btn-shutter" aria-label="Shutter Release">SHOT</button>
-        </div>
-
-        <button type="button" class="pwr-btn on" id="btn-pwr" title="Power ON / OFF">
-          <span class="led"></span>PWR
-        </button>
+      <div class="stage-footer">
+        <span class="status-readout">
+          <span class="status-dot" id="status-dot"></span>
+          <span id="log-text">Ready — click the camera screen or any hardware control</span>
+        </span>
+        <span class="kbd"><span>Scroll</span> dials &nbsp;·&nbsp; <span>M</span> Menu &nbsp;·&nbsp; <span>Space</span> Shutter</span>
       </div>
+
+      <video id="cam-video" playsinline muted autoplay style="position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:-9999px;top:0"></video>
     </section>
 
-    <!-- Main Rear Deck -->
-    <div class="rear-deck">
-      <section class="screen-col">
-        <div class="lcd-bezel">
-          <canvas id="lcd" width="640" height="480" aria-label="Sony A1 II 640x480 Touchscreen"></canvas>
-          <div id="loading" class="loading-overlay">Loading hui_menu.wasm?v=57b2d966579e…</div>
-        </div>
+    <!-- RIGHT: DOWNLOAD RAIL -->
+    <aside class="rail" id="downloadRail" aria-label="Download VoidSony"></aside>
+  </div>
+</div>
 
-        <div class="status-strip">
-          <div class="log-readout" title="Simulated camera backend output">
-            <span class="log-dot" id="status-dot"></span>
-            <span class="fsm-pill" id="fsm-pill" title="Live state from TLC-verified hui_fsm_gen.h">GRID</span>
-            <span><strong id="log-text">Ready — tap screen or camera buttons</strong></span>
-          </div>
-          <div class="status-tools">
-            <button type="button" class="mini-btn cam-off" id="btn-cam" title="Use your computer or phone camera for Live View">📷 Live Cam</button>
-            <button type="button" class="mini-btn hidden" id="btn-flip" title="Switch camera">⇄</button>
-            <label class="toggle-label" title="Simulate the A1 II 16-bit RGBA4444 hardware OSD quantization">
-              <input type="checkbox" id="chk-4444">
-              16-bit OSD
-            </label>
-            <button type="button" class="mini-btn" id="btn-png">PNG</button>
-          </div>
-        </div>
-        <video id="cam-video" playsinline muted autoplay style="position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:-9999px;top:0"></video>
-      </section>
+<script>
+  /* ── Whisper-Subtle Procedural WebGL Obsidian Darkroom Backdrop (Zero Graphic Clutter) ── */
+  (() => {
+    const glCanvas = document.getElementById("void-webgl");
+    if (!glCanvas) return;
+    const gl = glCanvas.getContext("webgl", { alpha: false, antialias: false, powerPreference: "low-power" });
+    if (!gl) return;
 
-      <aside class="controls-col" aria-label="Sony A1 II Rear Plate Controls">
-        <div class="ctrl-group">
-          <div class="ctrl-label"><span>Rear Upper</span><span>M · AF · AE</span></div>
-          <div class="btn-grid-4">
-            <button type="button" class="cam-btn primary" data-evt="9">MENU<span class="sub">M</span></button>
-            <button type="button" class="cam-btn" data-c="3">C3<span class="sub">Video</span></button>
-            <button type="button" class="cam-btn" id="btn-afon">AF-ON<span class="sub">Track</span></button>
-            <button type="button" class="cam-btn" id="btn-ael">AEL<span class="sub">Lock</span></button>
-          </div>
-        </div>
+    const vsSrc = `
+      attribute vec2 aPos;
+      varying vec2 vUv;
+      void main() {
+        vUv = aPos * 0.5 + 0.5;
+        gl_Position = vec4(aPos, 0.0, 1.0);
+      }
+    `;
 
-        <div class="ctrl-group">
-          <div class="ctrl-label"><span>Command Dials</span><span>Scroll / [ ]</span></div>
-          <div class="dial-row" data-scroll-dial="front">
-            <button type="button" class="cam-btn" data-evt="17" aria-label="Front dial CCW">−</button>
-            <div class="dial-name">Front Dial</div>
-            <button type="button" class="cam-btn" data-evt="16" aria-label="Front dial CW">+</button>
-          </div>
-          <div class="dial-row" data-scroll-dial="rear">
-            <button type="button" class="cam-btn" data-evt="19" aria-label="Rear dial L CCW">−</button>
-            <div class="dial-name">Rear Dial L</div>
-            <button type="button" class="cam-btn" data-evt="18" aria-label="Rear dial L CW">+</button>
-          </div>
-          <div class="dial-row" data-scroll-dial="ev">
-            <button type="button" class="cam-btn" data-fn="ev-ccw" aria-label="EV dial minus">−</button>
-            <div class="dial-name">±EV Dial</div>
-            <button type="button" class="cam-btn" data-fn="ev-cw" aria-label="EV dial plus">+</button>
-          </div>
-          <div class="dial-row" data-scroll-dial="iso">
-            <button type="button" class="cam-btn" data-fn="iso-ccw" aria-label="Rear dial R ISO minus">−</button>
-            <div class="dial-name">Rear R (ISO)</div>
-            <button type="button" class="cam-btn" data-fn="iso-cw" aria-label="Rear dial R ISO plus">+</button>
-          </div>
-        </div>
+    const fsSrc = `
+      precision mediump float;
+      varying vec2 vUv;
+      uniform vec2 uRes;
+      uniform vec2 uMouse;
+      uniform float uTime;
 
-        <div class="ctrl-group">
-          <div class="ctrl-label"><span>Control Wheel</span><span>Arrows / OK</span></div>
-          <div class="wheel-wrap">
-            <button type="button" class="cam-btn wheel-spin" data-evt="17" title="Spin control wheel CCW" aria-label="Wheel CCW">↺</button>
-            <div class="wheel-ring">
-              <button type="button" class="cam-btn w-up"    data-wheel="0">▲<span class="sub">DISP</span></button>
-              <button type="button" class="cam-btn w-left"  data-wheel="3">◀<span class="sub">DRV</span></button>
-              <button type="button" class="cam-btn w-ok ok-btn" data-evt="8">OK</button>
-              <button type="button" class="cam-btn w-right" data-wheel="1">▶<span class="sub">ISO</span></button>
-              <button type="button" class="cam-btn w-down"  data-wheel="2">▼<span class="sub">EV</span></button>
-            </div>
-            <button type="button" class="cam-btn wheel-spin" data-evt="16" title="Spin control wheel CW" aria-label="Wheel CW">↻</button>
-          </div>
-        </div>
-
-        <div class="ctrl-group">
-          <div class="ctrl-label"><span>Rear Lower</span><span>Fn · Play · Trash</span></div>
-          <div class="btn-grid-4">
-            <button type="button" class="cam-btn" data-evt="10">Fn<span class="sub">F</span></button>
-            <button type="button" class="cam-btn" id="btn-play">▶ PLAY<span class="sub">Review</span></button>
-            <button type="button" class="cam-btn" data-evt="11">🗑 BACK<span class="sub">Esc</span></button>
-            <button type="button" class="cam-btn" data-c="4">C4<span class="sub">System</span></button>
-          </div>
-        </div>
-      </aside>
-    </div>
-  </main>
-
-  <section class="install-card" id="install" aria-label="Run VoidSony on Sony BIONZ XR cameras">
-    <div class="install-head">
-      <h2>Run VoidSony on Your Sony Camera</h2>
-      <div class="install-badges">
-        <span class="badge warn">α1 II · α1 · α7R V (Ver. 4.00)</span>
-        <span class="badge safe">RAM-Only · Zero Flash Writes</span>
-        <span class="badge safe">Battery Pull = 100% Stock</span>
-      </div>
-    </div>
-    <p class="install-lead">
-      This isn't a mockup — the exact C99 menu you just tapped above runs natively on Sony BIONZ XR cameras. VoidSony loads strictly into temporary camera RAM over USB, never modifies flash or settings, and vanishes completely after a 10-second battery pull.
-    </p>
-
-    <div class="bodies-grid">
-      <div class="body-pill">
-        <div class="body-pill-top">
-          <span>Sony α1 II</span>
-          <span class="badge safe">Verified on HW</span>
-        </div>
-        <div class="body-pill-meta">ILCE-1M2 · Ver. 4.00 · --body a1m2_400</div>
-      </div>
-      <div class="body-pill">
-        <div class="body-pill-top">
-          <span>Sony α1</span>
-          <span class="badge emu">Emulated · Test Ready</span>
-        </div>
-        <div class="body-pill-meta">ILCE-1 · Ver. 4.00 · --body a1_400</div>
-      </div>
-      <div class="body-pill">
-        <div class="body-pill-top">
-          <span>Sony α7R V</span>
-          <span class="badge emu">Emulated · Test Ready</span>
-        </div>
-        <div class="body-pill-meta">ILCE-7RM5 · Ver. 4.00 · --body a7r5_400</div>
-      </div>
-    </div>
-
-    <div class="desktop-banner">
-      <div class="desktop-banner-copy">
-        <h3>VoidSony Desktop App (Native macOS &amp; Windows)</h3>
-        <p>
-          Try the live C99 emulator and install to your α1 II, α1, or α7R V in one native Rust app (AppKit on macOS, Win32 on Windows — zero Electron/WebView). Includes automatic updates via <strong>Sparkle</strong> on macOS.
-        </p>
-      </div>
-      <div class="desktop-ctas">
-        <a class="cta-btn primary" href="https://github.com/stefanpenner/void-sony/releases/latest" target="_blank" rel="noopener">Download for macOS (.dmg)</a>
-        <a class="cta-btn" href="https://github.com/stefanpenner/void-sony/releases/latest" target="_blank" rel="noopener">Download for Windows (.zip)</a>
-      </div>
-    </div>
-
-    <ol class="install-steps">
-      <li class="install-step">
-        <div class="step-title"><span class="step-num">1</span>Or use the CLI</div>
-        <p>
-          Downloads a prebuilt, SHA-256-verified standalone multi-body binary (macOS &amp; Linux — no Rust or Python needed):
-        </p>
-        <div class="code-wrap">
-          <button type="button" class="copy-btn">Copy</button>
-          <pre><code>curl -fsSL https://iamstef.net/void-sony/install.sh | sh</code></pre>
-        </div>
-        <div class="install-note">
-          Windows PowerShell: <code>irm https://iamstef.net/void-sony/install.ps1 | iex</code> ·
-          Preview all bodies offline: <code>voidsony install --body all --dry-run</code>.
-        </div>
-      </li>
-      <li class="install-step">
-        <div class="step-title"><span class="step-num">2</span>Connect your camera</div>
-        <p>
-          Confirm <strong>Ver. 4.00</strong> in <em>Setup &rarr; Version</em>. Switch to <strong>STILL</strong> (P/A/S/M), set <strong>USB Connection Mode &rarr; Mass Storage (MSC)</strong>, and connect USB-C.
-        </p>
-        <div class="install-note">macOS asks for admin authorization to release Apple's Mass Storage driver. On Windows, bind the camera to <code>libusb-win32</code> with Zadig.</div>
-      </li>
-      <li class="install-step">
-        <div class="step-title"><span class="step-num">3</span>Check &amp; Load into RAM</div>
-        <div class="code-wrap">
-          <button type="button" class="copy-btn">Copy</button>
-          <pre><code>voidsony check --body a1     # read-only check first
-voidsony install --body a1   # load into RAM
-voidsony revert --body a1    # back to stock</code></pre>
-        </div>
-        <p>
-          Unplug USB when done. <strong>Short-press MENU</strong> for VoidSony; <strong>long-press MENU</strong> anytime for Sony's stock menu.
-        </p>
-        <div class="install-note">Aliases: <code>a1ii</code>, <code>a1</code>, <code>a7rv</code> — or omit <code>--body</code> to auto-detect over USB.</div>
-      </li>
-    </ol>
-    <div class="install-foot">
-      <span>Experimental, open-source, and unaffiliated with Sony or Hasselblad. Pull the battery for 10 s anytime to return to stock.</span>
-      <a href="https://github.com/stefanpenner/void-sony/blob/main/x2d_menu/docs/MULTI_BODY_GUIDE.md" target="_blank" rel="noopener">Multi-body tester &amp; safety guide &rarr;</a>
-    </div>
-  </section>
-
-  <section class="footer-notes">
-    <details>
-      <summary>Keyboard shortcuts &amp; button notes</summary>
-      <div class="kbd-grid">
-        <div class="kbd-item"><span>Touch / Drag sliders &amp; WB pad</span><span><kbd>Click</kbd> / <kbd>Drag</kbd></span></div>
-        <div class="kbd-item"><span>Shutter release</span><span><kbd>Space</kbd></span></div>
-        <div class="kbd-item"><span>Toggle Menu / Live View</span><span><kbd>M</kbd></span></div>
-        <div class="kbd-item"><span>Back / Trash unwind</span><span><kbd>Esc</kbd> / <kbd>Backspace</kbd></span></div>
-        <div class="kbd-item"><span>D-pad / OK</span><span><kbd>Arrows</kbd> / <kbd>Enter</kbd></span></div>
-        <div class="kbd-item"><span>Front / Rear L Dial</span><span><kbd>[</kbd><kbd>]</kbd> / <kbd>-</kbd><kbd>=</kbd></span></div>
-        <div class="kbd-item"><span>Scroll over screen</span><span>Front (<kbd>Shift</kbd>=Rear L)</span></div>
-        <div class="kbd-item"><span>Jump to tabs 1–5</span><span><kbd>1</kbd>–<kbd>5</kbd></span></div>
-        <div class="kbd-item"><span>DISP / Fn / Playback</span><span><kbd>I</kbd> / <kbd>F</kbd> / <kbd>V</kbd></span></div>
-        <div class="kbd-item"><span>Live View Quick-Edit</span><span><kbd>S</kbd> <kbd>A</kbd> <kbd>E</kbd> <kbd>W</kbd></span></div>
-        <div class="kbd-item"><span>Find / Profiles</span><span><kbd>G</kbd> / <kbd>R</kbd></span></div>
-        <div class="kbd-item"><span>Save 640×480 PNG</span><span><kbd>P</kbd></span></div>
-      </div>
-    </details>
-  </section>
-
-  <script>
-    (async () => {
-      const EVT = {
-        UP: 4, DOWN: 5, LEFT: 6, RIGHT: 7, CENTER: 8,
-        MENU: 9, FN: 10, TRASH: 11,
-        FRONT_CW: 16, FRONT_CCW: 17, REAR_CW: 18, REAR_CCW: 19,
-        DISP: 20, SPEED_S: 21, SPEED_A: 22, SPEED_E: 23, SPEED_W: 24
-      };
-
-      const canvas = document.getElementById("lcd");
-      const ctx = canvas.getContext("2d", { alpha: false });
-      const loadingEl = document.getElementById("loading");
-      const logEl = document.getElementById("log-text");
-      const fsmPill = document.getElementById("fsm-pill");
-      const statusDot = document.getElementById("status-dot");
-      const chk4444 = document.getElementById("chk-4444");
-      const btnPng = document.getElementById("btn-png");
-      const btnRec = document.getElementById("btn-rec");
-      const btnPwr = document.getElementById("btn-pwr");
-      const btnAel = document.getElementById("btn-ael");
-      const btnPlay = document.getElementById("btn-play");
-      const btnCam = document.getElementById("btn-cam");
-      const btnFlip = document.getElementById("btn-flip");
-      const camVideo = document.getElementById("cam-video");
-
-      let wasm;
-      try {
-        const resp = await fetch("./hui_menu.wasm?v=57b2d966579e", { cache: "no-cache" });
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        const bytes = await resp.arrayBuffer();
-        const mod = await WebAssembly.instantiate(bytes, {});
-        wasm = mod.instance.exports;
-      } catch (err) {
-        loadingEl.textContent = `Failed to load hui_menu.wasm?v=57b2d966579e (${err.message}). Serve this folder over HTTP.`;
-        return;
+      float hash(vec2 p) {
+        p = fract(p * vec2(127.1, 311.7));
+        p += dot(p, p + 34.23);
+        return fract(p.x * p.y);
       }
 
-      wasm.hui_web_init();
-      const width = wasm.hui_web_width();
-      const height = wasm.hui_web_height();
-      canvas.width = width;
-      canvas.height = height;
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+          mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+          u.y
+        );
+      }
 
-      const fbPtr = wasm.hui_web_fb_ptr();
-      const camFbPtr = wasm.hui_web_cam_fb_ptr();
-      const logPtr = wasm.hui_web_last_log_ptr();
-      let lastLogSeq = 0;
-
-      // Offscreen 640x480 scratch canvas for 4:3 cover-crop browser camera capture
-      const scratchCanvas = document.createElement("canvas");
-      scratchCanvas.width = width;
-      scratchCanvas.height = height;
-      const scratchCtx = scratchCanvas.getContext("2d", { willReadFrequently: true });
-      let camStream = null;
-      let camFacing = "environment"; // rear camera first on phones
-      let camDevices = [];
-      let camDeviceIdx = -1;
-      let camAutoTried = false;
-      const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-
-      function stopCamera() {
-        if (camStream) {
-          camStream.getTracks().forEach((t) => t.stop());
-          camStream = null;
+      float fbm(vec2 p) {
+        float v = 0.0;
+        float a = 0.5;
+        for (int i = 0; i < 3; i++) {
+          v += a * noise(p);
+          p = p * 2.02 + vec2(13.1, 7.7);
+          a *= 0.5;
         }
-        camVideo.srcObject = null;
-        wasm.hui_web_set_live_cam(0);
-        btnCam.classList.remove("cam-on");
-        btnCam.classList.add("cam-off");
-        btnCam.textContent = "📷 Live Cam";
-        btnFlip.classList.add("hidden");
-        logEl.textContent = "Live camera off (simulated backdrop)";
-        present();
+        return v;
       }
 
-      function waitForVideoFrame(timeoutMs = 1500) {
-        return new Promise((resolve) => {
-          const start = performance.now();
-          function check() {
-            if (camStream && camVideo.readyState >= 2 && camVideo.videoWidth > 0) {
-              resolve(true);
-              return;
-            }
-            if (!camStream || performance.now() - start >= timeoutMs) {
-              resolve(false);
-              return;
-            }
-            requestAnimationFrame(check);
+      void main() {
+        vec2 uv = vUv;
+        float aspect = uRes.x / max(uRes.y, 1.0);
+        vec2 p = vec2((uv.x - 0.5) * aspect, uv.y - 0.5);
+
+        // Near-solid obsidian darkroom base (#030406)
+        vec3 col = vec3(0.011, 0.013, 0.020);
+
+        // Ultra-slow, whisper-faint studio light falloff (felt more than seen)
+        vec2 drift1 = vec2(sin(uTime * 0.08) * 0.22, cos(uTime * 0.06) * 0.14);
+        vec2 drift2 = vec2(cos(uTime * 0.05) * 0.28, sin(uTime * 0.07) * 0.18);
+        float mist = fbm(p * 1.35 + drift1 * 0.45);
+        float dome = exp(-dot(p - vec2(0.0, 0.18) + drift2 * 0.25, p - vec2(0.0, 0.18) + drift2 * 0.25) * 1.4);
+
+        // Cold desaturated slate-indigo atmosphere (~4-6% max lift over solid void black)
+        col += vec3(0.032, 0.048, 0.082) * dome * (0.65 + 0.55 * mist);
+        col += vec3(0.018, 0.030, 0.042) * smoothstep(0.35, 0.85, mist) * 0.45;
+
+        // Barely perceptible mouse-reactive matte studio reflection
+        vec2 mp = vec2((uv.x - uMouse.x) * aspect, uv.y - uMouse.y);
+        float sheen = exp(-dot(mp, mp) * 5.2);
+        col += vec3(0.045, 0.068, 0.115) * sheen * 0.48;
+
+        // Calm outer vignette + subtle anti-banding 35mm darkroom grain
+        float vig = 1.0 - smoothstep(0.45, 1.35, length(p)) * 0.45;
+        col *= vig;
+        float grain = (hash(gl_FragCoord.xy + fract(uTime * 0.1) * 31.0) - 0.5) * 0.0075;
+        col = max(col + grain, 0.0);
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `;
+
+    function compile(type, src) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      return gl.getShaderParameter(sh, gl.COMPILE_STATUS) ? sh : null;
+    }
+
+    const vs = compile(gl.VERTEX_SHADER, vsSrc);
+    const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+    if (!vs || !fs) return;
+
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
+    gl.useProgram(prog);
+
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const aPos = gl.getAttribLocation(prog, "aPos");
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+    const uRes = gl.getUniformLocation(prog, "uRes");
+    const uMouse = gl.getUniformLocation(prog, "uMouse");
+    const uTime = gl.getUniformLocation(prog, "uTime");
+
+    let targetMx = 0.5, targetMy = 0.5, mx = 0.5, my = 0.5;
+    window.addEventListener("pointermove", (e) => {
+      targetMx = e.clientX / Math.max(window.innerWidth, 1);
+      targetMy = 1.0 - e.clientY / Math.max(window.innerHeight, 1);
+    }, { passive: true });
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+      const w = Math.max(1, Math.floor(window.innerWidth * dpr));
+      const h = Math.max(1, Math.floor(window.innerHeight * dpr));
+      if (glCanvas.width !== w || glCanvas.height !== h) {
+        glCanvas.width = w;
+        glCanvas.height = h;
+        gl.viewport(0, 0, w, h);
+      }
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const t0 = performance.now();
+
+    function draw(now) {
+      resize();
+      mx += (targetMx - mx) * 0.03;
+      my += (targetMy - my) * 0.03;
+      const elapsed = reducedMotion ? 0.0 : (now - t0) * 0.001;
+      gl.uniform2f(uRes, glCanvas.width, glCanvas.height);
+      gl.uniform2f(uMouse, reducedMotion ? 0.5 : mx, reducedMotion ? 0.5 : my);
+      gl.uniform1f(uTime, elapsed);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+
+    function loop(now) {
+      if (!document.hidden) draw(now);
+      if (!reducedMotion) requestAnimationFrame(loop);
+    }
+    draw(performance.now());
+    if (!reducedMotion) requestAnimationFrame(loop);
+  })();
+
+  (async () => {
+    const EVT = {
+      UP: 4, DOWN: 5, LEFT: 6, RIGHT: 7, CENTER: 8,
+      MENU: 9, FN: 10, TRASH: 11,
+      FRONT_CW: 16, FRONT_CCW: 17, REAR_CW: 18, REAR_CCW: 19,
+      DISP: 20, SPEED_S: 21, SPEED_A: 22, SPEED_E: 23, SPEED_W: 24
+    };
+
+    const BODIES = {
+      a1m2: {
+        name: "Sony α1 II",
+        short: "α1 II",
+        code: "ILCE-1M2",
+        fw: "Ver. 4.00",
+        spec: "50 MP · 4-axis monitor",
+        verified: true,
+        hasLeftDials: true,
+        hasSmq: true,
+        recOnRear: true,
+        hasC5: true,
+        hinge: "4axis",
+        evMarked: false
+      },
+      a1: {
+        name: "Sony α1",
+        short: "α1",
+        code: "ILCE-1",
+        fw: "Ver. 4.00",
+        spec: "50 MP · Tilt monitor",
+        verified: false,
+        hasLeftDials: true,
+        hasSmq: false,
+        recOnRear: true,
+        hasC5: false,
+        hinge: "tilt",
+        evMarked: true
+      },
+      a7r5: {
+        name: "Sony α7R V",
+        short: "α7R V",
+        code: "ILCE-7RM5",
+        fw: "Ver. 4.00",
+        spec: "61 MP · 4-axis monitor",
+        verified: false,
+        hasLeftDials: false,
+        hasSmq: true,
+        recOnRear: false,
+        hasC5: false,
+        hinge: "4axis",
+        evMarked: false
+      }
+    };
+
+    const RELEASE_URL = "https://github.com/stefanpenner/void-sony/releases/latest";
+    const isWindows = /Win/i.test(navigator.platform || navigator.userAgent);
+    const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+
+    let currentBody = "a1m2";
+    let cliOpen = false;
+    let isRecording = false;
+    let isPowerOn = true;
+    let modeDialPos = 0;
+    let hasInteracted = false;
+
+    function dismissTryCue() {
+      if (hasInteracted) return;
+      hasInteracted = true;
+      const specEl = document.getElementById("stageSpec");
+      if (specEl) {
+        specEl.classList.remove("try-cue");
+        specEl.textContent = BODIES[currentBody].spec;
+      }
+      const mBtn = document.getElementById("btn-menu");
+      if (mBtn) mBtn.classList.remove("try-halo");
+    }
+
+    const canvas = document.getElementById("lcd");
+    const ctx = canvas.getContext("2d", { alpha: false });
+    const loadingEl = document.getElementById("loading");
+    const logEl = document.getElementById("log-text");
+    const statusDot = document.getElementById("status-dot");
+    const btnPwr = document.getElementById("btn-pwr");
+    const btnAel = document.getElementById("btn-ael");
+    const btnPlay = document.getElementById("btn-play");
+    const btnCam = document.getElementById("btn-cam");
+    const btnFlip = document.getElementById("btn-flip");
+    const chk4444 = document.getElementById("chk-4444");
+    const camVideo = document.getElementById("cam-video");
+
+    /* ── Responsive scaling for the 704x474 precision camera rig ── */
+    function fitRig() {
+      const scaler = document.getElementById("rigScaler");
+      const rig = document.getElementById("cameraRig");
+      const availW = scaler.clientWidth;
+      if (availW > 0 && availW < 704) {
+        const s = availW / 704;
+        rig.style.transform = `scale(${s})`;
+        scaler.style.height = `${Math.ceil(516 * s)}px`;
+      } else {
+        rig.style.transform = "";
+        scaler.style.height = "";
+      }
+    }
+    window.addEventListener("resize", fitRig);
+
+    /* ── Precision 1px CAD Blueprint Underlay per Sony Body ── */
+    function renderCadSvg(b) {
+      const svg = document.getElementById("cadUnderlay");
+      const outer = `M 20 88 L 32 72 L 208 72 L 226 12 L 240 6 L 350 6 L 364 12 L 382 72 L 672 72 L 688 88 L 688 480 L 674 494 L 34 494 L 20 480 Z`;
+      const grip = b.code === "ILCE-1"
+        ? `M 526 78 L 670 78 L 682 90 L 682 476 L 670 488 L 526 488`
+        : `M 526 78 L 668 78 L 682 92 L 682 158 L 676 170 L 676 476 L 666 488 L 526 488`;
+
+      const cleanShoulder = !b.hasLeftDials
+        ? `<line x1="46" y1="68" x2="186" y2="68" stroke="#242A3B" stroke-width="1"/>
+           <line x1="46" y1="64" x2="116" y2="64" stroke="#1C202F" stroke-width="1"/>`
+        : "";
+
+      const c5Leader = b.hasC5
+        ? `<line x1="46" y1="494" x2="46" y2="497" stroke="#547CC4" stroke-width="1"/>`
+        : "";
+
+      const ledColor = !isPowerOn ? "#262B3A" : isRecording ? "#E5484D" : "#6ECFB0";
+
+      svg.innerHTML = `
+        <defs>
+          <linearGradient id="bodyFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#11141E"/>
+            <stop offset="100%" stop-color="#090B10"/>
+          </linearGradient>
+          <radialGradient id="evfGrad" cx="38%" cy="35%" r="70%">
+            <stop offset="0%" stop-color="#2B426E"/>
+            <stop offset="60%" stop-color="#0C111F"/>
+            <stop offset="100%" stop-color="#040508"/>
+          </radialGradient>
+        </defs>
+        <!-- Strap Lugs -->
+        <path d="M 20 114 L 12 118 L 12 138 L 20 142" stroke="#2E3549" stroke-width="1" fill="#0B0D13"/>
+        <path d="M 688 114 L 696 118 L 696 138 L 688 142" stroke="#2E3549" stroke-width="1" fill="#0B0D13"/>
+        <!-- Main magnesium body contour -->
+        <path d="${outer}" fill="url(#bodyFill)" stroke="#31384D" stroke-width="1.2"/>
+        <!-- Inner perimeter machining seam -->
+        <path d="M 25 90 L 36 77 L 670 77 L 683 90 L 683 477 L 671 489 L 37 489 L 25 477 Z" stroke="#1A1E2B" stroke-width="1"/>
+        <!-- Sculpted right grip contour -->
+        <path d="${grip}" stroke="#222839" stroke-width="1" fill="rgba(255,255,255,0.012)"/>
+        ${cleanShoulder}
+        <!-- Hot shoe + pins -->
+        <rect x="262" y="13" width="66" height="7" fill="#161A25" stroke="#363D54" stroke-width="1"/>
+        <line x1="272" y1="13" x2="272" y2="20" stroke="#293044" stroke-width="1"/>
+        <line x1="318" y1="13" x2="318" y2="20" stroke="#293044" stroke-width="1"/>
+        <line x1="286" y1="16" x2="304" y2="16" stroke="#47516D" stroke-width="1"/>
+        <!-- EVF Eyecup -->
+        <path d="M 254 27 L 336 27 L 340 31 L 340 67 L 336 71 L 254 71 L 250 67 L 250 31 Z" fill="#06070B" stroke="#31384D" stroke-width="1"/>
+        <rect x="267" y="35" width="56" height="28" fill="#0A0E18" stroke="#252C3F" stroke-width="1"/>
+        <rect x="274" y="40" width="42" height="18" fill="url(#evfGrad)" stroke="#303E5E" stroke-width="1"/>
+        <rect x="288" y="29" width="14" height="3" fill="#1F2536"/>
+        <rect x="340" y="41" width="5" height="16" fill="#141824" stroke="#2C3245" stroke-width="1"/>
+        <!-- Subtle top deck machined bevel highlight -->
+        <line x1="36" y1="73" x2="668" y2="73" stroke="rgba(255,255,255,0.07)" stroke-width="1"/>
+        <!-- Left I/O port seam & bottom seam -->
+        <line x1="28" y1="160" x2="28" y2="458" stroke="#191D29" stroke-width="1"/>
+        <line x1="34" y1="488" x2="672" y2="488" stroke="#181C28" stroke-width="1"/>
+        <!-- Status / Access LED -->
+        <circle cx="672" cy="472" r="2.2" fill="${ledColor}"/>
+        ${c5Leader}
+      `;
+    }
+
+    function renderDownloadRail() {
+      const rail = document.getElementById("downloadRail");
+      const b = BODIES[currentBody];
+      const primaryLabel = isWindows ? "Download for Windows (.zip)" : "Download for macOS (.dmg)";
+      const secondaryLabel = isWindows ? "Download for macOS (.dmg)" : "Download for Windows (.zip)";
+      const cliCmd = isWindows
+        ? "irm https://iamstef.net/void-sony/install.ps1 | iex"
+        : "curl -fsSL https://iamstef.net/void-sony/install.sh | sh";
+
+      rail.innerHTML = `
+        <div>
+          <div class="eyebrow">
+            <span class="dot ${b.verified ? "sage" : "amber"}"></span>
+            ${b.verified ? "Hardware verified" : "Emulated · Test ready"}
+          </div>
+          <div class="rail-title">VoidSony for ${b.short}</div>
+          <div class="rail-sub">
+            A minimal dark-room menu replacement for Sony Alpha cameras. Try the live C99 camera interface, then load it into camera RAM over USB — zero flash writes.
+          </div>
+          <div class="spec-table">
+            <div class="spec-row"><span class="sk">Model</span><span class="sv">${b.code}</span></div>
+            <div class="spec-row"><span class="sk">Firmware</span><span class="sv">${b.fw}</span></div>
+            <div class="spec-row"><span class="sk">Status</span><span class="sv ${b.verified ? "sage" : "amber"}">${b.verified ? "Verified on hardware" : "Emulated"}</span></div>
+            <div class="spec-row"><span class="sk">Install</span><span class="sv">RAM only · 10 s pull = stock</span></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="cta-stack">
+            <a class="cta-primary" href="${RELEASE_URL}" target="_blank" rel="noopener">${primaryLabel}</a>
+            <a class="cta-secondary" href="${RELEASE_URL}" target="_blank" rel="noopener">${secondaryLabel}</a>
+            <button type="button" class="mobile-try-btn" id="mobileTryBtn">Try live emulator ↓</button>
+          </div>
+
+          <button type="button" class="cli-toggle" id="cliToggleBtn">${cliOpen ? "CLI install ▾" : "CLI install ▸"}</button>
+          <div class="cli-box ${cliOpen ? "show" : ""}" id="cliBox">
+            <div class="cli-cmd" id="cliCmdText">${cliCmd}</div>
+            <div class="cli-actions">
+              <span>${isWindows ? "PowerShell" : "macOS / Linux"}</span>
+              <button type="button" class="copy-mini" id="copyCliBtn">Copy</button>
+            </div>
+          </div>
+
+          <div class="rail-foot">
+            Open-source &amp; unaffiliated with Sony.
+            <a href="https://github.com/stefanpenner/void-sony/blob/main/x2d_menu/docs/MULTI_BODY_GUIDE.md" target="_blank" rel="noopener" style="color:var(--ink-2);text-decoration:none;border-bottom:1px solid var(--hairline-strong);">Safety guide</a>
+            &nbsp;·&nbsp;
+            <a href="https://github.com/stefanpenner/void-sony/issues/new?labels=bug&amp;title=%5BWeb%5D%20" target="_blank" rel="noopener" style="color:var(--ink-2);text-decoration:none;border-bottom:1px solid var(--hairline-strong);">Report bug</a>
+          </div>
+          <div class="rail-links">
+            <span>@stefanpenner</span>
+            <span class="credit-links">
+              <a href="https://github.com/stefanpenner/void-sony" target="_blank" rel="noopener">GitHub</a>
+              <a href="https://twitter.com/stefanpenner" target="_blank" rel="noopener">Twitter</a>
+              <a href="https://instagram.com/stefanpenner" target="_blank" rel="noopener">Instagram</a>
+            </span>
+          </div>
+        </div>
+      `;
+
+      document.getElementById("cliToggleBtn").addEventListener("click", () => {
+        cliOpen = !cliOpen;
+        renderDownloadRail();
+      });
+      const mobileTry = document.getElementById("mobileTryBtn");
+      if (mobileTry) {
+        mobileTry.addEventListener("click", () => {
+          document.getElementById("cameraStage")?.scrollIntoView({ behavior: "smooth", block: "start" });
+          const mBtn = document.getElementById("btn-menu");
+          if (mBtn && !hasInteracted) {
+            mBtn.classList.remove("try-halo");
+            void mBtn.offsetWidth;
+            mBtn.classList.add("try-halo");
           }
-          check();
         });
       }
+      const copyBtn = document.getElementById("copyCliBtn");
+      if (copyBtn) {
+        copyBtn.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(cliCmd);
+            copyBtn.textContent = "Copied";
+            copyBtn.classList.add("copied");
+            setTimeout(() => {
+              copyBtn.textContent = "Copy";
+              copyBtn.classList.remove("copied");
+            }, 1400);
+          } catch (_) {}
+        });
+      }
+    }
 
-      async function startCamera(opts = {}) {
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          logEl.textContent = "Camera requires HTTPS (https://iamstef.net/void-sony/)";
-          return false;
+    function syncTopRearSlots() {
+      const b = BODIES[currentBody];
+      const top1 = document.getElementById("topSlot1");
+      const rearEvf = document.getElementById("rearEvfSlot");
+      if (b.recOnRear) {
+        top1.className = "top-mini";
+        top1.innerHTML = "C1";
+        top1.dataset.hint = "C1 (Top Plate on α1 / α1 II) — Focus tab";
+        rearEvf.className = "hw-btn rec-hw" + (isRecording ? " active" : "");
+        rearEvf.innerHTML = '<span class="rec-dot"></span>';
+        rearEvf.dataset.hint = "MOVIE REC (Rear EVF on α1 / α1 II) — Start / Stop Movie Recording";
+      } else {
+        top1.className = "top-mini rec-btn" + (isRecording ? " active" : "");
+        top1.innerHTML = '<span class="rec-dot"></span>REC';
+        top1.dataset.hint = "MOVIE REC (Top Plate on α7R V) — Start / Stop Movie Recording";
+        rearEvf.className = "hw-btn";
+        rearEvf.innerHTML = "C1";
+        rearEvf.dataset.hint = "C1 (Rear EVF on α7R V) — Focus tab";
+      }
+    }
+
+    function selectBody(key) {
+      currentBody = key;
+      const b = BODIES[key];
+      document.querySelectorAll("#bodyTabs .body-tab").forEach((btn) => {
+        btn.classList.toggle("on", btn.dataset.body === key);
+      });
+      document.getElementById("stageCode").textContent = b.code;
+      document.getElementById("stageFw").textContent = b.fw;
+      const specEl = document.getElementById("stageSpec");
+      if (hasInteracted) {
+        specEl.classList.remove("try-cue");
+        specEl.textContent = b.spec;
+      }
+      document.getElementById("chassisBadge").textContent = b.short;
+      document.getElementById("leftDials").classList.toggle("hidden", !b.hasLeftDials);
+      document.getElementById("smqDialBtn").classList.toggle("hidden", !b.hasSmq);
+      document.getElementById("evDialLabel").textContent = b.evMarked ? "±3 EV" : "DIAL R";
+      document.getElementById("rearDialLbl").textContent = b.evMarked ? "REAR DIAL" : "REAR DIAL L";
+      document.getElementById("c5Tab").classList.toggle("hidden", !b.hasC5);
+      document.getElementById("monitorHousing").classList.toggle("hinge-4axis", b.hinge === "4axis");
+
+      syncTopRearSlots();
+      renderCadSvg(b);
+      renderDownloadRail();
+    }
+
+    document.querySelectorAll("#bodyTabs .body-tab").forEach((btn) => {
+      btn.addEventListener("click", () => selectBody(btn.dataset.body));
+    });
+
+    // Hover hint readout on camera hardware controls
+    document.querySelectorAll("[data-hint]").forEach((el) => {
+      el.addEventListener("mouseenter", () => {
+        if (el.dataset.hint) logEl.textContent = el.dataset.hint;
+      });
+    });
+
+    // Overflow menu toggle
+    const menuMoreBtn = document.getElementById("menuMoreBtn");
+    const overflowMenu = document.getElementById("overflowMenu");
+    menuMoreBtn.addEventListener("click", () => overflowMenu.classList.toggle("show"));
+    document.addEventListener("click", (e) => {
+      if (overflowMenu.classList.contains("show") && !overflowMenu.contains(e.target) && !menuMoreBtn.contains(e.target)) {
+        overflowMenu.classList.remove("show");
+      }
+    });
+
+    selectBody("a1m2");
+    fitRig();
+
+    /* ── LOAD REAL C99 VOIDSONY WASM ENGINE ── */
+    let wasm;
+    try {
+      const resp = await fetch("./hui_menu.wasm?v=3f62372e88f2", { cache: "no-cache" });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const bytes = await resp.arrayBuffer();
+      const mod = await WebAssembly.instantiate(bytes, {});
+      wasm = mod.instance.exports;
+    } catch (err) {
+      loadingEl.textContent = `Could not load hui_menu.wasm?v=3f62372e88f2 (${err.message}). Serve this folder over HTTP.`;
+      return;
+    }
+
+    wasm.hui_web_init();
+    const width = wasm.hui_web_width();
+    const height = wasm.hui_web_height();
+    canvas.width = width;
+    canvas.height = height;
+
+    const fbPtr = wasm.hui_web_fb_ptr();
+    const camFbPtr = wasm.hui_web_cam_fb_ptr();
+    const logPtr = wasm.hui_web_last_log_ptr();
+    let lastLogSeq = 0;
+
+    // Live browser webcam capture into 640x480 cover-crop framebuffer
+    const scratchCanvas = document.createElement("canvas");
+    scratchCanvas.width = width;
+    scratchCanvas.height = height;
+    const scratchCtx = scratchCanvas.getContext("2d", { willReadFrequently: true });
+    let camStream = null;
+    let camFacing = "environment";
+    let camDevices = [];
+    let camDeviceIdx = -1;
+    let camAutoTried = false;
+
+    function stopCamera() {
+      if (camStream) {
+        camStream.getTracks().forEach((t) => t.stop());
+        camStream = null;
+      }
+      camVideo.srcObject = null;
+      wasm.hui_web_set_live_cam(0);
+      btnCam.classList.remove("on");
+      btnFlip.classList.add("hidden");
+      logEl.textContent = "Simulated viewfinder active";
+      present();
+    }
+
+    function waitForVideoFrame(timeoutMs = 1500) {
+      return new Promise((resolve) => {
+        const start = performance.now();
+        function check() {
+          if (camStream && camVideo.readyState >= 2 && camVideo.videoWidth > 0) { resolve(true); return; }
+          if (!camStream || performance.now() - start >= timeoutMs) { resolve(false); return; }
+          requestAnimationFrame(check);
         }
-        if (camStream) {
-          camStream.getTracks().forEach((t) => t.stop());
-          camStream = null;
+        check();
+      });
+    }
+
+    async function startCamera(opts = {}) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        logEl.textContent = "Webcam requires HTTPS (https://iamstef.net/void-sony/)";
+        return false;
+      }
+      if (camStream) {
+        camStream.getTracks().forEach((t) => t.stop());
+        camStream = null;
+      }
+      try {
+        let videoConstraints;
+        if (opts.deviceId) {
+          videoConstraints = { deviceId: { exact: opts.deviceId }, width: { ideal: 1280 }, height: { ideal: 960 } };
+        } else if (isMobile) {
+          const facing = opts.facing || camFacing;
+          camFacing = facing;
+          videoConstraints = { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 960 } };
+        } else {
+          videoConstraints = { width: { ideal: 1280 }, height: { ideal: 960 } };
         }
         try {
-          let videoConstraints;
-          if (opts.deviceId) {
-            videoConstraints = { deviceId: { exact: opts.deviceId }, width: { ideal: 1280 }, height: { ideal: 960 } };
-          } else if (isMobile) {
-            const facing = opts.facing || camFacing;
-            camFacing = facing;
-            videoConstraints = { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 960 } };
-          } else {
-            // On desktop/Mac, use the default webcam (avoids forcing Continuity Camera)
-            videoConstraints = { width: { ideal: 1280 }, height: { ideal: 960 } };
-          }
-          try {
-            camStream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
-          } catch (_) {
-            camStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-          }
-
-          camVideo.srcObject = camStream;
-          await camVideo.play();
-
-          // Enumerate all cameras now that permission is granted so ⇄ can switch between them
-          try {
-            const all = await navigator.mediaDevices.enumerateDevices();
-            camDevices = all.filter((d) => d.kind === "videoinput");
-            const activeId = camStream.getVideoTracks()[0]?.getSettings?.().deviceId;
-            camDeviceIdx = camDevices.findIndex((d) => d.deviceId === activeId);
-          } catch (_) {}
-
-          wasm.hui_web_set_live_cam(1);
-          if (wasm.hui_web_is_open()) {
-            wasm.hui_web_event(EVT.MENU);
-          }
-          const track = camStream.getVideoTracks()[0];
-          const label = (track && track.label) ? track.label : (camFacing === "user" ? "front" : "camera");
-          btnCam.classList.remove("cam-off");
-          btnCam.classList.add("cam-on");
-          btnCam.textContent = "● Live Cam";
-          if (isMobile || camDevices.length > 1) {
-            btnFlip.classList.remove("hidden");
-          }
-          logEl.textContent = `Cam: ${label}`;
-          present();
-          return true;
-        } catch (err) {
-          stopCamera();
-          logEl.textContent = `Camera error: ${err.message || err.name}`;
-          return false;
+          camStream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
+        } catch (_) {
+          camStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
         }
-      }
+        camVideo.srcObject = camStream;
+        await camVideo.play();
+        try {
+          const all = await navigator.mediaDevices.enumerateDevices();
+          camDevices = all.filter((d) => d.kind === "videoinput");
+          const activeId = camStream.getVideoTracks()[0]?.getSettings?.().deviceId;
+          camDeviceIdx = camDevices.findIndex((d) => d.deviceId === activeId);
+        } catch (_) {}
 
-      function pumpCameraFrame() {
-        if (!camStream || camVideo.readyState < 2) return;
-        if (!wasm.hui_web_is_power_on() || wasm.hui_web_is_open() || wasm.hui_web_is_playback()) return;
-        const vw = camVideo.videoWidth;
-        const vh = camVideo.videoHeight;
-        if (!vw || !vh) return;
-
-        // Center-crop to 4:3 cover fit
-        const targetAspect = width / height;
-        const srcAspect = vw / vh;
-        let sx = 0, sy = 0, sw = vw, sh = vh;
-        if (srcAspect > targetAspect) {
-          sw = vh * targetAspect;
-          sx = (vw - sw) * 0.5;
-        } else {
-          sh = vw / targetAspect;
-          sy = (vh - sh) * 0.5;
-        }
-
-        scratchCtx.save();
-        if (camFacing === "user") {
-          scratchCtx.translate(width, 0);
-          scratchCtx.scale(-1, 1);
-        }
-        scratchCtx.drawImage(camVideo, sx, sy, sw, sh, 0, 0, width, height);
-        scratchCtx.restore();
-
-        const img = scratchCtx.getImageData(0, 0, width, height);
-        new Uint8Array(wasm.memory.buffer, camFbPtr, width * height * 4).set(img.data);
-        wasm.hui_web_mark_cam_frame();
-      }
-
-      btnCam.addEventListener("click", () => {
-        if (camStream) stopCamera();
-        else startCamera();
-      });
-
-      btnFlip.addEventListener("click", () => {
-        if (!isMobile && camDevices.length > 1) {
-          const next = (camDeviceIdx + 1) % camDevices.length;
-          startCamera({ deviceId: camDevices[next].deviceId });
-        } else {
-          startCamera({ facing: camFacing === "environment" ? "user" : "environment" });
-        }
-      });
-
-      function readCString(ptr, maxLen = 128) {
-        const mem = new Uint8Array(wasm.memory.buffer, ptr, maxLen);
-        let len = 0;
-        while (len < maxLen && mem[len] !== 0) len++;
-        return new TextDecoder().decode(mem.subarray(0, len));
-      }
-
-      function syncHardwareIndicators() {
-        const pwr = wasm.hui_web_is_power_on() !== 0;
-        const rec = wasm.hui_web_is_recording() !== 0;
-        const ael = wasm.hui_web_is_ael() !== 0;
-        const play = wasm.hui_web_is_playback() !== 0;
-        const mode = wasm.hui_web_shoot_mode();
-        const sm = wasm.hui_web_still_movie_pos();
-        const fsmSt = wasm.hui_web_fsm_state();
-
-        const fsmLabel = !pwr ? "OFF" : rec ? "REC" : play ? "PLAY" :
-                         fsmSt === 0 ? "LIVE" : fsmSt === 1 ? "GRID" :
-                         fsmSt === 2 ? "SHEET" : "SHEET·DRAG";
-        fsmPill.textContent = fsmLabel;
-        fsmPill.classList.toggle("open", pwr && fsmSt > 0);
-
-        btnPwr.classList.toggle("on", pwr);
-        btnRec.classList.toggle("recording", rec);
-        btnAel.classList.toggle("lit-amber", ael);
-        btnPlay.classList.toggle("lit-green", play);
-        statusDot.style.background = !pwr ? "#555" : rec ? "#e53935" : "#4cd98b";
-
-        document.querySelectorAll("#sm-switch .seg-btn").forEach((b) => {
-          const v = Number(b.dataset.sm);
-          b.classList.toggle("active", v === sm);
-          b.classList.toggle("movie-mode", v === sm && sm > 0);
-        });
-
-        document.querySelectorAll("#mode-dial .seg-btn").forEach((b) => {
-          const m = Number(b.dataset.mode);
-          if (m <= 3) b.classList.toggle("active", sm === 0 && m === mode);
-          else b.classList.remove("active");
-        });
-      }
-
-      function syncLog() {
-        const seq = wasm.hui_web_log_seq();
-        if (seq !== lastLogSeq) {
-          lastLogSeq = seq;
-          const msg = readCString(logPtr);
-          if (msg) logEl.textContent = msg;
-        }
-        syncHardwareIndicators();
-      }
-
-      // Touch + Pointer state & native UI hover focus + cursor
-      let activePointer = null;
-      let activeTouchId = null;
-      let hoverKind = 0;
-
-      function clearHover() {
-        hoverKind = 0;
-        canvas.style.cursor = "default";
-      }
-
-      function updateHover(x, y) {
-        if (!wasm.hui_web_hover_test) return;
-        const kind = wasm.hui_web_hover_test(x, y);
-        hoverKind = kind;
-        canvas.style.cursor = kind === 2 ? "grab" : kind === 3 ? "crosshair" : kind === 1 ? "pointer" : "default";
+        wasm.hui_web_set_live_cam(1);
+        if (wasm.hui_web_is_open()) wasm.hui_web_event(EVT.MENU);
+        btnCam.classList.add("on");
+        if (isMobile || camDevices.length > 1) btnFlip.classList.remove("hidden");
+        const label = camStream.getVideoTracks()[0]?.label || "Webcam";
+        logEl.textContent = `Live camera: ${label}`;
         present();
+        return true;
+      } catch (err) {
+        stopCamera();
+        logEl.textContent = `Camera error: ${err.message || err.name}`;
+        return false;
+      }
+    }
+
+    function pumpCameraFrame() {
+      if (!camStream || camVideo.readyState < 2) return;
+      if (!wasm.hui_web_is_power_on() || wasm.hui_web_is_open() || wasm.hui_web_is_playback()) return;
+      const vw = camVideo.videoWidth;
+      const vh = camVideo.videoHeight;
+      if (!vw || !vh) return;
+
+      const targetAspect = width / height;
+      const srcAspect = vw / vh;
+      let sx = 0, sy = 0, sw = vw, sh = vh;
+      if (srcAspect > targetAspect) {
+        sw = vh * targetAspect;
+        sx = (vw - sw) * 0.5;
+      } else {
+        sh = vw / targetAspect;
+        sy = (vh - sh) * 0.5;
+      }
+      scratchCtx.save();
+      if (camFacing === "user") {
+        scratchCtx.translate(width, 0);
+        scratchCtx.scale(-1, 1);
+      }
+      scratchCtx.drawImage(camVideo, sx, sy, sw, sh, 0, 0, width, height);
+      scratchCtx.restore();
+
+      const img = scratchCtx.getImageData(0, 0, width, height);
+      new Uint8Array(wasm.memory.buffer, camFbPtr, width * height * 4).set(img.data);
+      wasm.hui_web_mark_cam_frame();
+    }
+
+    btnCam.addEventListener("click", () => {
+      if (camStream) stopCamera();
+      else startCamera();
+    });
+    btnFlip.addEventListener("click", () => {
+      if (!isMobile && camDevices.length > 1) {
+        const next = (camDeviceIdx + 1) % camDevices.length;
+        startCamera({ deviceId: camDevices[next].deviceId });
+      } else {
+        startCamera({ facing: camFacing === "environment" ? "user" : "environment" });
+      }
+    });
+
+    function readCString(ptr, maxLen = 128) {
+      const mem = new Uint8Array(wasm.memory.buffer, ptr, maxLen);
+      let len = 0;
+      while (len < maxLen && mem[len] !== 0) len++;
+      return new TextDecoder().decode(mem.subarray(0, len));
+    }
+
+    const MODE_NAMES = ["M", "A", "S", "P", "1", "2", "3", "4"];
+    const SMQ_NAMES = ["STILL", "MOVIE", "S&Q"];
+
+    function syncHardwareIndicators() {
+      const pwr = wasm.hui_web_is_power_on() !== 0;
+      const rec = wasm.hui_web_is_recording() !== 0;
+      const ael = wasm.hui_web_is_ael() !== 0;
+      const play = wasm.hui_web_is_playback() !== 0;
+      const mode = wasm.hui_web_shoot_mode();
+      const sm = wasm.hui_web_still_movie_pos();
+
+      const changedLed = (pwr !== isPowerOn) || (rec !== isRecording);
+      isPowerOn = pwr;
+      isRecording = rec;
+      if (changedLed) {
+        syncTopRearSlots();
+        renderCadSvg(BODIES[currentBody]);
       }
 
-      function present() {
-        if (wasm.hui_web_render()) {
-          const pixels = new Uint8ClampedArray(wasm.memory.buffer, fbPtr, width * height * 4);
-          ctx.putImageData(new ImageData(pixels, width, height), 0, 0);
-        }
-        syncLog();
-      }
+      btnPwr.textContent = pwr ? "● ON" : "○ OFF";
+      btnPwr.classList.toggle("off", !pwr);
+      btnAel.classList.toggle("active-amber", ael);
+      btnPlay.classList.toggle("active-state", play);
+      statusDot.style.background = !pwr ? "#44495A" : rec ? "#E5484D" : "#6ECFB0";
 
+      document.getElementById("modeVal").textContent = MODE_NAMES[modeDialPos] || "M";
+      document.getElementById("smqVal").textContent = SMQ_NAMES[sm] || "STILL";
+      document.getElementById("smqDialBtn").classList.toggle("movie-active", sm > 0);
+    }
+
+    function syncLog() {
+      const seq = wasm.hui_web_log_seq();
+      if (seq !== lastLogSeq) {
+        lastLogSeq = seq;
+        const msg = readCString(logPtr);
+        if (msg) logEl.textContent = msg;
+      }
+      syncHardwareIndicators();
+    }
+
+    let activePointer = null;
+    let activeTouchId = null;
+    let hoverKind = 0;
+
+    function clearHover() {
+      hoverKind = 0;
+      canvas.style.cursor = "default";
+    }
+    function updateHover(x, y) {
+      if (!wasm.hui_web_hover_test) return;
+      const kind = wasm.hui_web_hover_test(x, y);
+      hoverKind = kind;
+      canvas.style.cursor = kind === 2 ? "grab" : kind === 3 ? "crosshair" : kind === 1 ? "pointer" : "default";
       present();
-      loadingEl.classList.add("hidden");
+    }
 
-      // 60Hz tick loop for timers, live camera feed, toasts, AF/shutter flash, REC timecode, audio VU
-      function frame() {
-        pumpCameraFrame();
-        wasm.hui_web_tick();
-        present();
-        requestAnimationFrame(frame);
+    function present() {
+      if (wasm.hui_web_render()) {
+        const pixels = new Uint8ClampedArray(wasm.memory.buffer, fbPtr, width * height * 4);
+        ctx.putImageData(new ImageData(pixels, width, height), 0, 0);
       }
+      syncLog();
+    }
+
+    present();
+    loadingEl.classList.add("hidden");
+
+    function frame() {
+      pumpCameraFrame();
+      wasm.hui_web_tick();
+      present();
       requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
 
-      // Prevent iOS Safari selection, callouts, and pinch-zoom inside the camera shell
-      const shell = document.querySelector(".camera-shell");
-      shell.addEventListener("selectstart", (e) => e.preventDefault());
-      shell.addEventListener("contextmenu", (e) => e.preventDefault());
-      shell.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
-      shell.addEventListener("gesturechange", (e) => e.preventDefault(), { passive: false });
-      document.querySelector(".lcd-bezel").addEventListener("touchstart", (e) => {
-        if (e.target !== canvas) e.preventDefault();
-      }, { passive: false });
+    const rigEl = document.getElementById("cameraRig");
+    rigEl.addEventListener("pointerdown", dismissTryCue, { passive: true });
+    rigEl.addEventListener("touchstart", dismissTryCue, { passive: true });
+    rigEl.addEventListener("selectstart", (e) => e.preventDefault());
+    rigEl.addEventListener("contextmenu", (e) => e.preventDefault());
+    rigEl.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
 
-      // Touch + Pointer coordinate mapping onto 640x480 canvas
+    function coordsFromClient(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.round(((clientX - rect.left) / rect.width) * width);
+      const y = Math.round(((clientY - rect.top) / rect.height) * height);
+      return [
+        Math.max(0, Math.min(width - 1, x)),
+        Math.max(0, Math.min(height - 1, y))
+      ];
+    }
 
-      function coordsFromClient(clientX, clientY) {
-        const rect = canvas.getBoundingClientRect();
-        const x = Math.round(((clientX - rect.left) / rect.width) * width);
-        const y = Math.round(((clientY - rect.top) / rect.height) * height);
-        return [
-          Math.max(0, Math.min(width - 1, x)),
-          Math.max(0, Math.min(height - 1, y))
-        ];
+    function findTouch(touchList, id) {
+      for (let i = 0; i < touchList.length; i++) {
+        if (touchList[i].identifier === id) return touchList[i];
       }
+      return null;
+    }
 
-      function findTouch(touchList, id) {
-        for (let i = 0; i < touchList.length; i++) {
-          if (touchList[i].identifier === id) return touchList[i];
-        }
-        return null;
-      }
+    canvas.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      clearHover();
+      if (activeTouchId !== null) return;
+      const t = e.changedTouches[0];
+      if (!t) return;
+      activeTouchId = t.identifier;
+      const [x, y] = coordsFromClient(t.clientX, t.clientY);
+      wasm.hui_web_touch(0, x, y);
+      present();
+    }, { passive: false });
 
-      canvas.addEventListener("touchstart", (e) => {
-        e.preventDefault();
-        clearHover();
-        if (activeTouchId !== null) return;
-        const t = e.changedTouches[0];
-        if (!t) return;
-        activeTouchId = t.identifier;
-        const [x, y] = coordsFromClient(t.clientX, t.clientY);
-        wasm.hui_web_touch(0, x, y);
-        present();
-      }, { passive: false });
+    canvas.addEventListener("touchmove", (e) => {
+      e.preventDefault();
+      if (activeTouchId === null) return;
+      const t = findTouch(e.changedTouches, activeTouchId) || findTouch(e.touches, activeTouchId);
+      if (!t) return;
+      const [x, y] = coordsFromClient(t.clientX, t.clientY);
+      wasm.hui_web_touch(1, x, y);
+      present();
+    }, { passive: false });
 
-      canvas.addEventListener("touchmove", (e) => {
-        e.preventDefault();
-        if (activeTouchId === null) return;
-        const t = findTouch(e.changedTouches, activeTouchId) || findTouch(e.touches, activeTouchId);
-        if (!t) return;
-        const [x, y] = coordsFromClient(t.clientX, t.clientY);
+    function endTouch(e) {
+      e.preventDefault();
+      if (activeTouchId === null) return;
+      const t = findTouch(e.changedTouches, activeTouchId);
+      if (!t) return;
+      activeTouchId = null;
+      const [x, y] = coordsFromClient(t.clientX, t.clientY);
+      wasm.hui_web_touch(2, x, y);
+      present();
+    }
+    canvas.addEventListener("touchend", endTouch, { passive: false });
+    canvas.addEventListener("touchcancel", endTouch, { passive: false });
+
+    canvas.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "touch") return;
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      e.preventDefault();
+      activePointer = e.pointerId;
+      canvas.setPointerCapture(e.pointerId);
+      const [x, y] = coordsFromClient(e.clientX, e.clientY);
+      if (hoverKind === 2) canvas.style.cursor = "grabbing";
+      wasm.hui_web_touch(0, x, y);
+      present();
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      if (e.pointerType === "touch") return;
+      const [x, y] = coordsFromClient(e.clientX, e.clientY);
+      if (activePointer === e.pointerId) {
         wasm.hui_web_touch(1, x, y);
         present();
-      }, { passive: false });
-
-      function endTouch(e) {
-        e.preventDefault();
-        if (activeTouchId === null) return;
-        const t = findTouch(e.changedTouches, activeTouchId);
-        if (!t) return;
-        activeTouchId = null;
-        const [x, y] = coordsFromClient(t.clientX, t.clientY);
-        wasm.hui_web_touch(2, x, y);
-        present();
-      }
-
-      canvas.addEventListener("touchend", endTouch, { passive: false });
-      canvas.addEventListener("touchcancel", endTouch, { passive: false });
-
-      canvas.addEventListener("pointerdown", (e) => {
-        if (e.pointerType === "touch") return;
-        if (e.button !== 0 && e.pointerType === "mouse") return;
-        e.preventDefault();
-        activePointer = e.pointerId;
-        canvas.setPointerCapture(e.pointerId);
-        const [x, y] = coordsFromClient(e.clientX, e.clientY);
-        if (hoverKind === 2) canvas.style.cursor = "grabbing";
-        wasm.hui_web_touch(0, x, y);
-        present();
-      });
-
-      canvas.addEventListener("pointermove", (e) => {
-        if (e.pointerType === "touch") return;
-        const [x, y] = coordsFromClient(e.clientX, e.clientY);
-        if (activePointer === e.pointerId) {
-          wasm.hui_web_touch(1, x, y);
-          present();
-        } else if (activePointer === null) {
-          updateHover(x, y);
-        }
-      });
-
-      function endPointer(e) {
-        if (e.pointerType === "touch" || activePointer !== e.pointerId) return;
-        const [x, y] = coordsFromClient(e.clientX, e.clientY);
-        activePointer = null;
-        wasm.hui_web_touch(2, x, y);
-        present();
+      } else if (activePointer === null) {
         updateHover(x, y);
       }
+    });
 
-      canvas.addEventListener("pointerup", endPointer);
-      canvas.addEventListener("pointercancel", endPointer);
-      canvas.addEventListener("pointerleave", (e) => {
-        if (e.pointerType === "touch" || activePointer !== null) return;
-        clearHover();
-      });
+    function endPointer(e) {
+      if (e.pointerType === "touch" || activePointer !== e.pointerId) return;
+      const [x, y] = coordsFromClient(e.clientX, e.clientY);
+      activePointer = null;
+      wasm.hui_web_touch(2, x, y);
+      present();
+      updateHover(x, y);
+    }
+    canvas.addEventListener("pointerup", endPointer);
+    canvas.addEventListener("pointercancel", endPointer);
+    canvas.addEventListener("pointerleave", (e) => {
+      if (e.pointerType === "touch" || activePointer !== null) return;
+      clearHover();
+    });
 
-      // Scroll wheel over canvas = Front Dial (Shift = Rear Dial L)
-      let wheelAcc = 0;
-      canvas.addEventListener("wheel", (e) => {
+    // Scroll over LCD = Front Dial (Shift = Rear Dial)
+    let wheelAcc = 0;
+    canvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      wheelAcc += e.deltaY;
+      const step = 28;
+      while (Math.abs(wheelAcc) >= step) {
+        const cw = wheelAcc > 0;
+        wheelAcc -= cw ? step : -step;
+        if (e.shiftKey) wasm.hui_web_event(cw ? EVT.REAR_CW : EVT.REAR_CCW);
+        else wasm.hui_web_event(cw ? EVT.FRONT_CW : EVT.FRONT_CCW);
+      }
+      present();
+    }, { passive: false });
+
+    // Scroll over physical dials
+    document.querySelectorAll("[data-scroll-dial]").forEach((el) => {
+      let acc = 0;
+      const kind = el.dataset.scrollDial;
+      el.addEventListener("wheel", (e) => {
         e.preventDefault();
-        wheelAcc += e.deltaY;
-        const step = 28;
-        while (Math.abs(wheelAcc) >= step) {
-          const cw = wheelAcc > 0;
-          wheelAcc -= cw ? step : -step;
-          if (e.shiftKey) wasm.hui_web_event(cw ? EVT.REAR_CW : EVT.REAR_CCW);
-          else wasm.hui_web_event(cw ? EVT.FRONT_CW : EVT.FRONT_CCW);
+        acc += e.deltaY;
+        const step = 24;
+        while (Math.abs(acc) >= step) {
+          const cw = acc > 0;
+          acc -= cw ? step : -step;
+          if (kind === "front") wasm.hui_web_event(cw ? EVT.FRONT_CW : EVT.FRONT_CCW);
+          else if (kind === "rear") wasm.hui_web_event(cw ? EVT.REAR_CW : EVT.REAR_CCW);
+          else if (kind === "ev") wasm.hui_web_step_ev_dial(cw ? 1 : -1);
+          else if (kind === "drive") wasm.hui_web_step_drive_dial(cw ? 1 : -1);
+          else if (kind === "focus") wasm.hui_web_step_focus_dial(cw ? 1 : -1);
+          else if (kind === "mode") {
+            modeDialPos = (modeDialPos + (cw ? 1 : 7)) % 8;
+            wasm.hui_web_set_mode_dial(modeDialPos);
+          } else if (kind === "smq") {
+            const next = (wasm.hui_web_still_movie_pos() + (cw ? 1 : 2)) % 3;
+            wasm.hui_web_set_still_movie(next);
+          }
         }
         present();
       }, { passive: false });
+    });
 
-      // Scroll wheel over any physical dial widget
-      document.querySelectorAll("[data-scroll-dial]").forEach((el) => {
-        let acc = 0;
-        const kind = el.dataset.scrollDial;
-        el.addEventListener("wheel", (e) => {
-          e.preventDefault();
-          acc += e.deltaY;
-          const step = 24;
-          while (Math.abs(acc) >= step) {
-            const cw = acc > 0;
-            acc -= cw ? step : -step;
-            if (kind === "front") wasm.hui_web_event(cw ? EVT.FRONT_CW : EVT.FRONT_CCW);
-            else if (kind === "rear") wasm.hui_web_event(cw ? EVT.REAR_CW : EVT.REAR_CCW);
-            else if (kind === "ev") wasm.hui_web_step_ev_dial(cw ? 1 : -1);
-            else if (kind === "iso") wasm.hui_web_step_iso_dial(cw ? 1 : -1);
-            else if (kind === "drive") wasm.hui_web_step_drive_dial(cw ? 1 : -1);
-            else if (kind === "focus") wasm.hui_web_step_focus_dial(cw ? 1 : -1);
-          }
-          present();
-        }, { passive: false });
-      });
-
-      // Wire all body buttons
-      document.querySelectorAll("[data-evt]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          wasm.hui_web_event(Number(btn.dataset.evt));
-          present();
-        });
-      });
-
-      document.querySelectorAll("[data-wheel]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          wasm.hui_web_wheel_dir(Number(btn.dataset.wheel));
-          present();
-        });
-      });
-
-      document.querySelectorAll("[data-c]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          wasm.hui_web_c_btn(Number(btn.dataset.c));
-          present();
-        });
-      });
-
-      document.querySelectorAll("[data-mode]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          wasm.hui_web_set_mode_dial(Number(btn.dataset.mode));
-          present();
-        });
-      });
-
-      document.querySelectorAll("[data-sm]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          wasm.hui_web_set_still_movie(Number(btn.dataset.sm));
-          present();
-        });
-      });
-
-      document.querySelectorAll("[data-fn]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const fn = btn.dataset.fn;
-          if (fn === "drive-cw") wasm.hui_web_step_drive_dial(1);
-          else if (fn === "drive-ccw") wasm.hui_web_step_drive_dial(-1);
-          else if (fn === "focus-cw") wasm.hui_web_step_focus_dial(1);
-          else if (fn === "focus-ccw") wasm.hui_web_step_focus_dial(-1);
-          else if (fn === "ev-cw") wasm.hui_web_step_ev_dial(1);
-          else if (fn === "ev-ccw") wasm.hui_web_step_ev_dial(-1);
-          else if (fn === "iso-cw") wasm.hui_web_step_iso_dial(1);
-          else if (fn === "iso-ccw") wasm.hui_web_step_iso_dial(-1);
-          present();
-        });
-      });
-
-      async function handleShutterHalf() {
-        if (!camStream && !camAutoTried && wasm.hui_web_is_power_on()) {
-          camAutoTried = true;
-          await startCamera();
-        }
-        wasm.hui_web_shutter_half();
+    // Wire camera body buttons
+    document.querySelectorAll("[data-evt]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        wasm.hui_web_event(Number(btn.dataset.evt));
         present();
-      }
+      });
+    });
+    document.querySelectorAll("[data-wheel]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        wasm.hui_web_wheel_dir(Number(btn.dataset.wheel));
+        present();
+      });
+    });
+    document.querySelectorAll("[data-c]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        wasm.hui_web_c_btn(Number(btn.dataset.c));
+        present();
+      });
+    });
+    document.querySelectorAll("[data-fn]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const fn = btn.dataset.fn;
+        if (fn === "drive-cw") wasm.hui_web_step_drive_dial(1);
+        else if (fn === "focus-cw") wasm.hui_web_step_focus_dial(1);
+        else if (fn === "ev-cw") wasm.hui_web_step_ev_dial(1);
+        present();
+      });
+    });
 
-      async function handleShutterFull() {
-        if (!camStream && !camAutoTried && wasm.hui_web_is_power_on() && !wasm.hui_web_is_recording()) {
-          camAutoTried = true;
-          const ok = await startCamera();
-          if (ok) {
-            await waitForVideoFrame();
-            pumpCameraFrame();
-          }
-        } else {
+    document.getElementById("modeDialBtn").addEventListener("click", () => {
+      modeDialPos = (modeDialPos + 1) % 8;
+      wasm.hui_web_set_mode_dial(modeDialPos);
+      present();
+    });
+    document.getElementById("smqDialBtn").addEventListener("click", () => {
+      const next = (wasm.hui_web_still_movie_pos() + 1) % 3;
+      wasm.hui_web_set_still_movie(next);
+      present();
+    });
+
+    async function handleShutterHalf() {
+      if (!camStream && !camAutoTried && wasm.hui_web_is_power_on()) {
+        camAutoTried = true;
+        await startCamera();
+      }
+      wasm.hui_web_shutter_half();
+      present();
+    }
+
+    async function handleShutterFull() {
+      if (!camStream && !camAutoTried && wasm.hui_web_is_power_on() && !wasm.hui_web_is_recording()) {
+        camAutoTried = true;
+        const ok = await startCamera();
+        if (ok) {
+          await waitForVideoFrame();
           pumpCameraFrame();
         }
-        wasm.hui_web_shutter_full();
+      } else {
+        pumpCameraFrame();
+      }
+      wasm.hui_web_shutter_full();
+      present();
+    }
+
+    async function handleMovieRec() {
+      if (!camStream && !camAutoTried && wasm.hui_web_is_power_on() && !wasm.hui_web_is_recording()) {
+        camAutoTried = true;
+        await startCamera();
+      }
+      wasm.hui_web_movie_rec();
+      present();
+    }
+
+    document.getElementById("topSlot1").addEventListener("click", () => {
+      if (BODIES[currentBody].recOnRear) { wasm.hui_web_c_btn(1); present(); }
+      else handleMovieRec();
+    });
+    document.getElementById("rearEvfSlot").addEventListener("click", () => {
+      if (BODIES[currentBody].recOnRear) handleMovieRec();
+      else { wasm.hui_web_c_btn(1); present(); }
+    });
+
+    document.getElementById("btn-half").addEventListener("click", handleShutterHalf);
+    document.getElementById("btn-shutter").addEventListener("click", handleShutterFull);
+    btnPwr.addEventListener("click", () => { wasm.hui_web_power_toggle(); present(); });
+    document.getElementById("btn-afon").addEventListener("click", () => { wasm.hui_web_af_on(); present(); });
+    btnAel.addEventListener("click", () => { wasm.hui_web_ael(); present(); });
+    btnPlay.addEventListener("click", () => { wasm.hui_web_playback(); present(); });
+    document.getElementById("btn-c4").addEventListener("click", () => {
+      if (wasm.hui_web_is_open() || wasm.hui_web_is_playback()) wasm.hui_web_event(EVT.TRASH);
+      else wasm.hui_web_c_btn(4);
+      present();
+    });
+
+    chk4444.addEventListener("change", () => {
+      wasm.hui_web_set_rgba4444_preview(chk4444.checked ? 1 : 0);
+      present();
+    });
+
+    function downloadPng() {
+      present();
+      const a = document.createElement("a");
+      a.download = `voidsony_${currentBody}.png`;
+      a.href = canvas.toDataURL("image/png");
+      a.click();
+    }
+    document.getElementById("btn-png").addEventListener("click", () => { overflowMenu.classList.remove("show"); downloadPng(); });
+    document.getElementById("btn-find").addEventListener("click", () => { overflowMenu.classList.remove("show"); wasm.hui_web_open_find(); present(); });
+    document.getElementById("btn-profiles").addEventListener("click", () => { overflowMenu.classList.remove("show"); wasm.hui_web_open_profiles(); present(); });
+    document.getElementById("btn-reset").addEventListener("click", () => {
+      overflowMenu.classList.remove("show");
+      stopCamera();
+      modeDialPos = 0;
+      chk4444.checked = false;
+      wasm.hui_web_set_rgba4444_preview(0);
+      wasm.hui_web_init();
+      present();
+    });
+    document.getElementById("btn-bug").addEventListener("click", () => {
+      overflowMenu.classList.remove("show");
+      const b = BODIES[currentBody];
+      const body = encodeURIComponent(`Camera: ${b.name} (${b.code}, ${b.fw})\nSurface: Web Emulator\n\nSteps to reproduce:\n1. \n`);
+      window.open(`https://github.com/stefanpenner/void-sony/issues/new?labels=bug&body=${body}`, "_blank", "noopener");
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const k = e.key;
+      let handled = true;
+      if (k === " ") { handleShutterFull(); }
+      else if (k === "m" || k === "M") wasm.hui_web_event(EVT.MENU);
+      else if (k === "Escape" || k === "Backspace") wasm.hui_web_event(EVT.TRASH);
+      else if (k === "i" || k === "I") wasm.hui_web_event(EVT.DISP);
+      else if (k === "f" || k === "F") wasm.hui_web_event(EVT.FN);
+      else if (k === "v" || k === "V") wasm.hui_web_playback();
+      else if (k === "ArrowUp") wasm.hui_web_event(EVT.UP);
+      else if (k === "ArrowDown") wasm.hui_web_event(EVT.DOWN);
+      else if (k === "ArrowLeft") wasm.hui_web_event(EVT.LEFT);
+      else if (k === "ArrowRight") wasm.hui_web_event(EVT.RIGHT);
+      else if (k === "Enter") wasm.hui_web_event(EVT.CENTER);
+      else if (k === "[") wasm.hui_web_event(EVT.FRONT_CCW);
+      else if (k === "]") wasm.hui_web_event(EVT.FRONT_CW);
+      else if (k === "-") wasm.hui_web_event(EVT.REAR_CCW);
+      else if (k === "=") wasm.hui_web_event(EVT.REAR_CW);
+      else if (k >= "1" && k <= "5") wasm.hui_web_jump_tab(Number(k) - 1);
+      else if (k === "g" || k === "G") wasm.hui_web_open_find();
+      else if (k === "r" || k === "R") wasm.hui_web_open_profiles();
+      else if (k === "p" || k === "P") downloadPng();
+      else if (!wasm.hui_web_is_open() && (k === "s" || k === "S")) wasm.hui_web_event(EVT.SPEED_S);
+      else if (!wasm.hui_web_is_open() && (k === "a" || k === "A")) wasm.hui_web_event(EVT.SPEED_A);
+      else if (!wasm.hui_web_is_open() && (k === "e" || k === "E")) wasm.hui_web_event(EVT.SPEED_E);
+      else if (!wasm.hui_web_is_open() && (k === "w" || k === "W")) wasm.hui_web_event(EVT.SPEED_W);
+      else handled = false;
+
+      if (handled) {
+        dismissTryCue();
+        e.preventDefault();
         present();
       }
-
-      async function handleMovieRec() {
-        if (!camStream && !camAutoTried && wasm.hui_web_is_power_on() && !wasm.hui_web_is_recording()) {
-          camAutoTried = true;
-          await startCamera();
-        }
-        wasm.hui_web_movie_rec();
-        present();
-      }
-
-      document.getElementById("btn-half").addEventListener("click", handleShutterHalf);
-      document.getElementById("btn-shutter").addEventListener("click", handleShutterFull);
-      btnRec.addEventListener("click", handleMovieRec);
-      btnPwr.addEventListener("click", () => { wasm.hui_web_power_toggle(); present(); });
-      document.getElementById("btn-afon").addEventListener("click", () => { wasm.hui_web_af_on(); present(); });
-      btnAel.addEventListener("click", () => { wasm.hui_web_ael(); present(); });
-      btnPlay.addEventListener("click", () => { wasm.hui_web_playback(); present(); });
-
-      chk4444.addEventListener("change", () => {
-        wasm.hui_web_set_rgba4444_preview(chk4444.checked ? 1 : 0);
-        present();
-      });
-
-      function downloadPng() {
-        present();
-        const a = document.createElement("a");
-        a.download = "a1ii_x2d_menu.png";
-        a.href = canvas.toDataURL("image/png");
-        a.click();
-      }
-      btnPng.addEventListener("click", downloadPng);
-
-      // Keyboard shortcuts
-      window.addEventListener("keydown", (e) => {
-        if (e.metaKey || e.ctrlKey || e.altKey) return;
-        const k = e.key;
-        let handled = true;
-        if (k === " ") { handleShutterFull(); }
-        else if (k === "m" || k === "M") wasm.hui_web_event(EVT.MENU);
-        else if (k === "Escape" || k === "Backspace") wasm.hui_web_event(EVT.TRASH);
-        else if (k === "i" || k === "I") wasm.hui_web_event(EVT.DISP);
-        else if (k === "f" || k === "F") wasm.hui_web_event(EVT.FN);
-        else if (k === "v" || k === "V") wasm.hui_web_playback();
-        else if (k === "ArrowUp") wasm.hui_web_event(EVT.UP);
-        else if (k === "ArrowDown") wasm.hui_web_event(EVT.DOWN);
-        else if (k === "ArrowLeft") wasm.hui_web_event(EVT.LEFT);
-        else if (k === "ArrowRight") wasm.hui_web_event(EVT.RIGHT);
-        else if (k === "Enter") wasm.hui_web_event(EVT.CENTER);
-        else if (k === "[") wasm.hui_web_event(EVT.FRONT_CCW);
-        else if (k === "]") wasm.hui_web_event(EVT.FRONT_CW);
-        else if (k === "-") wasm.hui_web_event(EVT.REAR_CCW);
-        else if (k === "=") wasm.hui_web_event(EVT.REAR_CW);
-        else if (k >= "1" && k <= "5") wasm.hui_web_jump_tab(Number(k) - 1);
-        else if (k === "g" || k === "G") wasm.hui_web_open_find();
-        else if (k === "r" || k === "R") wasm.hui_web_open_profiles();
-        else if (k === "p" || k === "P") downloadPng();
-        else if (!wasm.hui_web_is_open() && (k === "s" || k === "S")) wasm.hui_web_event(EVT.SPEED_S);
-        else if (!wasm.hui_web_is_open() && (k === "a" || k === "A")) wasm.hui_web_event(EVT.SPEED_A);
-        else if (!wasm.hui_web_is_open() && (k === "e" || k === "E")) wasm.hui_web_event(EVT.SPEED_E);
-        else if (!wasm.hui_web_is_open() && (k === "w" || k === "W")) wasm.hui_web_event(EVT.SPEED_W);
-        else handled = false;
-
-        if (handled) {
-          e.preventDefault();
-          present();
-        }
-      });
-      // Copy buttons on install code blocks
-      document.querySelectorAll(".copy-btn").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const code = btn.parentElement.querySelector("code")?.textContent || "";
-          try {
-            await navigator.clipboard.writeText(code);
-            btn.textContent = "Copied";
-            btn.classList.add("copied");
-            setTimeout(() => {
-              btn.textContent = "Copy";
-              btn.classList.remove("copied");
-            }, 1500);
-          } catch (_) {}
-        });
-      });
-    })();
-  </script>
+    });
+  })();
+</script>
 </body>
 </html>

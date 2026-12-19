@@ -1,6 +1,6 @@
 [package]
 name = "voidsony-app"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "VoidSony — Native macOS & Windows camera emulator and RAM-only USB installer for Sony BIONZ XR cameras"
 license = "GPL-3.0-or-later"

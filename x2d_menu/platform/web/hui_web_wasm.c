@@ -1030,8 +1030,7 @@ WASM_EXPORT int hui_web_hover_test(int x, int y) {
     if (!g_st.overlay_open) {
         if (g_st.l0_mode == HUI_L0_CLEAN) return 0;
         int bot_y = (g_st.l0_mode == HUI_L0_FULL) ? (HUI_HEIGHT - 72) : (HUI_HEIGHT - 60);
-        hui_rect_t menu_r = hui_layout_l0_ribbon_pill(6);
-        return (y >= bot_y && x >= menu_r.x) ? 1 : 0;
+        return (y >= bot_y) ? 1 : 0;
     }
 
     /* L1 Root Grid */

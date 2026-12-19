@@ -134,7 +134,7 @@ static void apply_fader_touch(hui_state_t *st, hui_setting_id_t sid, hui_rect_t 
     hui_setting_set(st, sid, target);
 }
 
-/* ---- L0 Live View Passive Touch (only simulator MENU button opens GRID) ---- */
+/* ---- L0 Live View Bottom Ribbon Touch (SS/F/ISO/EV/WB/AF open picker; MENU opens GRID) ---- */
 
 static bool handle_touch_l0(hui_state_t *st, hui_event_t ev) {
     if (st->l0_mode == HUI_L0_CLEAN) return false;
@@ -145,6 +145,30 @@ static bool handle_touch_l0(hui_state_t *st, hui_event_t ev) {
         hui_rect_t menu_r = hui_layout_l0_ribbon_pill(6);
         if (ev.x >= menu_r.x) {
             return hui_fsm_apply(st, HUI_FSM_EV_MENU);
+        }
+        int idx = ev.x / 90;
+        if (idx >= 0 && idx < 6) {
+            bool is_movie = (st->cam.shoot_mode == HUI_MODE_MOVIE);
+            hui_setting_id_t ids[6] = {
+                HUI_SET_SHUTTER,
+                HUI_SET_APERTURE,
+                HUI_SET_ISO,
+                is_movie ? HUI_SET_AUDIO_GAIN : HUI_SET_EV_COMP,
+                HUI_SET_WHITE_BALANCE,
+                HUI_SET_AF_MODE
+            };
+            hui_tab_t tabs[6] = {
+                HUI_TAB_CONTROL,
+                HUI_TAB_CONTROL,
+                HUI_TAB_CONTROL,
+                is_movie ? HUI_TAB_VIDEO : HUI_TAB_CONTROL,
+                HUI_TAB_CONTROL,
+                HUI_TAB_FOCUS
+            };
+            hui_fsm_apply(st, HUI_FSM_EV_MENU);
+            hui_switch_tab(st, tabs[idx]);
+            hui_open_setting_modal(st, ids[idx]);
+            return true;
         }
     }
     return false;

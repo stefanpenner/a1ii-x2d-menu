@@ -869,7 +869,7 @@ void hui_draw_spectral_filament(hui_surface_t *s, int x, int y, int w, int h,
     if (w <= 0 || h <= 0 || alpha == 0u) return;
 
     static const uint32_t k_spec[5] = {
-        0x0066AAFFu, 0x00AA88FFu, 0x00EE88BBu, 0x00FFCC44u, 0x0055DDAAu
+        0x00334455u, 0x00778899u, 0x00CCDDEEu, 0x00778899u, 0x00334455u
     };
     static const uint32_t k_night[5] = {
         0x00661111u, 0x00AA2222u, 0x00FF3322u, 0x00CC3322u, 0x00771111u
