@@ -14,23 +14,25 @@ use windows::Win32::Graphics::Gdi::{
     BeginPaint, CreateFontW, CreatePen, CreateSolidBrush, DeleteObject, DrawTextW, Ellipse,
     EndPaint, FillRect, InvalidateRect, LineTo, MoveToEx, Polygon, Rectangle, SelectObject,
     SetBkMode, SetTextColor, StretchDIBits, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
-    CLEARTYPE_QUALITY, DIB_RGB_COLORS, DT_CENTER, DT_LEFT, DT_RIGHT, DT_SINGLELINE, DT_VCENTER,
-    DT_WORDBREAK, HBRUSH, HDC, HFONT, PAINTSTRUCT, PS_SOLID, SRCCOPY, TRANSPARENT,
+    CLEARTYPE_QUALITY, DIB_RGB_COLORS, DRAW_TEXT_FORMAT, DT_CENTER, DT_LEFT, DT_RIGHT,
+    DT_SINGLELINE, DT_VCENTER, DT_WORDBREAK, HBRUSH, HDC, HFONT, PAINTSTRUCT, PS_SOLID, SRCCOPY,
+    TRANSPARENT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_BACK,
     VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_UP,
 };
-use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, LoadCursorW, PostQuitMessage,
     RegisterClassW, SetCursor, SetTimer, SetWindowTextW, ShowWindow, TranslateMessage,
     CW_USEDEFAULT, ES_AUTOVSCROLL, ES_MULTILINE, ES_READONLY, IDC_ARROW, IDC_HAND, MSG, SW_HIDE,
     SW_SHOW, WM_CLOSE, WM_CTLCOLORSTATIC, WM_DESTROY, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MOUSELEAVE, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_TIMER, WNDCLASSW, WS_CHILD,
-    WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU, WS_VISIBLE, WS_VSCROLL,
+    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_TIMER, WNDCLASSW, WS_CHILD, WS_MINIMIZEBOX,
+    WS_OVERLAPPED, WS_SYSMENU, WS_VISIBLE, WS_VSCROLL,
 };
+
+const WM_MOUSELEAVE: u32 = 0x02A3;
 
 // Unified 1080 x 640 Live-Camera Workbench (matches macOS AppKit & docs/index.html)
 const CLIENT_W: i32 = 1080;
@@ -462,7 +464,7 @@ fn draw_line(hdc: HDC, x1: i32, y1: i32, x2: i32, y2: i32, col: COLORREF) {
     }
 }
 
-fn draw_text(hdc: HDC, mut r: RECT, text: &str, col: COLORREF, font: HFONT, align: u32) {
+fn draw_text(hdc: HDC, mut r: RECT, text: &str, col: COLORREF, font: HFONT, align: DRAW_TEXT_FORMAT) {
     unsafe {
         SetBkMode(hdc, TRANSPARENT);
         SetTextColor(hdc, col);
@@ -470,7 +472,7 @@ fn draw_text(hdc: HDC, mut r: RECT, text: &str, col: COLORREF, font: HFONT, alig
         let mut w = wide(text);
         let _ = w.pop();
         let flags = align | DT_VCENTER | DT_SINGLELINE;
-        let _ = DrawTextW(hdc, &mut w, &mut r, windows::Win32::Graphics::Gdi::DRAW_TEXT_FORMAT(flags));
+        let _ = DrawTextW(hdc, &mut w, &mut r, flags);
         SelectObject(hdc, old_f);
     }
 }
@@ -483,7 +485,7 @@ fn draw_text_wrap(hdc: HDC, mut r: RECT, text: &str, col: COLORREF, font: HFONT)
         let mut w = wide(text);
         let _ = w.pop();
         let flags = DT_LEFT | DT_WORDBREAK;
-        let _ = DrawTextW(hdc, &mut w, &mut r, windows::Win32::Graphics::Gdi::DRAW_TEXT_FORMAT(flags));
+        let _ = DrawTextW(hdc, &mut w, &mut r, flags);
         SelectObject(hdc, old_f);
     }
 }
@@ -995,9 +997,17 @@ fn activate_button(hwnd: HWND, st: &mut WinState, kind: BtnKind) {
         }
         BtnKind::CheckUpdates => {
             let bridge = st.bridge.clone();
-            thread::spawn(move || {
-                let res = updater::check_for_updates();
-                bridge.push_log(res.summary);
+            thread::spawn(move || match updater::check_for_updates() {
+                Ok(updater::UpdateCheck::UpToDate(v)) => {
+                    bridge.push_log(format!("VoidSony v{v} is up to date."));
+                }
+                Ok(updater::UpdateCheck::Available { version, url }) => {
+                    bridge.push_log(format!("Update available: v{version} — opening download page..."));
+                    updater::open_url(&url);
+                }
+                Err(e) => {
+                    bridge.push_log(format!("Update check failed: {e}"));
+                }
             });
         }
         BtnKind::DryRun => {
@@ -1023,18 +1033,7 @@ fn activate_button(hwnd: HWND, st: &mut WinState, kind: BtnKind) {
             st.bridge.start_action(st.selected_body, Action::Revert);
         }
         BtnKind::OpenUrl(url) => {
-            let op = wide("open");
-            let target = wide(url);
-            unsafe {
-                ShellExecuteW(
-                    hwnd,
-                    PCWSTR(op.as_ptr()),
-                    PCWSTR(target.as_ptr()),
-                    PCWSTR::null(),
-                    PCWSTR::null(),
-                    SW_SHOW,
-                );
-            }
+            updater::open_url(url);
         }
         BtnKind::CamDrive => { st.has_interacted = true; st.emu.step_drive_dial(1); }
         BtnKind::CamFocus => { st.has_interacted = true; st.emu.step_focus_dial(1); }
