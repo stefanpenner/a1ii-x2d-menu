@@ -1,0 +1,55 @@
+{
+  "body": "zve10m2_102",
+  "overlay": {
+    "file": "libHuiOverlay.so",
+    "size": 161552,
+    "sha256": "ce2f9c259a8ce2fdef51c641e54826516f51dd8134732b9b208ba8f293c50fe5"
+  },
+  "stages": [
+    {
+      "file": "libJit_zve10m2_102_hui_stage_0.so",
+      "size": 50984,
+      "sha256": "a631dfd4ae771f8d6eab4a7c15d4d2c0e55a2eadd95feb03000f5774addb73b9"
+    },
+    {
+      "file": "libJit_zve10m2_102_hui_stage_1.so",
+      "size": 50984,
+      "sha256": "693eca241ddc642d365e03de281e139d02c042ee046a8fece6e675ad3b21a7d9"
+    },
+    {
+      "file": "libJit_zve10m2_102_hui_stage_2.so",
+      "size": 51008,
+      "sha256": "0f9cf44de3eecd2ba446661d3fd23ff1a9b88eb2d765fe7163c19afaa6a78c74"
+    },
+    {
+      "file": "libJit_zve10m2_102_hui_stage_3.so",
+      "size": 31400,
+      "sha256": "8e9d7f4501189ffc436e99d7ce23487a2dd80b7bcb842a2c424b3bc7b814612a"
+    }
+  ],
+  "install": {
+    "file": "libJit_zve10m2_102_hui_install.so",
+    "size": 10176,
+    "sha256": "0d46520aa9eac3922b960e6fa22521f7e88872b38762ec6a98428a9158496575"
+  },
+  "putback": {
+    "file": "libJit_zve10m2_102_hui_putback.so",
+    "size": 6040,
+    "sha256": "09f07a542c02f2d177c9602a1bead7c5b5e873b62c1db573f3269c3bbd9fc6f0"
+  },
+  "recon": {
+    "file": "libJit_zve10m2_102_hui_recon.so",
+    "size": 13472,
+    "sha256": "b6fd08ef779ae26f03af5d920c2716f6e8e348ccda5e5c0559499de4a78b312a"
+  },
+  "osd": {
+    "file": "libJit_zve10m2_102_hui_osd.so",
+    "size": 11248,
+    "sha256": "bf33d2d313751089cbe0c2a6c4669bc3d93c90effacdd0b0ae1329f356bf86b2"
+  },
+  "state_recon": {
+    "file": "libJit_zve10m2_102_hui_state_recon.so",
+    "size": 11472,
+    "sha256": "a42cc2b2f0c3f5ff8120d90dabfeb8b0692f7dc178a88a86982c44a9604f5c34"
+  }
+}

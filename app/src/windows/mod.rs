@@ -1,8 +1,8 @@
 pub mod updater;
 
 use crate::emu::{
-    Emulator, HuiEvt, EMU_HEIGHT, EMU_WIDTH, THEME_ACCENTS, THEME_COUNT, THEME_NAMES,
-    THEME_SUBTITLES,
+    Emulator, HuiEvt, EMU_HEIGHT, EMU_WIDTH, LAYOUT_ACCENTS, LAYOUT_COUNT, LAYOUT_NAMES,
+    LAYOUT_SUBTITLES, THEME_ACCENTS, THEME_COUNT, THEME_NAMES, THEME_SUBTITLES,
 };
 use crate::installer::{Action, InstallerBridge};
 use std::cell::RefCell;
@@ -24,7 +24,7 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_BACK,
-    VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_UP,
+    VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, LoadCursorW, PostQuitMessage,
@@ -55,19 +55,46 @@ const LCD_Y: i32 = RIG_Y + MON_RY + 8; // 206
 const LCD_W: i32 = 464;
 const LCD_H: i32 = 348;
 
-const THEME_DROP_RECT: RECT = RECT {
-    left: 256,
+const MENU_PAD_Y: i32 = 5;
+const MENU_ROW_H: i32 = 30;
+
+const CAMERA_DROP_RECT: RECT = RECT {
+    left: 440,
+    top: 10,
+    right: 640,
+    bottom: 34,
+};
+const CAMERA_MENU_RECT: RECT = RECT {
+    left: 410,
+    top: 37,
+    right: 670,
+    bottom: 37 + MENU_PAD_Y * 2 + CAMERA_COUNT * MENU_ROW_H,
+};
+
+const LAYOUT_DROP_RECT: RECT = RECT {
+    left: 198,
     top: TOP_H + 7,
-    right: 444,
+    right: 374,
     bottom: TOP_H + 31,
 };
-const THEME_MENU_PAD_Y: i32 = 5;
-const THEME_MENU_ROW_H: i32 = 30;
-const THEME_MENU_RECT: RECT = RECT {
-    left: 234,
+const LAYOUT_MENU_RECT: RECT = RECT {
+    left: 172,
     top: TOP_H + 34,
-    right: 462,
-    bottom: TOP_H + 34 + THEME_MENU_PAD_Y * 2 + THEME_COUNT * THEME_MENU_ROW_H,
+    right: 400,
+    bottom: TOP_H + 34 + MENU_PAD_Y * 2 + LAYOUT_COUNT * MENU_ROW_H,
+};
+
+const THEME_DROP_RECT: RECT = RECT {
+    left: 382,
+    top: TOP_H + 7,
+    right: 558,
+    bottom: TOP_H + 31,
+};
+const THEME_MENU_RECT: RECT = RECT {
+    left: 356,
+    top: TOP_H + 34,
+    right: 584,
+    bottom: TOP_H + 34 + MENU_PAD_Y * 2 + THEME_COUNT * MENU_ROW_H,
 };
 
 const TIMER_ID: usize = 1;
@@ -128,54 +155,159 @@ struct BodyHwSpec {
     ev_marked: bool,
 }
 
+const CAMERA_SPECS: [BodyHwSpec; 9] = [
+    BodyHwSpec {
+        id: "a1m2_400",
+        short: "α1 II",
+        name: "Sony α1 II",
+        code: "ILCE-1M2",
+        fw: "Ver. 4.00",
+        spec: "50 MP · 4-axis monitor",
+        verified: true,
+        has_left_dials: true,
+        has_smq: true,
+        rec_on_rear: true,
+        has_c5: true,
+        hinge_4axis: true,
+        ev_marked: false,
+    },
+    BodyHwSpec {
+        id: "a9m3_400",
+        short: "α9 III",
+        name: "Sony α9 III",
+        code: "ILCE-9M3",
+        fw: "Ver. 4.00",
+        spec: "24 MP Global · 120 fps",
+        verified: false,
+        has_left_dials: true,
+        has_smq: true,
+        rec_on_rear: true,
+        has_c5: true,
+        hinge_4axis: true,
+        ev_marked: false,
+    },
+    BodyHwSpec {
+        id: "a1_400",
+        short: "α1",
+        name: "Sony α1",
+        code: "ILCE-1",
+        fw: "Ver. 4.00",
+        spec: "50 MP · Tilt monitor",
+        verified: false,
+        has_left_dials: true,
+        has_smq: false,
+        rec_on_rear: true,
+        has_c5: false,
+        hinge_4axis: false,
+        ev_marked: true,
+    },
+    BodyHwSpec {
+        id: "a7r5_400",
+        short: "α7R V",
+        name: "Sony α7R V",
+        code: "ILCE-7RM5",
+        fw: "Ver. 4.00",
+        spec: "61 MP · 4-axis monitor",
+        verified: false,
+        has_left_dials: false,
+        has_smq: true,
+        rec_on_rear: false,
+        has_c5: false,
+        hinge_4axis: true,
+        ev_marked: false,
+    },
+    BodyHwSpec {
+        id: "a7cm2_201",
+        short: "α7C II",
+        name: "Sony α7C II",
+        code: "ILCE-7CM2",
+        fw: "Ver. 2.01",
+        spec: "33 MP · Compact FF",
+        verified: false,
+        has_left_dials: false,
+        has_smq: true,
+        rec_on_rear: false,
+        has_c5: false,
+        hinge_4axis: false,
+        ev_marked: false,
+    },
+    BodyHwSpec {
+        id: "a7cr_201",
+        short: "α7CR",
+        name: "Sony α7CR",
+        code: "ILCE-7CR",
+        fw: "Ver. 2.01",
+        spec: "61 MP · Compact FF",
+        verified: false,
+        has_left_dials: false,
+        has_smq: true,
+        rec_on_rear: false,
+        has_c5: false,
+        hinge_4axis: false,
+        ev_marked: false,
+    },
+    BodyHwSpec {
+        id: "a6700_200",
+        short: "α6700",
+        name: "Sony α6700",
+        code: "ILCE-6700",
+        fw: "Ver. 2.00",
+        spec: "26 MP APS-C · BIONZ XR",
+        verified: false,
+        has_left_dials: false,
+        has_smq: true,
+        rec_on_rear: false,
+        has_c5: false,
+        hinge_4axis: false,
+        ev_marked: false,
+    },
+    BodyHwSpec {
+        id: "fx2_101",
+        short: "FX2",
+        name: "Sony FX2",
+        code: "ILME-FX2",
+        fw: "Ver. 1.01",
+        spec: "33 MP · Cinema Line",
+        verified: false,
+        has_left_dials: false,
+        has_smq: true,
+        rec_on_rear: false,
+        has_c5: false,
+        hinge_4axis: false,
+        ev_marked: false,
+    },
+    BodyHwSpec {
+        id: "zve10m2_102",
+        short: "ZV-E10 II",
+        name: "Sony ZV-E10 II",
+        code: "ZV-E10M2",
+        fw: "Ver. 1.02",
+        spec: "26 MP APS-C · Vlog",
+        verified: false,
+        has_left_dials: false,
+        has_smq: true,
+        rec_on_rear: false,
+        has_c5: false,
+        hinge_4axis: false,
+        ev_marked: false,
+    },
+];
+
+const CAMERA_COUNT: i32 = CAMERA_SPECS.len() as i32;
+
 fn hw_spec(body_id: &str) -> BodyHwSpec {
-    match body_id {
-        "a1_400" => BodyHwSpec {
-            id: "a1_400",
-            short: "a1",
-            name: "Sony a1",
-            code: "ILCE-1",
-            fw: "Ver. 4.00",
-            spec: "50 MP · Tilt monitor",
-            verified: false,
-            has_left_dials: true,
-            has_smq: false,
-            rec_on_rear: true,
-            has_c5: false,
-            hinge_4axis: false,
-            ev_marked: true,
-        },
-        "a7r5_400" => BodyHwSpec {
-            id: "a7r5_400",
-            short: "a7R V",
-            name: "Sony a7R V",
-            code: "ILCE-7RM5",
-            fw: "Ver. 4.00",
-            spec: "61 MP · 4-axis monitor",
-            verified: false,
-            has_left_dials: false,
-            has_smq: true,
-            rec_on_rear: false,
-            has_c5: false,
-            hinge_4axis: true,
-            ev_marked: false,
-        },
-        _ => BodyHwSpec {
-            id: "a1m2_400",
-            short: "a1 II",
-            name: "Sony a1 II",
-            code: "ILCE-1M2",
-            fw: "Ver. 4.00",
-            spec: "50 MP · 4-axis monitor",
-            verified: true,
-            has_left_dials: true,
-            has_smq: true,
-            rec_on_rear: true,
-            has_c5: true,
-            hinge_4axis: true,
-            ev_marked: false,
-        },
-    }
+    CAMERA_SPECS
+        .iter()
+        .copied()
+        .find(|s| s.id == body_id)
+        .unwrap_or(CAMERA_SPECS[0])
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DropKind {
+    Camera,
+    Layout,
+    Theme,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -190,7 +322,6 @@ enum RailMode {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum BtnStyle {
-    Tab,
     Ghost,
     Primary,
     Secondary,
@@ -203,7 +334,6 @@ enum BtnStyle {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum BtnKind {
-    Body(&'static str),
     CheckUpdates,
     DryRun,
     ToggleLog,
@@ -245,9 +375,9 @@ struct WinState {
     has_interacted: bool,
     log_expanded: bool,
     dragging_lcd: bool,
-    theme_menu_open: bool,
-    theme_drop_hovered: bool,
-    theme_menu_hover: Option<usize>,
+    open_drop: Option<DropKind>,
+    hovered_drop: Option<DropKind>,
+    drop_menu_hover: Option<usize>,
     hover_idx: Option<usize>,
     pressed_idx: Option<usize>,
     tracking_mouse: bool,
@@ -292,89 +422,448 @@ fn build_buttons() -> Vec<UiButton> {
     let mut btns = Vec::new();
     let mut add = |x: i32, y: i32, w: i32, h: i32, label: &str, kind: BtnKind, style: BtnStyle| {
         btns.push(UiButton {
-            rect: RECT { left: x, top: y, right: x + w, bottom: y + h },
+            rect: RECT {
+                left: x,
+                top: y,
+                right: x + w,
+                bottom: y + h,
+            },
             label: label.to_string(),
             kind,
             style,
         });
     };
 
-    // Top Bar Tabs & Utilities
-    add(414, 0, 84, TOP_H, "a1 II", BtnKind::Body("a1m2_400"), BtnStyle::Tab);
-    add(498, 0, 84, TOP_H, "a1", BtnKind::Body("a1_400"), BtnStyle::Tab);
-    add(582, 0, 84, TOP_H, "a7R V", BtnKind::Body("a7r5_400"), BtnStyle::Tab);
+    // Top Bar Utilities (Camera selector is a custom-drawn obsidian dropdown)
     add(CLIENT_W - 246, 8, 82, 28, "Report bug", BtnKind::OpenUrl("https://github.com/stefanpenner/void-sony/issues/new?labels=bug&title=%5BWindows%5D%20"), BtnStyle::Ghost);
-    add(CLIENT_W - 160, 8, 72, 28, "Dry-Run", BtnKind::DryRun, BtnStyle::Ghost);
-    add(CLIENT_W - 84, 8, 72, 28, "Updates", BtnKind::CheckUpdates, BtnStyle::Ghost);
+    add(
+        CLIENT_W - 160,
+        8,
+        72,
+        28,
+        "Dry-Run",
+        BtnKind::DryRun,
+        BtnStyle::Ghost,
+    );
+    add(
+        CLIENT_W - 84,
+        8,
+        72,
+        28,
+        "Updates",
+        BtnKind::CheckUpdates,
+        BtnStyle::Ghost,
+    );
 
     // Camera Hardware Buttons (relative to RIG_X, RIG_Y)
     let ox = RIG_X;
     let oy = RIG_Y;
 
     // Left shoulder stacked dials (a1 II & a1)
-    add(ox + 44, oy + 20, 140, 24, "DRIVE ±", BtnKind::CamDrive, BtnStyle::HwDial);
-    add(ox + 40, oy + 47, 148, 20, "FOCUS ±", BtnKind::CamFocus, BtnStyle::HwDial);
+    add(
+        ox + 44,
+        oy + 20,
+        140,
+        24,
+        "DRIVE ±",
+        BtnKind::CamDrive,
+        BtnStyle::HwDial,
+    );
+    add(
+        ox + 40,
+        oy + 47,
+        148,
+        20,
+        "FOCUS ±",
+        BtnKind::CamFocus,
+        BtnStyle::HwDial,
+    );
 
     // Right top deck
-    add(ox + 386, oy + 20, 90, 24, "MODE M", BtnKind::CamMode, BtnStyle::HwDial);
-    add(ox + 386, oy + 47, 90, 20, "SUB STILL", BtnKind::CamSmq, BtnStyle::HwRect);
-    add(ox + 482, oy + 20, 48, 22, "C1", BtnKind::CamTopSlot1, BtnStyle::HwRect);
-    add(ox + 482, oy + 45, 48, 22, "C2", BtnKind::CamC(2), BtnStyle::HwRect);
-    add(ox + 536, oy + 20, 64, 47, "DIAL R", BtnKind::CamEv, BtnStyle::HwDial);
-    add(ox + 606, oy + 20, 24, 25, "1/2", BtnKind::CamHalf, BtnStyle::HwRect);
-    add(ox + 632, oy + 20, 48, 25, "SHOT", BtnKind::CamShutter, BtnStyle::HwRect);
-    add(ox + 606, oy + 48, 74, 19, "ON", BtnKind::CamPower, BtnStyle::HwRect);
+    add(
+        ox + 386,
+        oy + 20,
+        90,
+        24,
+        "MODE M",
+        BtnKind::CamMode,
+        BtnStyle::HwDial,
+    );
+    add(
+        ox + 386,
+        oy + 47,
+        90,
+        20,
+        "SUB STILL",
+        BtnKind::CamSmq,
+        BtnStyle::HwRect,
+    );
+    add(
+        ox + 482,
+        oy + 20,
+        48,
+        22,
+        "C1",
+        BtnKind::CamTopSlot1,
+        BtnStyle::HwRect,
+    );
+    add(
+        ox + 482,
+        oy + 45,
+        48,
+        22,
+        "C2",
+        BtnKind::CamC(2),
+        BtnStyle::HwRect,
+    );
+    add(
+        ox + 536,
+        oy + 20,
+        64,
+        47,
+        "DIAL R",
+        BtnKind::CamEv,
+        BtnStyle::HwDial,
+    );
+    add(
+        ox + 606,
+        oy + 20,
+        24,
+        25,
+        "1/2",
+        BtnKind::CamHalf,
+        BtnStyle::HwRect,
+    );
+    add(
+        ox + 632,
+        oy + 20,
+        48,
+        25,
+        "SHOT",
+        BtnKind::CamShutter,
+        BtnStyle::HwRect,
+    );
+    add(
+        ox + 606,
+        oy + 48,
+        74,
+        19,
+        "ON",
+        BtnKind::CamPower,
+        BtnStyle::HwRect,
+    );
 
     // Rear upper strip
-    add(ox + 34, oy + 83, 48, 28, "C3", BtnKind::CamC(3), BtnStyle::HwRect);
-    add(ox + 89, oy + 83, 62, 28, "MENU", BtnKind::Emu(HuiEvt::BtnMenu), BtnStyle::HwRect);
-    add(ox + 482, oy + 82, 30, 30, "REC", BtnKind::CamRearEvf, BtnStyle::HwCircle);
+    add(
+        ox + 34,
+        oy + 83,
+        48,
+        28,
+        "C3",
+        BtnKind::CamC(3),
+        BtnStyle::HwRect,
+    );
+    add(
+        ox + 89,
+        oy + 83,
+        62,
+        28,
+        "MENU",
+        BtnKind::Emu(HuiEvt::BtnMenu),
+        BtnStyle::HwRect,
+    );
+    add(
+        ox + 482,
+        oy + 82,
+        30,
+        30,
+        "REC",
+        BtnKind::CamRearEvf,
+        BtnStyle::HwCircle,
+    );
 
     // Rear right grip
-    add(ox + 536, oy + 84, 66, 23, "-", BtnKind::Emu(HuiEvt::DialRearCcw), BtnStyle::HwDial);
-    add(ox + 606, oy + 84, 66, 23, "+", BtnKind::Emu(HuiEvt::DialRearCw), BtnStyle::HwDial);
-    add(ox + 536, oy + 132, 65, 30, "AF-ON", BtnKind::CamAfOn, BtnStyle::HwRect);
-    add(ox + 607, oy + 132, 65, 30, "AEL", BtnKind::CamAel, BtnStyle::HwRect);
+    add(
+        ox + 536,
+        oy + 84,
+        66,
+        23,
+        "-",
+        BtnKind::Emu(HuiEvt::DialRearCcw),
+        BtnStyle::HwDial,
+    );
+    add(
+        ox + 606,
+        oy + 84,
+        66,
+        23,
+        "+",
+        BtnKind::Emu(HuiEvt::DialRearCw),
+        BtnStyle::HwDial,
+    );
+    add(
+        ox + 536,
+        oy + 132,
+        65,
+        30,
+        "AF-ON",
+        BtnKind::CamAfOn,
+        BtnStyle::HwRect,
+    );
+    add(
+        ox + 607,
+        oy + 132,
+        65,
+        30,
+        "AEL",
+        BtnKind::CamAel,
+        BtnStyle::HwRect,
+    );
 
     // Joystick
-    add(ox + 564, oy + 184, 20, 18, "^", BtnKind::Emu(HuiEvt::BtnUp), BtnStyle::HwArrow);
-    add(ox + 564, oy + 238, 20, 18, "v", BtnKind::Emu(HuiEvt::BtnDown), BtnStyle::HwArrow);
-    add(ox + 538, oy + 210, 18, 20, "<", BtnKind::Emu(HuiEvt::BtnLeft), BtnStyle::HwArrow);
-    add(ox + 592, oy + 210, 18, 20, ">", BtnKind::Emu(HuiEvt::BtnRight), BtnStyle::HwArrow);
-    add(ox + 560, oy + 206, 28, 28, "", BtnKind::Emu(HuiEvt::BtnCenter), BtnStyle::HwCircle);
-    add(ox + 622, oy + 203, 50, 34, "Fn", BtnKind::Emu(HuiEvt::BtnFn), BtnStyle::HwRect);
+    add(
+        ox + 564,
+        oy + 184,
+        20,
+        18,
+        "^",
+        BtnKind::Emu(HuiEvt::BtnUp),
+        BtnStyle::HwArrow,
+    );
+    add(
+        ox + 564,
+        oy + 238,
+        20,
+        18,
+        "v",
+        BtnKind::Emu(HuiEvt::BtnDown),
+        BtnStyle::HwArrow,
+    );
+    add(
+        ox + 538,
+        oy + 210,
+        18,
+        20,
+        "<",
+        BtnKind::Emu(HuiEvt::BtnLeft),
+        BtnStyle::HwArrow,
+    );
+    add(
+        ox + 592,
+        oy + 210,
+        18,
+        20,
+        ">",
+        BtnKind::Emu(HuiEvt::BtnRight),
+        BtnStyle::HwArrow,
+    );
+    add(
+        ox + 560,
+        oy + 206,
+        28,
+        28,
+        "",
+        BtnKind::Emu(HuiEvt::BtnCenter),
+        BtnStyle::HwCircle,
+    );
+    add(
+        ox + 622,
+        oy + 203,
+        50,
+        34,
+        "Fn",
+        BtnKind::Emu(HuiEvt::BtnFn),
+        BtnStyle::HwRect,
+    );
 
     // Control Wheel
-    add(ox + 584, oy + 280, 40, 18, "DISP", BtnKind::CamWheel(0), BtnStyle::HwArrow);
-    add(ox + 584, oy + 368, 40, 18, "EV", BtnKind::CamWheel(2), BtnStyle::HwArrow);
-    add(ox + 550, oy + 322, 32, 20, "DRV", BtnKind::CamWheel(3), BtnStyle::HwArrow);
-    add(ox + 626, oy + 322, 32, 20, "ISO", BtnKind::CamWheel(1), BtnStyle::HwArrow);
-    add(ox + 585, oy + 313, 38, 38, "OK", BtnKind::Emu(HuiEvt::BtnCenter), BtnStyle::HwCircle);
-    add(ox + 546, oy + 398, 55, 20, "<", BtnKind::Emu(HuiEvt::DialFrontCcw), BtnStyle::HwRect);
-    add(ox + 607, oy + 398, 55, 20, ">", BtnKind::Emu(HuiEvt::DialFrontCw), BtnStyle::HwRect);
+    add(
+        ox + 584,
+        oy + 280,
+        40,
+        18,
+        "DISP",
+        BtnKind::CamWheel(0),
+        BtnStyle::HwArrow,
+    );
+    add(
+        ox + 584,
+        oy + 368,
+        40,
+        18,
+        "EV",
+        BtnKind::CamWheel(2),
+        BtnStyle::HwArrow,
+    );
+    add(
+        ox + 550,
+        oy + 322,
+        32,
+        20,
+        "DRV",
+        BtnKind::CamWheel(3),
+        BtnStyle::HwArrow,
+    );
+    add(
+        ox + 626,
+        oy + 322,
+        32,
+        20,
+        "ISO",
+        BtnKind::CamWheel(1),
+        BtnStyle::HwArrow,
+    );
+    add(
+        ox + 585,
+        oy + 313,
+        38,
+        38,
+        "OK",
+        BtnKind::Emu(HuiEvt::BtnCenter),
+        BtnStyle::HwCircle,
+    );
+    add(
+        ox + 546,
+        oy + 398,
+        55,
+        20,
+        "<",
+        BtnKind::Emu(HuiEvt::DialFrontCcw),
+        BtnStyle::HwRect,
+    );
+    add(
+        ox + 607,
+        oy + 398,
+        55,
+        20,
+        ">",
+        BtnKind::Emu(HuiEvt::DialFrontCw),
+        BtnStyle::HwRect,
+    );
 
     // Lower rear + front C5 + Front Dial
-    add(ox + 536, oy + 436, 65, 30, "PLAY", BtnKind::CamPlay, BtnStyle::HwRect);
-    add(ox + 607, oy + 436, 65, 30, "C4/DEL", BtnKind::CamC4Smart, BtnStyle::HwRect);
-    add(ox + 34, oy + 496, 152, 20, "C5 FRONT SPEED BOOST", BtnKind::CamC(5), BtnStyle::HwRect);
-    add(ox + 618, oy + 496, 27, 20, "-", BtnKind::Emu(HuiEvt::DialFrontCcw), BtnStyle::HwDial);
-    add(ox + 645, oy + 496, 27, 20, "+", BtnKind::Emu(HuiEvt::DialFrontCw), BtnStyle::HwDial);
+    add(
+        ox + 536,
+        oy + 436,
+        65,
+        30,
+        "PLAY",
+        BtnKind::CamPlay,
+        BtnStyle::HwRect,
+    );
+    add(
+        ox + 607,
+        oy + 436,
+        65,
+        30,
+        "C4/DEL",
+        BtnKind::CamC4Smart,
+        BtnStyle::HwRect,
+    );
+    add(
+        ox + 34,
+        oy + 496,
+        152,
+        20,
+        "C5 FRONT SPEED BOOST",
+        BtnKind::CamC(5),
+        BtnStyle::HwRect,
+    );
+    add(
+        ox + 618,
+        oy + 496,
+        27,
+        20,
+        "-",
+        BtnKind::Emu(HuiEvt::DialFrontCcw),
+        BtnStyle::HwDial,
+    );
+    add(
+        ox + 645,
+        oy + 496,
+        27,
+        20,
+        "+",
+        BtnKind::Emu(HuiEvt::DialFrontCw),
+        BtnStyle::HwDial,
+    );
 
     // Right USB Rail Controls
     let rx = STAGE_W + 26;
     let rw = RAIL_W - 52;
-    add(rx, TOP_H + 330, 72, 20, "Log >", BtnKind::ToggleLog, BtnStyle::Link);
-    add(rx, CLIENT_H - 178, rw, 44, "Load VoidSony", BtnKind::PrimaryAct, BtnStyle::Primary);
-    add(rx, CLIENT_H - 128, rw, 34, "Run read-only check first", BtnKind::SecondaryAct, BtnStyle::Secondary);
-    add(rx + rw - 110, CLIENT_H - 92, 110, 20, "Unload over USB", BtnKind::UnloadAct, BtnStyle::Link);
-    add(rx + rw - 162, CLIENT_H - 27, 44, 18, "GitHub", BtnKind::OpenUrl("https://github.com/stefanpenner/void-sony"), BtnStyle::Link);
-    add(rx + rw - 114, CLIENT_H - 27, 44, 18, "Twitter", BtnKind::OpenUrl("https://twitter.com/stefanpenner"), BtnStyle::Link);
-    add(rx + rw - 66, CLIENT_H - 27, 66, 18, "Instagram", BtnKind::OpenUrl("https://instagram.com/stefanpenner"), BtnStyle::Link);
+    add(
+        rx,
+        TOP_H + 330,
+        72,
+        20,
+        "Log >",
+        BtnKind::ToggleLog,
+        BtnStyle::Link,
+    );
+    add(
+        rx,
+        CLIENT_H - 178,
+        rw,
+        44,
+        "Load VoidSony",
+        BtnKind::PrimaryAct,
+        BtnStyle::Primary,
+    );
+    add(
+        rx,
+        CLIENT_H - 128,
+        rw,
+        34,
+        "Run read-only check first",
+        BtnKind::SecondaryAct,
+        BtnStyle::Secondary,
+    );
+    add(
+        rx + rw - 110,
+        CLIENT_H - 92,
+        110,
+        20,
+        "Unload over USB",
+        BtnKind::UnloadAct,
+        BtnStyle::Link,
+    );
+    add(
+        rx + rw - 162,
+        CLIENT_H - 27,
+        44,
+        18,
+        "GitHub",
+        BtnKind::OpenUrl("https://github.com/stefanpenner/void-sony"),
+        BtnStyle::Link,
+    );
+    add(
+        rx + rw - 114,
+        CLIENT_H - 27,
+        44,
+        18,
+        "Twitter",
+        BtnKind::OpenUrl("https://twitter.com/stefanpenner"),
+        BtnStyle::Link,
+    );
+    add(
+        rx + rw - 66,
+        CLIENT_H - 27,
+        66,
+        18,
+        "Instagram",
+        BtnKind::OpenUrl("https://instagram.com/stefanpenner"),
+        BtnStyle::Link,
+    );
 
     btns
 }
 
-fn button_visible(st: &WinState, kind: BtnKind, mode: RailMode, snap: &crate::installer::InstallerSnapshot) -> bool {
+fn button_visible(
+    st: &WinState,
+    kind: BtnKind,
+    mode: RailMode,
+    snap: &crate::installer::InstallerSnapshot,
+) -> bool {
     let spec = hw_spec(st.selected_body);
     match kind {
         BtnKind::CamDrive | BtnKind::CamFocus => spec.has_left_dials,
@@ -409,12 +898,48 @@ fn button_label(st: &WinState, btn: &UiButton, mode: RailMode) -> String {
             1 => "SUB MOVIE".into(),
             _ => "SUB S&Q".into(),
         },
-        BtnKind::CamTopSlot1 => if spec.rec_on_rear { "C1".into() } else { "REC".into() },
-        BtnKind::CamRearEvf => if spec.rec_on_rear { "".into() } else { "C1".into() },
-        BtnKind::CamEv => if spec.ev_marked { "+/-3 EV".into() } else { "DIAL R".into() },
-        BtnKind::CamPower => if st.emu.is_power_on() { "ON".into() } else { "OFF".into() },
-        BtnKind::ToggleLog => if st.log_expanded || mode == RailMode::Error { "Log v".into() } else { "Log >".into() },
-        BtnKind::PrimaryAct => if mode == RailMode::Error { "Try again".into() } else { "Load VoidSony".into() },
+        BtnKind::CamTopSlot1 => {
+            if spec.rec_on_rear {
+                "C1".into()
+            } else {
+                "REC".into()
+            }
+        }
+        BtnKind::CamRearEvf => {
+            if spec.rec_on_rear {
+                "".into()
+            } else {
+                "C1".into()
+            }
+        }
+        BtnKind::CamEv => {
+            if spec.ev_marked {
+                "+/-3 EV".into()
+            } else {
+                "DIAL R".into()
+            }
+        }
+        BtnKind::CamPower => {
+            if st.emu.is_power_on() {
+                "ON".into()
+            } else {
+                "OFF".into()
+            }
+        }
+        BtnKind::ToggleLog => {
+            if st.log_expanded || mode == RailMode::Error {
+                "Log v".into()
+            } else {
+                "Log >".into()
+            }
+        }
+        BtnKind::PrimaryAct => {
+            if mode == RailMode::Error {
+                "Try again".into()
+            } else {
+                "Load VoidSony".into()
+            }
+        }
         BtnKind::SecondaryAct => match mode {
             RailMode::Done => "Done".into(),
             RailMode::Error => "Dismiss".into(),
@@ -427,7 +952,16 @@ fn button_label(st: &WinState, btn: &UiButton, mode: RailMode) -> String {
 fn fill_solid(hdc: HDC, l: i32, t: i32, r: i32, b: i32, col: COLORREF) {
     unsafe {
         let br = CreateSolidBrush(col);
-        FillRect(hdc, &RECT { left: l, top: t, right: r, bottom: b }, br);
+        FillRect(
+            hdc,
+            &RECT {
+                left: l,
+                top: t,
+                right: r,
+                bottom: b,
+            },
+            br,
+        );
         let _ = DeleteObject(br);
     }
 }
@@ -486,7 +1020,14 @@ fn draw_line(hdc: HDC, x1: i32, y1: i32, x2: i32, y2: i32, col: COLORREF) {
     }
 }
 
-fn draw_text(hdc: HDC, mut r: RECT, text: &str, col: COLORREF, font: HFONT, align: DRAW_TEXT_FORMAT) {
+fn draw_text(
+    hdc: HDC,
+    mut r: RECT,
+    text: &str,
+    col: COLORREF,
+    font: HFONT,
+    align: DRAW_TEXT_FORMAT,
+) {
     unsafe {
         SetBkMode(hdc, TRANSPARENT);
         SetTextColor(hdc, col);
@@ -516,16 +1057,53 @@ fn pt_in_rect(r: RECT, x: i32, y: i32) -> bool {
     x >= r.left && x < r.right && y >= r.top && y < r.bottom
 }
 
-fn hit_theme_menu_row(x: i32, y: i32) -> Option<usize> {
-    if x < THEME_MENU_RECT.left + 1 || x >= THEME_MENU_RECT.right - 1 {
+fn drop_trigger_rect(kind: DropKind) -> RECT {
+    match kind {
+        DropKind::Camera => CAMERA_DROP_RECT,
+        DropKind::Layout => LAYOUT_DROP_RECT,
+        DropKind::Theme => THEME_DROP_RECT,
+    }
+}
+
+fn drop_menu_rect(kind: DropKind) -> RECT {
+    match kind {
+        DropKind::Camera => CAMERA_MENU_RECT,
+        DropKind::Layout => LAYOUT_MENU_RECT,
+        DropKind::Theme => THEME_MENU_RECT,
+    }
+}
+
+fn drop_menu_count(kind: DropKind) -> i32 {
+    match kind {
+        DropKind::Camera => CAMERA_COUNT,
+        DropKind::Layout => LAYOUT_COUNT,
+        DropKind::Theme => THEME_COUNT,
+    }
+}
+
+fn hit_drop_trigger(x: i32, y: i32) -> Option<DropKind> {
+    if pt_in_rect(CAMERA_DROP_RECT, x, y) {
+        Some(DropKind::Camera)
+    } else if pt_in_rect(LAYOUT_DROP_RECT, x, y) {
+        Some(DropKind::Layout)
+    } else if pt_in_rect(THEME_DROP_RECT, x, y) {
+        Some(DropKind::Theme)
+    } else {
+        None
+    }
+}
+
+fn hit_drop_menu_row(kind: DropKind, x: i32, y: i32) -> Option<usize> {
+    let menu = drop_menu_rect(kind);
+    if x < menu.left + 1 || x >= menu.right - 1 {
         return None;
     }
-    let rel_y = y - (THEME_MENU_RECT.top + THEME_MENU_PAD_Y);
+    let rel_y = y - (menu.top + MENU_PAD_Y);
     if rel_y < 0 {
         return None;
     }
-    let row = rel_y / THEME_MENU_ROW_H;
-    if row >= 0 && row < THEME_COUNT {
+    let row = rel_y / MENU_ROW_H;
+    if row >= 0 && row < drop_menu_count(kind) {
         Some(row as usize)
     } else {
         None
@@ -548,40 +1126,54 @@ fn theme_dot_border(idx: usize) -> (u8, u8, u8) {
     }
 }
 
-fn draw_theme_dropdown(hdc: HDC, st: &WinState) {
-    let r = THEME_DROP_RECT;
-    let cur = st.emu.theme_idx().clamp(0, THEME_COUNT - 1) as usize;
-    let accent = theme_dot_fill(cur);
+fn draw_obsidian_dropdown(
+    hdc: HDC,
+    st: &WinState,
+    kind: DropKind,
+    label: &str,
+    label_w: i32,
+    dot_fill: (u8, u8, u8),
+    dot_border: (u8, u8, u8),
+    value: &str,
+) {
+    let r = drop_trigger_rect(kind);
     let mid_y = (r.top + r.bottom) / 2;
+    let is_open = st.open_drop == Some(kind);
+    let is_hovered = st.hovered_drop == Some(kind);
 
-    let bg = if st.theme_menu_open {
+    let bg = if is_open {
         C_SURFACE
-    } else if st.theme_drop_hovered {
+    } else if is_hovered {
         C_HOVER
     } else {
         C_OBSIDIAN
     };
-    let border = if st.theme_menu_open || st.theme_drop_hovered {
+    let border = if is_open || is_hovered {
         C_CAD_HI
     } else {
         C_CAD
     };
     draw_box(hdc, r, c(bg), c(border));
 
-    // Left: "Theme:" label + 1 px seam divider
-    let div_x = r.left + 54;
+    // Left: label + 1 px seam divider
+    let div_x = r.left + label_w;
     draw_text(
         hdc,
-        RECT { left: r.left + 1, top: r.top, right: div_x, bottom: r.bottom },
-        "Theme:",
+        RECT {
+            left: r.left + 1,
+            top: r.top,
+            right: div_x,
+            bottom: r.bottom,
+        },
+        label,
         c(C_INK_3),
         st.font_hw,
         DT_CENTER,
     );
     fill_solid(hdc, div_x, r.top + 1, div_x + 1, r.bottom - 1, c(C_SEAM));
 
-    // Middle: 5 px colored dot + active theme name
-    let dot_x = div_x + 9;
+    // Middle: 5 px colored dot + active value name
+    let dot_x = div_x + 8;
     let dot_d = 5;
     draw_circle(
         hdc,
@@ -591,31 +1183,215 @@ fn draw_theme_dropdown(hdc: HDC, st: &WinState) {
             right: dot_x + dot_d,
             bottom: mid_y - 2 + dot_d,
         },
-        c(accent),
-        c(theme_dot_border(cur)),
+        c(dot_fill),
+        c(dot_border),
     );
     draw_text(
         hdc,
         RECT {
             left: dot_x + dot_d + 6,
             top: r.top,
-            right: r.right - 22,
+            right: r.right - 20,
             bottom: r.bottom,
         },
-        THEME_NAMES[cur],
+        value,
         c(C_INK_1),
         st.font_menu_bold,
         DT_LEFT,
     );
 
     // Right: quiet vector caret (flips up when open)
-    let cx = r.right - 12;
-    let caret = if st.theme_menu_open {
+    let cx = r.right - 11;
+    let caret = if is_open {
         [(cx - 3, mid_y + 1), (cx + 3, mid_y + 1), (cx, mid_y - 2)]
     } else {
         [(cx - 3, mid_y - 1), (cx + 3, mid_y - 1), (cx, mid_y + 2)]
     };
     draw_poly(hdc, &caret, c(C_INK_2), c(C_INK_2));
+}
+
+fn draw_camera_dropdown(hdc: HDC, st: &WinState) {
+    let spec = hw_spec(st.selected_body);
+    let pip = if spec.verified { C_SAGE } else { C_AMBER };
+    draw_obsidian_dropdown(
+        hdc,
+        st,
+        DropKind::Camera,
+        "Camera:",
+        58,
+        pip,
+        pip,
+        spec.short,
+    );
+}
+
+fn draw_layout_dropdown(hdc: HDC, st: &WinState) {
+    let cur = st.emu.layout_idx().clamp(0, LAYOUT_COUNT - 1) as usize;
+    let accent = LAYOUT_ACCENTS[cur];
+    draw_obsidian_dropdown(
+        hdc,
+        st,
+        DropKind::Layout,
+        "Layout:",
+        52,
+        accent,
+        accent,
+        LAYOUT_NAMES[cur],
+    );
+}
+
+fn draw_theme_dropdown(hdc: HDC, st: &WinState) {
+    let cur = st.emu.theme_idx().clamp(0, THEME_COUNT - 1) as usize;
+    draw_obsidian_dropdown(
+        hdc,
+        st,
+        DropKind::Theme,
+        "Theme:",
+        52,
+        theme_dot_fill(cur),
+        theme_dot_border(cur),
+        THEME_NAMES[cur],
+    );
+}
+
+fn draw_camera_menu(hdc: HDC, st: &WinState) {
+    let r = CAMERA_MENU_RECT;
+    draw_box(hdc, r, c(C_OBSIDIAN), c(C_CAD_HI));
+
+    for (i, spec) in CAMERA_SPECS.iter().enumerate() {
+        let row_top = r.top + MENU_PAD_Y + (i as i32) * MENU_ROW_H;
+        let row_bot = row_top + MENU_ROW_H;
+        let row_l = r.left + 1;
+        let row_r = r.right - 1;
+        let mid_y = (row_top + row_bot) / 2;
+
+        let is_active = spec.id == st.selected_body;
+        let is_hovered = st.drop_menu_hover == Some(i);
+        let pip = if spec.verified { C_SAGE } else { C_AMBER };
+
+        if is_hovered {
+            fill_solid(hdc, row_l, row_top, row_r, row_bot, c(C_HOVER));
+        } else if is_active {
+            fill_solid(hdc, row_l, row_top, row_r, row_bot, c(C_SURFACE));
+        }
+
+        if is_active {
+            fill_solid(hdc, row_l, row_top, row_l + 2, row_bot, c(pip));
+        }
+
+        let dot_x = row_l + 11;
+        let dot_d = 5;
+        draw_circle(
+            hdc,
+            RECT {
+                left: dot_x,
+                top: mid_y - 2,
+                right: dot_x + dot_d,
+                bottom: mid_y - 2 + dot_d,
+            },
+            c(pip),
+            c(pip),
+        );
+
+        draw_text(
+            hdc,
+            RECT {
+                left: dot_x + dot_d + 7,
+                top: row_top,
+                right: row_l + 110,
+                bottom: row_bot,
+            },
+            spec.short,
+            c(C_INK_1),
+            st.font_menu_bold,
+            DT_LEFT,
+        );
+
+        draw_text(
+            hdc,
+            RECT {
+                left: row_l + 104,
+                top: row_top,
+                right: row_r - 10,
+                bottom: row_bot,
+            },
+            &format!("{} · {}", spec.code, spec.fw),
+            c(C_INK_3),
+            st.font_small,
+            DT_RIGHT,
+        );
+    }
+}
+
+fn draw_layout_menu(hdc: HDC, st: &WinState) {
+    let r = LAYOUT_MENU_RECT;
+    let cur = st.emu.layout_idx().clamp(0, LAYOUT_COUNT - 1) as usize;
+
+    draw_box(hdc, r, c(C_OBSIDIAN), c(C_CAD_HI));
+
+    for i in 0..(LAYOUT_COUNT as usize) {
+        let row_top = r.top + MENU_PAD_Y + (i as i32) * MENU_ROW_H;
+        let row_bot = row_top + MENU_ROW_H;
+        let row_l = r.left + 1;
+        let row_r = r.right - 1;
+        let mid_y = (row_top + row_bot) / 2;
+
+        let is_active = i == cur;
+        let is_hovered = st.drop_menu_hover == Some(i);
+        let accent = LAYOUT_ACCENTS[i];
+
+        if is_hovered {
+            fill_solid(hdc, row_l, row_top, row_r, row_bot, c(C_HOVER));
+        } else if is_active {
+            fill_solid(hdc, row_l, row_top, row_r, row_bot, c(C_SURFACE));
+        }
+
+        if is_active {
+            fill_solid(hdc, row_l, row_top, row_l + 2, row_bot, c(accent));
+        }
+
+        let dot_x = row_l + 11;
+        let dot_d = 5;
+        draw_circle(
+            hdc,
+            RECT {
+                left: dot_x,
+                top: mid_y - 2,
+                right: dot_x + dot_d,
+                bottom: mid_y - 2 + dot_d,
+            },
+            c(accent),
+            c(accent),
+        );
+
+        draw_text(
+            hdc,
+            RECT {
+                left: dot_x + dot_d + 7,
+                top: row_top,
+                right: row_l + 116,
+                bottom: row_bot,
+            },
+            LAYOUT_NAMES[i],
+            c(C_INK_1),
+            st.font_menu_bold,
+            DT_LEFT,
+        );
+
+        draw_text(
+            hdc,
+            RECT {
+                left: row_l + 110,
+                top: row_top,
+                right: row_r - 10,
+                bottom: row_bot,
+            },
+            LAYOUT_SUBTITLES[i],
+            c(C_INK_3),
+            st.font_small,
+            DT_RIGHT,
+        );
+    }
 }
 
 fn draw_theme_menu(hdc: HDC, st: &WinState) {
@@ -625,14 +1401,14 @@ fn draw_theme_menu(hdc: HDC, st: &WinState) {
     draw_box(hdc, r, c(C_OBSIDIAN), c(C_CAD_HI));
 
     for i in 0..(THEME_COUNT as usize) {
-        let row_top = r.top + THEME_MENU_PAD_Y + (i as i32) * THEME_MENU_ROW_H;
-        let row_bot = row_top + THEME_MENU_ROW_H;
+        let row_top = r.top + MENU_PAD_Y + (i as i32) * MENU_ROW_H;
+        let row_bot = row_top + MENU_ROW_H;
         let row_l = r.left + 1;
         let row_r = r.right - 1;
         let mid_y = (row_top + row_bot) / 2;
 
         let is_active = i == cur;
-        let is_hovered = st.theme_menu_hover == Some(i);
+        let is_hovered = st.drop_menu_hover == Some(i);
 
         if is_hovered {
             fill_solid(hdc, row_l, row_top, row_r, row_bot, c(C_HOVER));
@@ -702,12 +1478,18 @@ fn paint_window(hdc: HDC, st: &mut WinState) {
 
     draw_text(
         hdc,
-        RECT { left: 20, top: 0, right: 160, bottom: TOP_H },
+        RECT {
+            left: 20,
+            top: 0,
+            right: 160,
+            bottom: TOP_H,
+        },
         "VoidSony",
         c(C_INK_1),
         st.font_brand,
         DT_LEFT,
     );
+    draw_camera_dropdown(hdc, st);
 
     // 2. Left Stage Grid + Header
     let mut gx = 36;
@@ -723,17 +1505,32 @@ fn paint_window(hdc: HDC, st: &mut WinState) {
 
     draw_text(
         hdc,
-        RECT { left: 24, top: TOP_H + 10, right: 254, bottom: TOP_H + 28 },
-        &format!("{}  ·  {}", spec.code, spec.fw),
+        RECT {
+            left: 24,
+            top: TOP_H + 10,
+            right: 194,
+            bottom: TOP_H + 28,
+        },
+        &format!("{} · {}", spec.code, spec.fw),
         c(C_INK_2),
         st.font_mono,
         DT_LEFT,
     );
+    draw_layout_dropdown(hdc, st);
     draw_theme_dropdown(hdc, st);
     draw_text(
         hdc,
-        RECT { left: 442, top: TOP_H + 10, right: STAGE_W - 24, bottom: TOP_H + 28 },
-        if st.has_interacted { spec.spec } else { "● Interactive — click screen or any button" },
+        RECT {
+            left: 564,
+            top: TOP_H + 10,
+            right: STAGE_W - 24,
+            bottom: TOP_H + 28,
+        },
+        if st.has_interacted {
+            spec.spec
+        } else {
+            "● Interactive — click to try"
+        },
         c(if st.has_interacted { C_INK_3 } else { C_SAGE }),
         st.font_small,
         DT_RIGHT,
@@ -751,13 +1548,23 @@ fn paint_window(hdc: HDC, st: &mut WinState) {
     };
     draw_box(
         hdc,
-        RECT { left: ox + 12, top: oy + 244, right: ox + 20, bottom: oy + 302 },
+        RECT {
+            left: ox + 12,
+            top: oy + 244,
+            right: ox + 20,
+            bottom: oy + 302,
+        },
         c(usbc_fill),
         c(usbc_edge),
     );
     draw_text(
         hdc,
-        RECT { left: 2, top: oy + 266, right: 36, bottom: oy + 282 },
+        RECT {
+            left: 2,
+            top: oy + 266,
+            right: 36,
+            bottom: oy + 282,
+        },
         "USB",
         c(usbc_edge),
         st.font_small,
@@ -784,29 +1591,106 @@ fn paint_window(hdc: HDC, st: &mut WinState) {
     draw_line(hdc, ox + 36, oy + 73, ox + 668, oy + 73, rgb(36, 42, 58));
 
     // EVF + Hot Shoe
-    draw_box(hdc, RECT { left: ox + 262, top: oy + 13, right: ox + 328, bottom: oy + 20 }, rgb(22, 26, 37), rgb(54, 61, 84));
-    draw_box(hdc, RECT { left: ox + 252, top: oy + 27, right: ox + 338, bottom: oy + 71 }, rgb(6, 7, 11), rgb(49, 56, 77));
-    draw_box(hdc, RECT { left: ox + 274, top: oy + 40, right: ox + 316, bottom: oy + 58 }, rgb(22, 34, 58), rgb(48, 64, 98));
+    draw_box(
+        hdc,
+        RECT {
+            left: ox + 262,
+            top: oy + 13,
+            right: ox + 328,
+            bottom: oy + 20,
+        },
+        rgb(22, 26, 37),
+        rgb(54, 61, 84),
+    );
+    draw_box(
+        hdc,
+        RECT {
+            left: ox + 252,
+            top: oy + 27,
+            right: ox + 338,
+            bottom: oy + 71,
+        },
+        rgb(6, 7, 11),
+        rgb(49, 56, 77),
+    );
+    draw_box(
+        hdc,
+        RECT {
+            left: ox + 274,
+            top: oy + 40,
+            right: ox + 316,
+            bottom: oy + 58,
+        },
+        rgb(22, 34, 58),
+        rgb(48, 64, 98),
+    );
 
     // Recessed Monitor Housing
     draw_box(
         hdc,
-        RECT { left: ox + MON_RX, top: oy + MON_RY, right: ox + MON_RX + LCD_W + 16, bottom: oy + MON_RY + LCD_H + 16 },
+        RECT {
+            left: ox + MON_RX,
+            top: oy + MON_RY,
+            right: ox + MON_RX + LCD_W + 16,
+            bottom: oy + MON_RY + LCD_H + 16,
+        },
         rgb(3, 3, 5),
         rgb(42, 48, 66),
     );
     if spec.hinge_4axis {
-        fill_solid(hdc, ox + MON_RX - 3, oy + MON_RY + 36, ox + MON_RX - 1, oy + MON_RY + LCD_H - 20, rgb(58, 66, 90));
+        fill_solid(
+            hdc,
+            ox + MON_RX - 3,
+            oy + MON_RY + 36,
+            ox + MON_RX - 1,
+            oy + MON_RY + LCD_H - 20,
+            rgb(58, 66, 90),
+        );
     }
 
     // Joystick & Control Wheel circular housings
-    draw_circle(hdc, RECT { left: ox + 536, top: oy + 182, right: ox + 612, bottom: oy + 258 }, rgb(9, 11, 17), c(C_CAD));
-    draw_circle(hdc, RECT { left: ox + 546, top: oy + 274, right: ox + 662, bottom: oy + 390 }, rgb(18, 21, 31), c(C_CAD_HI));
-    draw_circle(hdc, RECT { left: ox + 557, top: oy + 285, right: ox + 651, bottom: oy + 379 }, rgb(11, 13, 20), rgb(32, 37, 52));
+    draw_circle(
+        hdc,
+        RECT {
+            left: ox + 536,
+            top: oy + 182,
+            right: ox + 612,
+            bottom: oy + 258,
+        },
+        rgb(9, 11, 17),
+        c(C_CAD),
+    );
+    draw_circle(
+        hdc,
+        RECT {
+            left: ox + 546,
+            top: oy + 274,
+            right: ox + 662,
+            bottom: oy + 390,
+        },
+        rgb(18, 21, 31),
+        c(C_CAD_HI),
+    );
+    draw_circle(
+        hdc,
+        RECT {
+            left: ox + 557,
+            top: oy + 285,
+            right: ox + 651,
+            bottom: oy + 379,
+        },
+        rgb(11, 13, 20),
+        rgb(32, 37, 52),
+    );
 
     draw_text(
         hdc,
-        RECT { left: ox + 210, top: oy + 88, right: ox + 370, bottom: oy + 106 },
+        RECT {
+            left: ox + 210,
+            top: oy + 88,
+            right: ox + 370,
+            bottom: oy + 106,
+        },
         &format!("SONY   {}", spec.short),
         c(C_INK_2),
         st.font_hw,
@@ -814,21 +1698,40 @@ fn paint_window(hdc: HDC, st: &mut WinState) {
     );
     draw_text(
         hdc,
-        RECT { left: ox + 536, top: oy + 109, right: ox + 672, bottom: oy + 123 },
-        if spec.ev_marked { "REAR DIAL" } else { "REAR DIAL L" },
+        RECT {
+            left: ox + 536,
+            top: oy + 109,
+            right: ox + 672,
+            bottom: oy + 123,
+        },
+        if spec.ev_marked {
+            "REAR DIAL"
+        } else {
+            "REAR DIAL L"
+        },
         c(C_INK_4),
         st.font_small,
         DT_CENTER,
     );
     draw_box(
         hdc,
-        RECT { left: ox + 536, top: oy + 496, right: ox + 618, bottom: oy + 516 },
+        RECT {
+            left: ox + 536,
+            top: oy + 496,
+            right: ox + 618,
+            bottom: oy + 516,
+        },
         rgb(15, 18, 27),
         c(C_CAD),
     );
     draw_text(
         hdc,
-        RECT { left: ox + 536, top: oy + 496, right: ox + 618, bottom: oy + 516 },
+        RECT {
+            left: ox + 536,
+            top: oy + 496,
+            right: ox + 618,
+            bottom: oy + 516,
+        },
         "FRONT DIAL",
         c(C_INK_3),
         st.font_small,
@@ -878,7 +1781,12 @@ fn paint_window(hdc: HDC, st: &mut WinState) {
     fill_solid(hdc, 24, CLIENT_H - 22, 30, CLIENT_H - 16, c(dot_col));
     draw_text(
         hdc,
-        RECT { left: 38, top: CLIENT_H - 28, right: 438, bottom: CLIENT_H - 10 },
+        RECT {
+            left: 38,
+            top: CLIENT_H - 28,
+            right: 390,
+            bottom: CLIENT_H - 10,
+        },
         &st.emu_hint,
         c(C_INK_2),
         st.font_small,
@@ -886,8 +1794,13 @@ fn paint_window(hdc: HDC, st: &mut WinState) {
     );
     draw_text(
         hdc,
-        RECT { left: STAGE_W - 310, top: CLIENT_H - 28, right: STAGE_W - 24, bottom: CLIENT_H - 10 },
-        "Scroll dials · M Menu · T Style · Space Shutter",
+        RECT {
+            left: STAGE_W - 360,
+            top: CLIENT_H - 28,
+            right: STAGE_W - 24,
+            bottom: CLIENT_H - 10,
+        },
+        "Scroll dials · M Menu · L Layout · T Style · Space Shutter",
         c(C_INK_3),
         st.font_small,
         DT_RIGHT,
@@ -937,7 +1850,12 @@ fn paint_window(hdc: HDC, st: &mut WinState) {
     fill_solid(hdc, rx, TOP_H + 36, rx + 6, TOP_H + 42, c(eyebrow_col));
     draw_text(
         hdc,
-        RECT { left: rx + 14, top: TOP_H + 30, right: rx + rw, bottom: TOP_H + 48 },
+        RECT {
+            left: rx + 14,
+            top: TOP_H + 30,
+            right: rx + rw,
+            bottom: TOP_H + 48,
+        },
         &eyebrow,
         c(C_INK_2),
         st.font_small,
@@ -945,7 +1863,12 @@ fn paint_window(hdc: HDC, st: &mut WinState) {
     );
     draw_text(
         hdc,
-        RECT { left: rx, top: TOP_H + 54, right: rx + rw, bottom: TOP_H + 88 },
+        RECT {
+            left: rx,
+            top: TOP_H + 54,
+            right: rx + rw,
+            bottom: TOP_H + 88,
+        },
         &title,
         c(C_INK_1),
         st.font_title,
@@ -953,37 +1876,61 @@ fn paint_window(hdc: HDC, st: &mut WinState) {
     );
     draw_text_wrap(
         hdc,
-        RECT { left: rx, top: TOP_H + 94, right: rx + rw, bottom: TOP_H + 158 },
+        RECT {
+            left: rx,
+            top: TOP_H + 94,
+            right: rx + rw,
+            bottom: TOP_H + 158,
+        },
         &sub,
         c(C_INK_3),
         st.font_small,
     );
 
-    let rows: Vec<(&str, String, (u8, u8, u8))> = match mode {
+    let rows: Vec<(String, String, (u8, u8, u8))> = match mode {
         RailMode::Disconnected => vec![
-            ("01", format!("Turn dial to {} mode.", if spec.has_smq { "STILL" } else { "M / STILL" }), C_INK_1),
-            ("02", "Set USB to Mass Storage (MSC).".into(), C_INK_1),
-            ("03", "Connect the USB-C cable.".into(), C_INK_1),
+            (
+                "01".into(),
+                format!(
+                    "Turn dial to {} mode.",
+                    if spec.has_smq { "STILL" } else { "M / STILL" }
+                ),
+                C_INK_1,
+            ),
+            (
+                "02".into(),
+                "Set USB to Mass Storage (MSC).".into(),
+                C_INK_1,
+            ),
+            ("03".into(), "Connect the USB-C cable.".into(), C_INK_1),
         ],
         RailMode::WrongUsbMode => vec![
-            ("01", "Open MENU -> Setup -> USB.".into(), C_INK_1),
-            ("02", "Select Mass Storage (MSC).".into(), C_INK_1),
-            ("03", "Reconnect the USB-C cable.".into(), C_INK_1),
+            ("01".into(), "Open MENU -> Setup -> USB.".into(), C_INK_1),
+            ("02".into(), "Select Mass Storage (MSC).".into(), C_INK_1),
+            ("03".into(), "Reconnect the USB-C cable.".into(), C_INK_1),
         ],
         RailMode::Connected => vec![
-            ("Model", spec.code.into(), C_INK_1),
-            ("Firmware", spec.fw.into(), C_INK_1),
-            ("Status", if spec.verified { "Hardware verified".into() } else { "Emulated".into() }, if spec.verified { C_SAGE } else { C_AMBER }),
-            ("Target", "Camera RAM only".into(), C_INK_1),
+            ("Model".into(), spec.code.into(), C_INK_1),
+            ("Firmware".into(), spec.fw.into(), C_INK_1),
+            (
+                "Status".into(),
+                if spec.verified {
+                    "Hardware verified".into()
+                } else {
+                    "Emulated".into()
+                },
+                if spec.verified { C_SAGE } else { C_AMBER },
+            ),
+            ("Target".into(), "Camera RAM only".into(), C_INK_1),
         ],
         RailMode::Loading => vec![
-            ("Connect over USB", "OK".into(), C_SAGE),
-            ("Verify Ver. 4.00", "OK".into(), C_BLUE),
-            ("Load into RAM", "STAGING".into(), C_BLUE),
+            ("Connect over USB".into(), "OK".into(), C_SAGE),
+            (format!("Verify {}", spec.fw), "OK".into(), C_BLUE),
+            ("Load into RAM".into(), "STAGING".into(), C_BLUE),
         ],
         RailMode::Done => vec![
-            ("01", "Unplug the USB cable.".into(), C_INK_1),
-            ("02", "Press MENU on your camera.".into(), C_INK_1),
+            ("01".into(), "Unplug the USB cable.".into(), C_INK_1),
+            ("02".into(), "Press MENU on your camera.".into(), C_INK_1),
         ],
         RailMode::Error => vec![],
     };
@@ -995,7 +1942,12 @@ fn paint_window(hdc: HDC, st: &mut WinState) {
         let is_step = k.starts_with('0');
         draw_text(
             hdc,
-            RECT { left: rx, top: ry + 7, right: rx + 120, bottom: ry + 31 },
+            RECT {
+                left: rx,
+                top: ry + 7,
+                right: rx + 120,
+                bottom: ry + 31,
+            },
             k,
             c(if is_step { C_BLUE } else { C_INK_3 }),
             if is_step { st.font_mono } else { st.font_ui },
@@ -1003,7 +1955,12 @@ fn paint_window(hdc: HDC, st: &mut WinState) {
         );
         draw_text(
             hdc,
-            RECT { left: rx + 30, top: ry + 7, right: rx + rw, bottom: ry + 31 },
+            RECT {
+                left: rx + 30,
+                top: ry + 7,
+                right: rx + rw,
+                bottom: ry + 31,
+            },
             v,
             c(*vc),
             if is_step { st.font_ui } else { st.font_mono },
@@ -1018,26 +1975,52 @@ fn paint_window(hdc: HDC, st: &mut WinState) {
     let foot_msg = match mode {
         RailMode::Disconnected => format!("Try the live {} controls on the left.", spec.short),
         RailMode::WrongUsbMode => "VoidSony connects only in USB Mass Storage (MSC) mode.".into(),
-        RailMode::Connected => "Remove the battery for 10 s at any time to restore stock Sony.".into(),
-        RailMode::Loading => "Use Zadig (libusb-win32) if Windows has not bound the USB device.".into(),
+        RailMode::Connected => {
+            "Remove the battery for 10 s at any time to restore stock Sony.".into()
+        }
+        RailMode::Loading => {
+            "Use Zadig (libusb-win32) if Windows has not bound the USB device.".into()
+        }
         RailMode::Done => "Zero flash written.".into(),
         RailMode::Error => String::new(),
     };
     if !foot_msg.is_empty() {
         draw_text_wrap(
             hdc,
-            RECT { left: rx, top: CLIENT_H - 96, right: rx + rw, bottom: CLIENT_H - 66 },
+            RECT {
+                left: rx,
+                top: CLIENT_H - 96,
+                right: rx + rw,
+                bottom: CLIENT_H - 66,
+            },
             &foot_msg,
             c(C_INK_3),
             st.font_small,
         );
     }
-    let warn_r = RECT { left: rx, top: CLIENT_H - 64, right: rx + rw, bottom: CLIENT_H - 40 };
+    let warn_r = RECT {
+        left: rx,
+        top: CLIENT_H - 64,
+        right: rx + rw,
+        bottom: CLIENT_H - 40,
+    };
     draw_box(hdc, warn_r, rgb(28, 24, 14), rgb(74, 62, 32));
-    fill_solid(hdc, warn_r.left, warn_r.top, warn_r.left + 2, warn_r.bottom, c(C_AMBER));
+    fill_solid(
+        hdc,
+        warn_r.left,
+        warn_r.top,
+        warn_r.left + 2,
+        warn_r.bottom,
+        c(C_AMBER),
+    );
     draw_text(
         hdc,
-        RECT { left: warn_r.left + 9, top: warn_r.top, right: warn_r.right - 6, bottom: warn_r.bottom },
+        RECT {
+            left: warn_r.left + 9,
+            top: warn_r.top,
+            right: warn_r.right - 6,
+            bottom: warn_r.bottom,
+        },
         "Experimental · No warranty · Use at your own risk.",
         c(C_AMBER),
         st.font_small,
@@ -1046,7 +2029,12 @@ fn paint_window(hdc: HDC, st: &mut WinState) {
     fill_solid(hdc, rx, CLIENT_H - 34, rx + rw, CLIENT_H - 33, c(C_SEAM));
     draw_text(
         hdc,
-        RECT { left: rx, top: CLIENT_H - 27, right: rx + 112, bottom: CLIENT_H - 9 },
+        RECT {
+            left: rx,
+            top: CLIENT_H - 27,
+            right: rx + 112,
+            bottom: CLIENT_H - 9,
+        },
         "@stefanpenner",
         c(C_INK_4),
         st.font_small,
@@ -1061,7 +2049,6 @@ fn paint_window(hdc: HDC, st: &mut WinState) {
         let hovered = st.hover_idx == Some(idx);
         let pressed = st.pressed_idx == Some(idx);
         let active = match btn.kind {
-            BtnKind::Body(id) => id == st.selected_body,
             BtnKind::CamAel => st.emu.is_ael(),
             BtnKind::CamPlay => st.emu.is_playback(),
             BtnKind::CamPower => st.emu.is_power_on(),
@@ -1073,28 +2060,34 @@ fn paint_window(hdc: HDC, st: &mut WinState) {
         let label = button_label(st, btn, mode);
 
         match btn.style {
-            BtnStyle::Tab => {
-                if hovered && !active {
-                    fill_solid(hdc, btn.rect.left, btn.rect.top, btn.rect.right, btn.rect.bottom, rgb(15, 17, 24));
-                }
-                if active {
-                    fill_solid(hdc, btn.rect.left, btn.rect.bottom - 2, btn.rect.right, btn.rect.bottom, c(C_BLUE));
-                }
-                if let BtnKind::Body(id) = btn.kind {
-                    if snap.usb.detected_body_id == Some(id) {
-                        let pip_c = if snap.usb.connected && hw_spec(id).verified { C_SAGE } else { C_AMBER };
-                        fill_solid(hdc, btn.rect.left + 12, TOP_H / 2 - 2, btn.rect.left + 17, TOP_H / 2 + 3, c(pip_c));
-                    }
-                }
-                draw_text(hdc, btn.rect, &label, c(if active || hovered { C_INK_1 } else { C_INK_3 }), st.font_ui, DT_CENTER);
-            }
             BtnStyle::Ghost => {
                 if pressed {
-                    fill_solid(hdc, btn.rect.left, btn.rect.top, btn.rect.right, btn.rect.bottom, c(C_PRESS));
+                    fill_solid(
+                        hdc,
+                        btn.rect.left,
+                        btn.rect.top,
+                        btn.rect.right,
+                        btn.rect.bottom,
+                        c(C_PRESS),
+                    );
                 } else if hovered {
-                    fill_solid(hdc, btn.rect.left, btn.rect.top, btn.rect.right, btn.rect.bottom, c(C_HOVER));
+                    fill_solid(
+                        hdc,
+                        btn.rect.left,
+                        btn.rect.top,
+                        btn.rect.right,
+                        btn.rect.bottom,
+                        c(C_HOVER),
+                    );
                 }
-                draw_text(hdc, btn.rect, &label, c(if hovered { C_INK_1 } else { C_INK_2 }), st.font_small, DT_CENTER);
+                draw_text(
+                    hdc,
+                    btn.rect,
+                    &label,
+                    c(if hovered { C_INK_1 } else { C_INK_2 }),
+                    st.font_small,
+                    DT_CENTER,
+                );
             }
             BtnStyle::Primary => {
                 let (bg, br) = if pressed {
@@ -1119,7 +2112,14 @@ fn paint_window(hdc: HDC, st: &mut WinState) {
                 draw_text(hdc, btn.rect, &label, c(fg), st.font_ui, DT_CENTER);
             }
             BtnStyle::Link => {
-                draw_text(hdc, btn.rect, &label, c(if hovered { C_INK_1 } else { C_INK_3 }), st.font_small, DT_LEFT);
+                draw_text(
+                    hdc,
+                    btn.rect,
+                    &label,
+                    c(if hovered { C_INK_1 } else { C_INK_3 }),
+                    st.font_small,
+                    DT_LEFT,
+                );
             }
             BtnStyle::HwRect | BtnStyle::HwDial => {
                 let hl = (btn.kind == BtnKind::CamSmq && mode == RailMode::Disconnected)
@@ -1148,30 +2148,67 @@ fn paint_window(hdc: HDC, st: &mut WinState) {
             }
             BtnStyle::HwCircle => {
                 if btn.kind == BtnKind::CamRearEvf && !spec.rec_on_rear {
-                    draw_box(hdc, btn.rect, c(if hovered { (29, 35, 50) } else { C_SURFACE }), c(if hovered { C_BLUE } else { C_CAD }));
+                    draw_box(
+                        hdc,
+                        btn.rect,
+                        c(if hovered { (29, 35, 50) } else { C_SURFACE }),
+                        c(if hovered { C_BLUE } else { C_CAD }),
+                    );
                     draw_text(hdc, btn.rect, "C1", c(C_INK_2), st.font_hw, DT_CENTER);
                 } else {
-                    let br = if active { C_RED } else if hovered { C_BLUE } else { C_CAD_HI };
-                    let bg = if active { C_RED_BG } else if pressed { C_BLUE_BTN } else { C_SURFACE };
+                    let br = if active {
+                        C_RED
+                    } else if hovered {
+                        C_BLUE
+                    } else {
+                        C_CAD_HI
+                    };
+                    let bg = if active {
+                        C_RED_BG
+                    } else if pressed {
+                        C_BLUE_BTN
+                    } else {
+                        C_SURFACE
+                    };
                     draw_circle(hdc, btn.rect, c(bg), c(br));
                     if btn.kind == BtnKind::CamRearEvf {
                         let cx = (btn.rect.left + btn.rect.right) / 2;
                         let cy = (btn.rect.top + btn.rect.bottom) / 2;
-                        draw_circle(hdc, RECT { left: cx - 4, top: cy - 4, right: cx + 4, bottom: cy + 4 }, c(C_RED), c(C_RED));
+                        draw_circle(
+                            hdc,
+                            RECT {
+                                left: cx - 4,
+                                top: cy - 4,
+                                right: cx + 4,
+                                bottom: cy + 4,
+                            },
+                            c(C_RED),
+                            c(C_RED),
+                        );
                     } else if !label.is_empty() {
                         draw_text(hdc, btn.rect, &label, c(C_INK_1), st.font_hw, DT_CENTER);
                     }
                 }
             }
             BtnStyle::HwArrow => {
-                draw_text(hdc, btn.rect, &label, c(if hovered || pressed { C_BLUE } else { C_INK_2 }), st.font_small, DT_CENTER);
+                draw_text(
+                    hdc,
+                    btn.rect,
+                    &label,
+                    c(if hovered || pressed { C_BLUE } else { C_INK_2 }),
+                    st.font_small,
+                    DT_CENTER,
+                );
             }
         }
     }
 
-    // 8. Custom Obsidian Theme Dropdown Menu Overlay (painted LAST)
-    if st.theme_menu_open {
-        draw_theme_menu(hdc, st);
+    // 8. Custom Obsidian Dropdown Menu Overlays (painted LAST)
+    match st.open_drop {
+        Some(DropKind::Camera) => draw_camera_menu(hdc, st),
+        Some(DropKind::Layout) => draw_layout_menu(hdc, st),
+        Some(DropKind::Theme) => draw_theme_menu(hdc, st),
+        None => {}
     }
 }
 
@@ -1205,11 +2242,6 @@ fn activate_button(hwnd: HWND, st: &mut WinState, kind: BtnKind) {
     let mode = compute_rail_mode(&snap);
 
     match kind {
-        BtnKind::Body(id) => {
-            if let Ok(b) = find_body(id) {
-                st.selected_body = b.id;
-            }
-        }
         BtnKind::CheckUpdates => {
             let bridge = st.bridge.clone();
             thread::spawn(move || match updater::check_for_updates() {
@@ -1217,7 +2249,9 @@ fn activate_button(hwnd: HWND, st: &mut WinState, kind: BtnKind) {
                     bridge.push_log(format!("VoidSony v{v} is up to date."));
                 }
                 Ok(updater::UpdateCheck::Available { version, url }) => {
-                    bridge.push_log(format!("Update available: v{version} — opening download page..."));
+                    bridge.push_log(format!(
+                        "Update available: v{version} — opening download page..."
+                    ));
                     updater::open_url(&url);
                 }
                 Err(e) => {
@@ -1226,7 +2260,8 @@ fn activate_button(hwnd: HWND, st: &mut WinState, kind: BtnKind) {
             });
         }
         BtnKind::DryRun => {
-            st.bridge.start_action(st.selected_body, Action::DryRunInstall);
+            st.bridge
+                .start_action(st.selected_body, Action::DryRunInstall);
         }
         BtnKind::ToggleLog => {
             st.log_expanded = !st.log_expanded;
@@ -1250,20 +2285,70 @@ fn activate_button(hwnd: HWND, st: &mut WinState, kind: BtnKind) {
         BtnKind::OpenUrl(url) => {
             updater::open_url(url);
         }
-        BtnKind::CamDrive => { st.has_interacted = true; st.emu.step_drive_dial(1); }
-        BtnKind::CamFocus => { st.has_interacted = true; st.emu.step_focus_dial(1); }
-        BtnKind::CamMode => { st.has_interacted = true; st.emu.cycle_mode_dial(); }
-        BtnKind::CamSmq => { st.has_interacted = true; st.emu.cycle_still_movie(); }
-        BtnKind::CamTopSlot1 => { st.has_interacted = true; if spec.rec_on_rear { st.emu.c_btn(1) } else { st.emu.movie_rec() } }
-        BtnKind::CamRearEvf => { st.has_interacted = true; if spec.rec_on_rear { st.emu.movie_rec() } else { st.emu.c_btn(1) } }
-        BtnKind::CamC(n) => { st.has_interacted = true; st.emu.c_btn(n); }
-        BtnKind::CamEv => { st.has_interacted = true; st.emu.step_ev_dial(1); }
-        BtnKind::CamHalf => { st.has_interacted = true; st.emu.shutter_half(); }
-        BtnKind::CamShutter => { st.has_interacted = true; st.emu.shutter_full(); }
-        BtnKind::CamPower => { st.has_interacted = true; st.emu.power_toggle(); }
-        BtnKind::CamAfOn => { st.has_interacted = true; st.emu.af_on(); }
-        BtnKind::CamAel => { st.has_interacted = true; st.emu.ael(); }
-        BtnKind::CamPlay => { st.has_interacted = true; st.emu.playback(); }
+        BtnKind::CamDrive => {
+            st.has_interacted = true;
+            st.emu.step_drive_dial(1);
+        }
+        BtnKind::CamFocus => {
+            st.has_interacted = true;
+            st.emu.step_focus_dial(1);
+        }
+        BtnKind::CamMode => {
+            st.has_interacted = true;
+            st.emu.cycle_mode_dial();
+        }
+        BtnKind::CamSmq => {
+            st.has_interacted = true;
+            st.emu.cycle_still_movie();
+        }
+        BtnKind::CamTopSlot1 => {
+            st.has_interacted = true;
+            if spec.rec_on_rear {
+                st.emu.c_btn(1)
+            } else {
+                st.emu.movie_rec()
+            }
+        }
+        BtnKind::CamRearEvf => {
+            st.has_interacted = true;
+            if spec.rec_on_rear {
+                st.emu.movie_rec()
+            } else {
+                st.emu.c_btn(1)
+            }
+        }
+        BtnKind::CamC(n) => {
+            st.has_interacted = true;
+            st.emu.c_btn(n);
+        }
+        BtnKind::CamEv => {
+            st.has_interacted = true;
+            st.emu.step_ev_dial(1);
+        }
+        BtnKind::CamHalf => {
+            st.has_interacted = true;
+            st.emu.shutter_half();
+        }
+        BtnKind::CamShutter => {
+            st.has_interacted = true;
+            st.emu.shutter_full();
+        }
+        BtnKind::CamPower => {
+            st.has_interacted = true;
+            st.emu.power_toggle();
+        }
+        BtnKind::CamAfOn => {
+            st.has_interacted = true;
+            st.emu.af_on();
+        }
+        BtnKind::CamAel => {
+            st.has_interacted = true;
+            st.emu.ael();
+        }
+        BtnKind::CamPlay => {
+            st.has_interacted = true;
+            st.emu.playback();
+        }
         BtnKind::CamC4Smart => {
             st.has_interacted = true;
             if st.emu.is_open() || st.emu.is_playback() {
@@ -1272,8 +2357,14 @@ fn activate_button(hwnd: HWND, st: &mut WinState, kind: BtnKind) {
                 st.emu.c_btn(4);
             }
         }
-        BtnKind::CamWheel(d) => { st.has_interacted = true; st.emu.wheel_dir(d); }
-        BtnKind::Emu(e) => { st.has_interacted = true; st.emu.send(e); }
+        BtnKind::CamWheel(d) => {
+            st.has_interacted = true;
+            st.emu.wheel_dir(d);
+        }
+        BtnKind::Emu(e) => {
+            st.has_interacted = true;
+            st.emu.send(e);
+        }
     }
 
     if let Some(m) = st.emu.poll_log() {
@@ -1288,10 +2379,18 @@ fn activate_button(hwnd: HWND, st: &mut WinState, kind: BtnKind) {
 fn map_lcd_coords(x: i32, y: i32) -> (i32, i32) {
     let lx = (((x - LCD_X) as f64 / LCD_W as f64) * EMU_WIDTH as f64).round() as i32;
     let ly = (((y - LCD_Y) as f64 / LCD_H as f64) * EMU_HEIGHT as f64).round() as i32;
-    (lx.clamp(0, EMU_WIDTH as i32 - 1), ly.clamp(0, EMU_HEIGHT as i32 - 1))
+    (
+        lx.clamp(0, EMU_WIDTH as i32 - 1),
+        ly.clamp(0, EMU_HEIGHT as i32 - 1),
+    )
 }
 
-unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wnd_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     match msg {
         WM_PAINT => {
             let mut ps = PAINTSTRUCT::default();
@@ -1319,22 +2418,35 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                         let _ = TrackMouseEvent(&mut tme);
                         st.tracking_mouse = true;
                     }
-                    if st.theme_menu_open {
-                        let menu_hover = hit_theme_menu_row(x, y);
-                        let over_drop = pt_in_rect(THEME_DROP_RECT, x, y);
+                    if let Some(open) = st.open_drop {
+                        let in_menu = pt_in_rect(drop_menu_rect(open), x, y);
+                        let menu_hover = if in_menu {
+                            hit_drop_menu_row(open, x, y)
+                        } else {
+                            None
+                        };
+                        let over_drop = if in_menu {
+                            None
+                        } else {
+                            hit_drop_trigger(x, y)
+                        };
                         let cur = LoadCursorW(
                             None,
-                            if menu_hover.is_some() || over_drop { IDC_HAND } else { IDC_ARROW },
+                            if menu_hover.is_some() || over_drop.is_some() {
+                                IDC_HAND
+                            } else {
+                                IDC_ARROW
+                            },
                         )
                         .unwrap_or_default();
                         let _ = SetCursor(cur);
                         let mut dirty = false;
-                        if menu_hover != st.theme_menu_hover {
-                            st.theme_menu_hover = menu_hover;
+                        if menu_hover != st.drop_menu_hover {
+                            st.drop_menu_hover = menu_hover;
                             dirty = true;
                         }
-                        if over_drop != st.theme_drop_hovered {
-                            st.theme_drop_hovered = over_drop;
+                        if over_drop != st.hovered_drop {
+                            st.hovered_drop = over_drop;
                             dirty = true;
                         }
                         if st.hover_idx.take().is_some() {
@@ -1354,25 +2466,43 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                         let _ = InvalidateRect(hwnd, None, false);
                         return;
                     }
-                    let over_lcd = x >= LCD_X && x < LCD_X + LCD_W && y >= LCD_Y && y < LCD_Y + LCD_H;
-                    let over_drop = !over_lcd && pt_in_rect(THEME_DROP_RECT, x, y);
-                    let new_hover = if over_lcd || over_drop { None } else { hit_button(st, x, y) };
+                    let over_lcd =
+                        x >= LCD_X && x < LCD_X + LCD_W && y >= LCD_Y && y < LCD_Y + LCD_H;
+                    let over_drop = if over_lcd {
+                        None
+                    } else {
+                        hit_drop_trigger(x, y)
+                    };
+                    let new_hover = if over_lcd || over_drop.is_some() {
+                        None
+                    } else {
+                        hit_button(st, x, y)
+                    };
                     if over_lcd {
                         let (lx, ly) = map_lcd_coords(x, y);
                         let kind = st.emu.hover_test(lx, ly);
-                        let cur = LoadCursorW(None, if kind > 0 { IDC_HAND } else { IDC_ARROW }).unwrap_or_default();
+                        let cur = LoadCursorW(None, if kind > 0 { IDC_HAND } else { IDC_ARROW })
+                            .unwrap_or_default();
                         let _ = SetCursor(cur);
                         let _ = InvalidateRect(hwnd, None, false);
-                    } else if over_drop {
+                    } else if over_drop.is_some() {
                         let cur = LoadCursorW(None, IDC_HAND).unwrap_or_default();
                         let _ = SetCursor(cur);
                     } else {
-                        let cur = LoadCursorW(None, if new_hover.is_some() { IDC_HAND } else { IDC_ARROW }).unwrap_or_default();
+                        let cur = LoadCursorW(
+                            None,
+                            if new_hover.is_some() {
+                                IDC_HAND
+                            } else {
+                                IDC_ARROW
+                            },
+                        )
+                        .unwrap_or_default();
                         let _ = SetCursor(cur);
                     }
                     let mut dirty = false;
-                    if over_drop != st.theme_drop_hovered {
-                        st.theme_drop_hovered = over_drop;
+                    if over_drop != st.hovered_drop {
+                        st.hovered_drop = over_drop;
                         dirty = true;
                     }
                     if new_hover != st.hover_idx {
@@ -1394,11 +2524,10 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                     if st.hover_idx.take().is_some() {
                         dirty = true;
                     }
-                    if st.theme_drop_hovered {
-                        st.theme_drop_hovered = false;
+                    if st.hovered_drop.take().is_some() {
                         dirty = true;
                     }
-                    if st.theme_menu_hover.take().is_some() {
+                    if st.drop_menu_hover.take().is_some() {
                         dirty = true;
                     }
                     if dirty {
@@ -1413,28 +2542,66 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
             STATE.with(|cell| {
                 if let Some(st) = cell.borrow_mut().as_mut() {
-                    if st.theme_menu_open {
-                        if let Some(row) = hit_theme_menu_row(x, y) {
-                            st.emu.set_theme(row as i32);
-                            st.has_interacted = true;
-                            st.theme_menu_open = false;
-                            st.theme_menu_hover = None;
-                            if let Some(m) = st.emu.poll_log() {
-                                st.emu_hint = m;
+                    if let Some(open) = st.open_drop {
+                        let menu_rect = drop_menu_rect(open);
+                        if let Some(row) = hit_drop_menu_row(open, x, y) {
+                            match open {
+                                DropKind::Camera => {
+                                    if let Some(spec) = CAMERA_SPECS.get(row) {
+                                        if let Ok(b) = find_body(spec.id) {
+                                            st.selected_body = b.id;
+                                        } else {
+                                            st.selected_body = spec.id;
+                                        }
+                                        st.emu_hint =
+                                            format!("{} ({} · {})", spec.name, spec.code, spec.fw);
+                                    }
+                                }
+                                DropKind::Layout => {
+                                    st.emu.set_layout(row as i32);
+                                    st.has_interacted = true;
+                                    if let Some(m) = st.emu.poll_log() {
+                                        st.emu_hint = m;
+                                    }
+                                }
+                                DropKind::Theme => {
+                                    st.emu.set_theme(row as i32);
+                                    st.has_interacted = true;
+                                    if let Some(m) = st.emu.poll_log() {
+                                        st.emu_hint = m;
+                                    }
+                                }
                             }
+                            st.open_drop = None;
+                            st.drop_menu_hover = None;
+                            st.hovered_drop = hit_drop_trigger(x, y);
                             let _ = InvalidateRect(hwnd, None, false);
                             return;
                         }
-                        st.theme_menu_open = false;
-                        st.theme_menu_hover = None;
-                        st.theme_drop_hovered = pt_in_rect(THEME_DROP_RECT, x, y);
+                        if !pt_in_rect(menu_rect, x, y) {
+                            if let Some(clicked_drop) = hit_drop_trigger(x, y) {
+                                st.open_drop = if clicked_drop == open {
+                                    None
+                                } else {
+                                    Some(clicked_drop)
+                                };
+                                st.drop_menu_hover = None;
+                                st.hovered_drop = Some(clicked_drop);
+                                st.hover_idx = None;
+                                let _ = InvalidateRect(hwnd, None, false);
+                                return;
+                            }
+                        }
+                        st.open_drop = None;
+                        st.drop_menu_hover = None;
+                        st.hovered_drop = hit_drop_trigger(x, y);
                         let _ = InvalidateRect(hwnd, None, false);
                         return;
                     }
-                    if pt_in_rect(THEME_DROP_RECT, x, y) {
-                        st.theme_menu_open = true;
-                        st.theme_menu_hover = None;
-                        st.theme_drop_hovered = true;
+                    if let Some(clicked_drop) = hit_drop_trigger(x, y) {
+                        st.open_drop = Some(clicked_drop);
+                        st.drop_menu_hover = None;
+                        st.hovered_drop = Some(clicked_drop);
                         st.hover_idx = None;
                         let _ = InvalidateRect(hwnd, None, false);
                         return;
@@ -1494,7 +2661,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             if delta != 0 {
                 STATE.with(|cell| {
                     if let Some(st) = cell.borrow_mut().as_mut() {
-                        if st.theme_menu_open {
+                        if st.open_drop.is_some() {
                             return;
                         }
                         let shift = GetKeyState(VK_SHIFT.0 as i32) < 0;
@@ -1518,20 +2685,27 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             let vk = wparam.0 as u16;
             STATE.with(|cell| {
                 if let Some(st) = cell.borrow_mut().as_mut() {
-                    if st.theme_menu_open && vk == VK_ESCAPE.0 {
-                        st.theme_menu_open = false;
-                        st.theme_menu_hover = None;
+                    if st.open_drop.is_some() && vk == VK_ESCAPE.0 {
+                        st.open_drop = None;
+                        st.drop_menu_hover = None;
                         let _ = InvalidateRect(hwnd, None, false);
                         return;
                     }
-                    if vk == VK_UP.0 { st.emu.send(HuiEvt::BtnUp); }
-                    else if vk == VK_DOWN.0 { st.emu.send(HuiEvt::BtnDown); }
-                    else if vk == VK_LEFT.0 { st.emu.send(HuiEvt::BtnLeft); }
-                    else if vk == VK_RIGHT.0 { st.emu.send(HuiEvt::BtnRight); }
-                    else if vk == VK_RETURN.0 { st.emu.send(HuiEvt::BtnCenter); }
-                    else if vk == VK_BACK.0 || vk == VK_ESCAPE.0 { st.emu.send(HuiEvt::BtnTrash); }
-                    else if vk == VK_SPACE.0 { st.emu.shutter_full(); }
-                    else {
+                    if vk == VK_UP.0 {
+                        st.emu.send(HuiEvt::BtnUp);
+                    } else if vk == VK_DOWN.0 {
+                        st.emu.send(HuiEvt::BtnDown);
+                    } else if vk == VK_LEFT.0 {
+                        st.emu.send(HuiEvt::BtnLeft);
+                    } else if vk == VK_RIGHT.0 {
+                        st.emu.send(HuiEvt::BtnRight);
+                    } else if vk == VK_RETURN.0 {
+                        st.emu.send(HuiEvt::BtnCenter);
+                    } else if vk == VK_BACK.0 || vk == VK_ESCAPE.0 {
+                        st.emu.send(HuiEvt::BtnTrash);
+                    } else if vk == VK_SPACE.0 {
+                        st.emu.shutter_full();
+                    } else {
                         match vk as u8 {
                             b'M' => st.emu.send(HuiEvt::BtnMenu),
                             b'1' => st.emu.c_btn(1),
@@ -1543,7 +2717,25 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                             b'F' => st.emu.send(HuiEvt::BtnFn),
                             b'V' => st.emu.playback(),
                             b'G' => st.emu.open_find(),
-                            b'R' => st.emu.open_profiles(),
+                            b'R' => {
+                                let ctrl = GetKeyState(VK_CONTROL.0 as i32) < 0;
+                                if ctrl {
+                                    st.open_drop = None;
+                                    st.drop_menu_hover = None;
+                                    st.emu.reset();
+                                    st.emu.set_theme(0);
+                                    st.emu.set_layout(0);
+                                    let _ = st.emu.poll_log();
+                                    st.emu_hint = "Simulator reset".into();
+                                } else {
+                                    st.emu.open_profiles();
+                                }
+                            }
+                            b'L' => {
+                                st.has_interacted = true;
+                                let shift = GetKeyState(VK_SHIFT.0 as i32) < 0;
+                                st.emu.step_layout(if shift { -1 } else { 1 });
+                            }
                             b'T' => {
                                 st.has_interacted = true;
                                 let shift = GetKeyState(VK_SHIFT.0 as i32) < 0;
@@ -1659,14 +2851,134 @@ pub fn run_app() {
         let segoe = wide("Segoe UI");
         let consolas = wide("Consolas");
         let q = CLEARTYPE_QUALITY.0 as u32;
-        let font_brand = CreateFontW(-16, 0, 0, 0, 600, 0, 0, 0, 0, 0, 0, q, 0, PCWSTR(segoe.as_ptr()));
-        let font_title = CreateFontW(-25, 0, 0, 0, 500, 0, 0, 0, 0, 0, 0, q, 0, PCWSTR(segoe.as_ptr()));
-        let font_cta = CreateFontW(-15, 0, 0, 0, 500, 0, 0, 0, 0, 0, 0, q, 0, PCWSTR(segoe.as_ptr()));
-        let font_ui = CreateFontW(-14, 0, 0, 0, 400, 0, 0, 0, 0, 0, 0, q, 0, PCWSTR(segoe.as_ptr()));
-        let font_hw = CreateFontW(-11, 0, 0, 0, 600, 0, 0, 0, 0, 0, 0, q, 0, PCWSTR(segoe.as_ptr()));
-        let font_menu_bold = CreateFontW(-12, 0, 0, 0, 600, 0, 0, 0, 0, 0, 0, q, 0, PCWSTR(segoe.as_ptr()));
-        let font_small = CreateFontW(-12, 0, 0, 0, 400, 0, 0, 0, 0, 0, 0, q, 0, PCWSTR(segoe.as_ptr()));
-        let font_mono = CreateFontW(-12, 0, 0, 0, 400, 0, 0, 0, 0, 0, 0, q, 0, PCWSTR(consolas.as_ptr()));
+        let font_brand = CreateFontW(
+            -16,
+            0,
+            0,
+            0,
+            600,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            q,
+            0,
+            PCWSTR(segoe.as_ptr()),
+        );
+        let font_title = CreateFontW(
+            -25,
+            0,
+            0,
+            0,
+            500,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            q,
+            0,
+            PCWSTR(segoe.as_ptr()),
+        );
+        let font_cta = CreateFontW(
+            -15,
+            0,
+            0,
+            0,
+            500,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            q,
+            0,
+            PCWSTR(segoe.as_ptr()),
+        );
+        let font_ui = CreateFontW(
+            -14,
+            0,
+            0,
+            0,
+            400,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            q,
+            0,
+            PCWSTR(segoe.as_ptr()),
+        );
+        let font_hw = CreateFontW(
+            -11,
+            0,
+            0,
+            0,
+            600,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            q,
+            0,
+            PCWSTR(segoe.as_ptr()),
+        );
+        let font_menu_bold = CreateFontW(
+            -12,
+            0,
+            0,
+            0,
+            600,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            q,
+            0,
+            PCWSTR(segoe.as_ptr()),
+        );
+        let font_small = CreateFontW(
+            -12,
+            0,
+            0,
+            0,
+            400,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            q,
+            0,
+            PCWSTR(segoe.as_ptr()),
+        );
+        let font_mono = CreateFontW(
+            -12,
+            0,
+            0,
+            0,
+            400,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            q,
+            0,
+            PCWSTR(consolas.as_ptr()),
+        );
 
         let rx = STAGE_W + 26;
         let rw = RAIL_W - 52;
@@ -1708,9 +3020,9 @@ pub fn run_app() {
                 has_interacted: false,
                 log_expanded: false,
                 dragging_lcd: false,
-                theme_menu_open: false,
-                theme_drop_hovered: false,
-                theme_menu_hover: None,
+                open_drop: None,
+                hovered_drop: None,
+                drop_menu_hover: None,
                 hover_idx: None,
                 pressed_idx: None,
                 tracking_mouse: false,

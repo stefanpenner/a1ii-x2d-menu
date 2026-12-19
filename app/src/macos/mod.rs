@@ -1,8 +1,8 @@
 pub mod sparkle;
 
 use crate::emu::{
-    Emulator, HuiEvt, EMU_HEIGHT, EMU_WIDTH, THEME_ACCENTS, THEME_COUNT, THEME_NAMES,
-    THEME_SUBTITLES,
+    Emulator, HuiEvt, EMU_HEIGHT, EMU_WIDTH, LAYOUT_ACCENTS, LAYOUT_COUNT, LAYOUT_NAMES,
+    LAYOUT_SUBTITLES, THEME_ACCENTS, THEME_COUNT, THEME_NAMES, THEME_SUBTITLES,
 };
 use crate::installer::{Action, InstallerBridge};
 use std::cell::{Cell, RefCell};
@@ -90,10 +90,6 @@ const FW_SEMIBOLD: f64 = 0.30;
 // ============================================================================
 // Tags
 // ============================================================================
-const TAG_BODY_A1M2: isize = 100;
-const TAG_BODY_A1: isize = 101;
-const TAG_BODY_A7R5: isize = 102;
-
 const TAG_TOGGLE_WEBCAM: isize = 150;
 const TAG_OPEN_OVERFLOW: isize = 151;
 const TAG_TOGGLE_LOG: isize = 152;
@@ -142,7 +138,7 @@ const TAG_CAM_C4: isize = 229;
 const TAG_CAM_C5: isize = 230;
 
 // ============================================================================
-// Body Hardware Layout Spec (matches real Sony Help Guide layouts)
+// Body Hardware Layout Spec (All 9 Sony BIONZ XR bodies, flagship-to-compact)
 // ============================================================================
 #[derive(Clone, Copy)]
 struct BodyHwSpec {
@@ -157,58 +153,161 @@ struct BodyHwSpec {
     has_smq: bool,
     rec_on_rear: bool,
     has_c5: bool,
-    hinge_4axis: bool,
+    four_axis_hinge: bool,
     ev_marked: bool,
 }
 
+const BODY_CATALOG: [BodyHwSpec; 9] = [
+    BodyHwSpec {
+        id: "a1m2_400",
+        short: "α1 II",
+        name: "Sony α1 II",
+        code: "ILCE-1M2",
+        fw: "Ver. 4.00",
+        spec: "50 MP · 4-axis monitor",
+        verified: true,
+        has_left_dials: true,
+        has_smq: true,
+        rec_on_rear: true,
+        has_c5: true,
+        four_axis_hinge: true,
+        ev_marked: false,
+    },
+    BodyHwSpec {
+        id: "a9m3_400",
+        short: "α9 III",
+        name: "Sony α9 III",
+        code: "ILCE-9M3",
+        fw: "Ver. 4.00",
+        spec: "24 MP Global · 120 fps",
+        verified: false,
+        has_left_dials: true,
+        has_smq: true,
+        rec_on_rear: true,
+        has_c5: true,
+        four_axis_hinge: true,
+        ev_marked: false,
+    },
+    BodyHwSpec {
+        id: "a1_400",
+        short: "α1",
+        name: "Sony α1",
+        code: "ILCE-1",
+        fw: "Ver. 4.00",
+        spec: "50 MP · Tilt monitor",
+        verified: false,
+        has_left_dials: true,
+        has_smq: false,
+        rec_on_rear: true,
+        has_c5: false,
+        four_axis_hinge: false,
+        ev_marked: true,
+    },
+    BodyHwSpec {
+        id: "a7r5_400",
+        short: "α7R V",
+        name: "Sony α7R V",
+        code: "ILCE-7RM5",
+        fw: "Ver. 4.00",
+        spec: "61 MP · 4-axis monitor",
+        verified: false,
+        has_left_dials: false,
+        has_smq: true,
+        rec_on_rear: false,
+        has_c5: false,
+        four_axis_hinge: true,
+        ev_marked: false,
+    },
+    BodyHwSpec {
+        id: "a7cm2_201",
+        short: "α7C II",
+        name: "Sony α7C II",
+        code: "ILCE-7CM2",
+        fw: "Ver. 2.01",
+        spec: "33 MP · Compact FF",
+        verified: false,
+        has_left_dials: false,
+        has_smq: true,
+        rec_on_rear: false,
+        has_c5: false,
+        four_axis_hinge: false,
+        ev_marked: false,
+    },
+    BodyHwSpec {
+        id: "a7cr_201",
+        short: "α7CR",
+        name: "Sony α7CR",
+        code: "ILCE-7CR",
+        fw: "Ver. 2.01",
+        spec: "61 MP · Compact FF",
+        verified: false,
+        has_left_dials: false,
+        has_smq: true,
+        rec_on_rear: false,
+        has_c5: false,
+        four_axis_hinge: false,
+        ev_marked: false,
+    },
+    BodyHwSpec {
+        id: "a6700_200",
+        short: "α6700",
+        name: "Sony α6700",
+        code: "ILCE-6700",
+        fw: "Ver. 2.00",
+        spec: "26 MP APS-C · BIONZ XR",
+        verified: false,
+        has_left_dials: false,
+        has_smq: true,
+        rec_on_rear: false,
+        has_c5: false,
+        four_axis_hinge: false,
+        ev_marked: false,
+    },
+    BodyHwSpec {
+        id: "fx2_101",
+        short: "FX2",
+        name: "Sony FX2",
+        code: "ILME-FX2",
+        fw: "Ver. 1.01",
+        spec: "33 MP · Cinema Line",
+        verified: false,
+        has_left_dials: false,
+        has_smq: true,
+        rec_on_rear: false,
+        has_c5: false,
+        four_axis_hinge: false,
+        ev_marked: false,
+    },
+    BodyHwSpec {
+        id: "zve10m2_102",
+        short: "ZV-E10 II",
+        name: "Sony ZV-E10 II",
+        code: "ZV-E10M2",
+        fw: "Ver. 1.02",
+        spec: "26 MP APS-C · Vlog",
+        verified: false,
+        has_left_dials: false,
+        has_smq: true,
+        rec_on_rear: false,
+        has_c5: false,
+        four_axis_hinge: false,
+        ev_marked: false,
+    },
+];
+
 fn hw_spec(body_id: &str) -> BodyHwSpec {
-    match body_id {
-        "a1_400" => BodyHwSpec {
-            id: "a1_400",
-            short: "α1",
-            name: "Sony α1",
-            code: "ILCE-1",
-            fw: "Ver. 4.00",
-            spec: "50 MP · Tilt monitor",
-            verified: false,
-            has_left_dials: true,
-            has_smq: false,
-            rec_on_rear: true,
-            has_c5: false,
-            hinge_4axis: false,
-            ev_marked: true,
-        },
-        "a7r5_400" => BodyHwSpec {
-            id: "a7r5_400",
-            short: "α7R V",
-            name: "Sony α7R V",
-            code: "ILCE-7RM5",
-            fw: "Ver. 4.00",
-            spec: "61 MP · 4-axis monitor",
-            verified: false,
-            has_left_dials: false,
-            has_smq: true,
-            rec_on_rear: false,
-            has_c5: false,
-            hinge_4axis: true,
-            ev_marked: false,
-        },
-        _ => BodyHwSpec {
-            id: "a1m2_400",
-            short: "α1 II",
-            name: "Sony α1 II",
-            code: "ILCE-1M2",
-            fw: "Ver. 4.00",
-            spec: "50 MP · 4-axis monitor",
-            verified: true,
-            has_left_dials: true,
-            has_smq: true,
-            rec_on_rear: true,
-            has_c5: true,
-            hinge_4axis: true,
-            ev_marked: false,
-        },
-    }
+    BODY_CATALOG
+        .iter()
+        .copied()
+        .find(|b| b.id == body_id)
+        .unwrap_or(BODY_CATALOG[0])
+}
+
+fn body_catalog_index(body_id: &str) -> usize {
+    BODY_CATALOG
+        .iter()
+        .position(|b| b.id == body_id)
+        .unwrap_or(0)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -223,7 +322,6 @@ enum RailMode {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum BtnStyle {
-    Tab,       // Top-bar camera tab with 2px blue active bottom line
     Ghost,     // Top-bar utility button (Webcam, ···)
     Primary,   // Authoritative Steel-Blue CTA
     Secondary, // Hairline bordered secondary CTA
@@ -233,6 +331,14 @@ enum BtnStyle {
     HwCircle,  // Circular hardware control (REC / Joystick center / OK)
     HwRecDot,  // Circular red dot REC button
     HwArrow,   // Transparent directional hit area on Joystick / Control Wheel
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OpenDropdown {
+    None,
+    Camera,
+    Layout,
+    Theme,
 }
 
 #[derive(Clone, Copy)]
@@ -682,8 +788,8 @@ define_class!(
             cg_rgba(&cg, (26, 30, 42), 1.0, true);
             CGContext::stroke_rect(Some(&cg), mon_inner);
 
-            // 4-axis vari-angle hinge notch on a1 II & a7R V
-            if spec.hinge_4axis {
+            // 4-axis vari-angle hinge notch on a1 II, a9 III & a7R V
+            if spec.four_axis_hinge {
                 cg_rgba(&cg, (58, 66, 90), 1.0, false);
                 CGContext::fill_rect(Some(&cg), cg_rect_td(h, ox + MON_RX - 3.0, oy + MON_RY + 36.0, 2.0, MON_H - 72.0));
             }
@@ -778,7 +884,6 @@ struct VoidButtonIvars {
     title: RefCell<String>,
     hint: RefCell<String>,
     label: RefCell<Option<Retained<NSTextField>>>,
-    accent_bar: RefCell<Option<Retained<NSView>>>,
     pip_view: RefCell<Option<Retained<NSView>>>,
     rec_dot: RefCell<Option<Retained<NSView>>>,
     target: RefCell<Option<Retained<AppController>>>,
@@ -930,7 +1035,6 @@ impl VoidButton {
             title: RefCell::new(title.to_string()),
             hint: RefCell::new(hint.to_string()),
             label: RefCell::new(None),
-            accent_bar: RefCell::new(None),
             pip_view: RefCell::new(None),
             rec_dot: RefCell::new(None),
             target: RefCell::new(Some(target.clone())),
@@ -940,7 +1044,7 @@ impl VoidButton {
         let font = spec.font();
         let line_h = (font.ascender() - font.descender() + 2.0).ceil().min(frame.size.height);
         let ly = ((frame.size.height - line_h) * 0.5).floor();
-        let pad_x = if style == BtnStyle::Tab { 10.0 } else { 2.0 };
+        let pad_x = 2.0;
         let lbl = make_text(
             mtm,
             NSRect::new(
@@ -954,16 +1058,7 @@ impl VoidButton {
         btn.addSubview(&lbl);
         *btn.ivars().label.borrow_mut() = Some(lbl);
 
-        // 2px bottom accent bar for top tabs
-        let bar = NSView::initWithFrame(
-            NSView::alloc(mtm),
-            NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(frame.size.width, 2.0)),
-        );
-        bar.setHidden(true);
-        btn.addSubview(&bar);
-        *btn.ivars().accent_bar.borrow_mut() = Some(bar);
-
-        // 5x5 pip dot for Tab (USB connected) or Ghost (Webcam)
+        // 5x5 pip dot for Ghost (Webcam)
         let pip = NSView::initWithFrame(
             NSView::alloc(mtm),
             NSRect::new(
@@ -1044,80 +1139,74 @@ impl VoidButton {
             _ => 0.0,
         };
 
-        let (bg, border, fg, bar_col): (
+        let (bg, border, fg): (
             Option<(u8, u8, u8)>,
             Option<(u8, u8, u8)>,
             (u8, u8, u8),
-            Option<(u8, u8, u8)>,
         ) = match style {
-            BtnStyle::Tab => match (active, hovered) {
-                (true, _) => (None, None, COL_INK_1, Some(COL_BLUE)),
-                (false, true) => (Some((15, 17, 24)), None, COL_INK_1, None),
-                (false, false) => (None, None, COL_INK_3, None),
-            },
             BtnStyle::Ghost => match (active, pressed, hovered) {
-                (true, true, _) => (Some(COL_PRESS), Some(COL_BLUE), COL_INK_1, None),
-                (true, false, _) => (Some(COL_BLUE_WASH), Some(COL_BLUE_BTN_EDGE), COL_BLUE, None),
-                (false, true, _) => (Some(COL_PRESS), None, COL_INK_1, None),
-                (false, false, true) => (Some(COL_HOVER), None, COL_INK_1, None),
-                (false, false, false) => (None, None, COL_INK_2, None),
+                (true, true, _) => (Some(COL_PRESS), Some(COL_BLUE), COL_INK_1),
+                (true, false, _) => (Some(COL_BLUE_WASH), Some(COL_BLUE_BTN_EDGE), COL_BLUE),
+                (false, true, _) => (Some(COL_PRESS), None, COL_INK_1),
+                (false, false, true) => (Some(COL_HOVER), None, COL_INK_1),
+                (false, false, false) => (None, None, COL_INK_2),
             },
             BtnStyle::Primary => match (pressed, hovered) {
-                (true, _) => (Some(COL_BLUE_BTN_PRESS), Some(COL_BLUE_BTN_EDGE), COL_INK_1, None),
-                (false, true) => (Some(COL_BLUE_BTN_HOVER), Some(COL_BLUE), (255, 255, 255), None),
-                (false, false) => (Some(COL_BLUE_BTN), Some(COL_BLUE_BTN_EDGE), COL_INK_1, None),
+                (true, _) => (Some(COL_BLUE_BTN_PRESS), Some(COL_BLUE_BTN_EDGE), COL_INK_1),
+                (false, true) => (Some(COL_BLUE_BTN_HOVER), Some(COL_BLUE), (255, 255, 255)),
+                (false, false) => (Some(COL_BLUE_BTN), Some(COL_BLUE_BTN_EDGE), COL_INK_1),
             },
             BtnStyle::Secondary => match (pressed, hovered) {
-                (true, _) => (Some(COL_PRESS), Some(COL_BLUE), COL_INK_1, None),
-                (false, true) => (Some(COL_HOVER), Some(COL_CAD_HI), COL_INK_1, None),
-                (false, false) => (None, Some((42, 47, 64)), COL_INK_2, None),
+                (true, _) => (Some(COL_PRESS), Some(COL_BLUE), COL_INK_1),
+                (false, true) => (Some(COL_HOVER), Some(COL_CAD_HI), COL_INK_1),
+                (false, false) => (None, Some((42, 47, 64)), COL_INK_2),
             },
             BtnStyle::Link => {
                 let c = if hovered { COL_INK_1 } else if active { COL_BLUE } else { COL_INK_3 };
-                (None, None, c, None)
+                (None, None, c)
             }
             BtnStyle::HwRect | BtnStyle::HwDial => {
                 if pressed {
-                    (Some(COL_BLUE_BTN), Some(COL_BLUE), (255, 255, 255), None)
+                    (Some(COL_BLUE_BTN), Some(COL_BLUE), (255, 255, 255))
                 } else if active {
                     if self.ivars().tag == TAG_CAM_AEL {
-                        (Some(COL_AMBER_BG), Some(COL_AMBER), COL_AMBER, None)
+                        (Some(COL_AMBER_BG), Some(COL_AMBER), COL_AMBER)
                     } else if self.ivars().tag == TAG_CAM_TOP_SLOT1 || self.ivars().tag == TAG_CAM_SMQ {
-                        (Some(COL_RED_BG), Some(COL_RED), (255, 160, 162), None)
+                        (Some(COL_RED_BG), Some(COL_RED), (255, 160, 162))
                     } else {
-                        (Some(COL_SAGE_BG), Some(COL_SAGE), COL_SAGE, None)
+                        (Some(COL_SAGE_BG), Some(COL_SAGE), COL_SAGE)
                     }
                 } else if hl {
-                    (Some((26, 44, 78)), Some(COL_BLUE), (255, 255, 255), None)
+                    (Some((26, 44, 78)), Some(COL_BLUE), (255, 255, 255))
                 } else if hovered {
-                    (Some((29, 35, 50)), Some(COL_BLUE), COL_INK_1, None)
+                    (Some((29, 35, 50)), Some(COL_BLUE), COL_INK_1)
                 } else {
-                    (Some(COL_SURFACE), Some(COL_CAD), COL_INK_2, None)
+                    (Some(COL_SURFACE), Some(COL_CAD), COL_INK_2)
                 }
             }
             BtnStyle::HwCircle => {
                 if pressed {
-                    (Some(COL_BLUE_BTN), Some(COL_BLUE), (255, 255, 255), None)
+                    (Some(COL_BLUE_BTN), Some(COL_BLUE), (255, 255, 255))
                 } else if hovered {
-                    (Some((27, 35, 54)), Some(COL_BLUE), COL_INK_1, None)
+                    (Some((27, 35, 54)), Some(COL_BLUE), COL_INK_1)
                 } else {
-                    (Some((16, 19, 28)), Some(COL_CAD_HI), COL_INK_1, None)
+                    (Some((16, 19, 28)), Some(COL_CAD_HI), COL_INK_1)
                 }
             }
             BtnStyle::HwRecDot => {
                 if active {
-                    (Some(COL_RED_BG), Some(COL_RED), COL_INK_1, None)
+                    (Some(COL_RED_BG), Some(COL_RED), COL_INK_1)
                 } else if pressed {
-                    (Some(COL_PRESS), Some(COL_RED), COL_INK_1, None)
+                    (Some(COL_PRESS), Some(COL_RED), COL_INK_1)
                 } else if hovered {
-                    (Some((29, 35, 50)), Some(COL_BLUE), COL_INK_1, None)
+                    (Some((29, 35, 50)), Some(COL_BLUE), COL_INK_1)
                 } else {
-                    (Some(COL_SURFACE), Some(COL_CAD), COL_INK_2, None)
+                    (Some(COL_SURFACE), Some(COL_CAD), COL_INK_2)
                 }
             }
             BtnStyle::HwArrow => {
                 let c = if pressed || hovered { COL_BLUE } else { COL_INK_2 };
-                (None, None, c, None)
+                (None, None, c)
             }
         };
 
@@ -1127,28 +1216,28 @@ impl VoidButton {
             lbl.setHidden(style == BtnStyle::HwRecDot || t.is_empty());
             set_text(lbl, &t, self.ivars().spec.get(), fg);
         }
-        if let Some(bar) = self.ivars().accent_bar.borrow().as_ref() {
-            if let Some(bc) = bar_col {
-                set_layer_box(bar, Some(bc), None, 0.0);
-                bar.setHidden(false);
-            } else {
-                bar.setHidden(true);
-            }
-        }
         self.setNeedsDisplay(true);
     }
 }
 
 // ============================================================================
-// ThemeDropdown: Sleek VoidSony Obsidian Dropdown (Trigger + Menu + Scrim)
+// Obsidian Instrument Dropdowns: Camera, Layout, Theme (Trigger + Menu + Scrim)
 // ============================================================================
 const MENU_PAD_Y: f64 = 5.0;
 const MENU_ROW_H: f64 = 30.0;
+const CAMERA_MENU_H: f64 = (BODY_CATALOG.len() as f64) * MENU_ROW_H + MENU_PAD_Y * 2.0;
+const LAYOUT_MENU_H: f64 = (LAYOUT_COUNT as f64) * MENU_ROW_H + MENU_PAD_Y * 2.0;
 const THEME_MENU_H: f64 = (THEME_COUNT as f64) * MENU_ROW_H + MENU_PAD_Y * 2.0;
 
 const PAPER_THEME_IDX: usize = 3;
 const VOID_PAPER_THEME_IDX: usize = 6;
 const COL_PAPER_VERMILION: (u8, u8, u8) = (238, 51, 34); // #EE3322
+
+fn draw_solid_dot(cg: &CGContext, view_h: f64, x: f64, y_top: f64, d: f64, color: (u8, u8, u8)) {
+    let rect = cg_rect_td(view_h, x, y_top, d, d);
+    cg_rgba(cg, color, 1.0, false);
+    CGContext::fill_ellipse_in_rect(Some(cg), rect);
+}
 
 fn draw_theme_swatch_dot(cg: &CGContext, view_h: f64, x: f64, y_top: f64, d: f64, idx: usize) {
     let accent = THEME_ACCENTS[idx];
@@ -1177,6 +1266,102 @@ fn draw_theme_swatch_dot(cg: &CGContext, view_h: f64, x: f64, y_top: f64, d: f64
         CGContext::set_line_width(Some(cg), 1.0);
         CGContext::stroke_ellipse_in_rect(Some(cg), rect);
     }
+}
+
+fn configure_dropdown_menu_layer(v: &NSView) {
+    v.setWantsLayer(true);
+    if let Some(layer) = v.layer() {
+        layer.setMasksToBounds(false);
+        layer.setCornerRadius(0.0);
+        let bg = color_rgb(COL_OBSIDIAN).CGColor();
+        layer.setBackgroundColor(Some(&bg));
+        let shadow = color_rgb((0, 0, 0)).CGColor();
+        layer.setShadowColor(Some(&shadow));
+        layer.setShadowOpacity(0.55);
+        layer.setShadowRadius(12.0);
+        layer.setShadowOffset(CGSize::new(0.0, -6.0));
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_obsidian_trigger<F: FnOnce(&CGContext, f64, f64, f64, f64)>(
+    cg: &CGContext,
+    w: f64,
+    h: f64,
+    label: &str,
+    divider_x: f64,
+    dot_x: f64,
+    draw_dot: F,
+    value_text: &str,
+    value_x: f64,
+    hovered: bool,
+    open: bool,
+) {
+    let cy = h * 0.5;
+
+    // 1. Background fill (0 px corners)
+    let fill_col = if open {
+        COL_SURFACE
+    } else if hovered {
+        COL_HOVER
+    } else {
+        COL_OBSIDIAN
+    };
+    cg_rgba(cg, fill_col, 1.0, false);
+    CGContext::fill_rect(Some(cg), CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(w, h)));
+
+    // 2. Left label (10 pt medium, x = 10) + 1 px COL_SEAM divider
+    let ui_spec = TextSpec {
+        size: 10.0,
+        weight: FW_MEDIUM,
+        kern: 0.1,
+        mono: false,
+        align: NSTextAlignment::Left,
+    };
+    let ui_attr = make_attributed(label, ui_spec, COL_INK_3);
+    let ui_sz = attr_size(&ui_attr);
+    draw_attr_td(&ui_attr, h, 10.0, ((h - ui_sz.height) * 0.5).floor());
+
+    cg_rgba(cg, COL_SEAM, 1.0, true);
+    CGContext::set_line_width(Some(cg), 1.0);
+    cg_line_td(cg, h, divider_x, 4.0, divider_x, h - 4.0);
+
+    // 3. Middle 5 px dot + 11.5 pt medium value text
+    draw_dot(cg, h, dot_x, cy - 2.5, 5.0);
+
+    let name_spec = TextSpec {
+        size: 11.5,
+        weight: FW_MEDIUM,
+        kern: -0.05,
+        mono: false,
+        align: NSTextAlignment::Left,
+    };
+    let name_attr = make_attributed(value_text, name_spec, COL_INK_1);
+    let name_sz = attr_size(&name_attr);
+    draw_attr_td(&name_attr, h, value_x, ((h - name_sz.height) * 0.5).floor());
+
+    // 4. Right quiet vector chevron (x = w - 14, flipping when open)
+    let cx = w - 14.0;
+    cg_rgba(cg, if open || hovered { COL_INK_1 } else { COL_INK_2 }, 1.0, true);
+    CGContext::set_line_width(Some(cg), 1.25);
+    if open {
+        cg_poly(cg, h, &[(cx - 3.2, cy + 1.4), (cx, cy - 1.8), (cx + 3.2, cy + 1.4)], false);
+    } else {
+        cg_poly(cg, h, &[(cx - 3.2, cy - 1.4), (cx, cy + 1.8), (cx + 3.2, cy - 1.4)], false);
+    }
+    CGContext::stroke_path(Some(cg));
+
+    // 5. Crisp 1 px hairline border (0 px corners)
+    let border_col = if open {
+        COL_BLUE
+    } else if hovered {
+        COL_CAD_HI
+    } else {
+        COL_CAD
+    };
+    cg_rgba(cg, border_col, 1.0, true);
+    CGContext::set_line_width(Some(cg), 1.0);
+    CGContext::stroke_rect(Some(cg), cg_rect_td(h, 0.5, 0.5, w - 1.0, h - 1.0));
 }
 
 fn attr_size(attr: &NSAttributedString) -> NSSize {
@@ -1248,77 +1433,20 @@ define_class!(
             };
             let cg = ctx.CGContext();
             let b = self.bounds();
-            let w = b.size.width;
-            let h = b.size.height;
-            let cy = h * 0.5;
-
             let cur = self.ivars().emu.borrow().theme_idx().clamp(0, THEME_COUNT - 1) as usize;
-            let hovered = self.ivars().hovered.get();
-            let open = self.ivars().open.get();
-
-            // 1. Background fill (0 px corners)
-            let fill_col = if open {
-                COL_SURFACE
-            } else if hovered {
-                COL_HOVER
-            } else {
-                COL_OBSIDIAN
-            };
-            cg_rgba(&cg, fill_col, 1.0, false);
-            CGContext::fill_rect(Some(&cg), CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(w, h)));
-
-            // 2. Left label "Theme:" (10 pt medium, x = 10) + 1 px COL_SEAM divider (x = 55)
-            let ui_spec = TextSpec {
-                size: 10.0,
-                weight: FW_MEDIUM,
-                kern: 0.1,
-                mono: false,
-                align: NSTextAlignment::Left,
-            };
-            let ui_attr = make_attributed("Theme:", ui_spec, COL_INK_3);
-            let ui_sz = attr_size(&ui_attr);
-            draw_attr_td(&ui_attr, h, 10.0, ((h - ui_sz.height) * 0.5).floor());
-
-            cg_rgba(&cg, COL_SEAM, 1.0, true);
-            CGContext::set_line_width(Some(&cg), 1.0);
-            cg_line_td(&cg, h, 55.5, 4.0, 55.5, h - 4.0);
-
-            // 3. Middle 5 px colored accent dot (x = 65) + 11.5 pt medium style name (x = 76)
-            draw_theme_swatch_dot(&cg, h, 65.0, cy - 2.5, 5.0, cur);
-
-            let name_spec = TextSpec {
-                size: 11.5,
-                weight: FW_MEDIUM,
-                kern: -0.05,
-                mono: false,
-                align: NSTextAlignment::Left,
-            };
-            let name_attr = make_attributed(THEME_NAMES[cur], name_spec, COL_INK_1);
-            let name_sz = attr_size(&name_attr);
-            draw_attr_td(&name_attr, h, 76.0, ((h - name_sz.height) * 0.5).floor());
-
-            // 4. Right quiet vector chevron (x = w - 14, flipping when open)
-            let cx = w - 14.0;
-            cg_rgba(&cg, if open || hovered { COL_INK_1 } else { COL_INK_2 }, 1.0, true);
-            CGContext::set_line_width(Some(&cg), 1.25);
-            if open {
-                cg_poly(&cg, h, &[(cx - 3.2, cy + 1.4), (cx, cy - 1.8), (cx + 3.2, cy + 1.4)], false);
-            } else {
-                cg_poly(&cg, h, &[(cx - 3.2, cy - 1.4), (cx, cy + 1.8), (cx + 3.2, cy - 1.4)], false);
-            }
-            CGContext::stroke_path(Some(&cg));
-
-            // 5. Crisp 1 px hairline border (0 px corners)
-            let border_col = if open {
-                COL_BLUE
-            } else if hovered {
-                COL_CAD_HI
-            } else {
-                COL_CAD
-            };
-            cg_rgba(&cg, border_col, 1.0, true);
-            CGContext::set_line_width(Some(&cg), 1.0);
-            CGContext::stroke_rect(Some(&cg), cg_rect_td(h, 0.5, 0.5, w - 1.0, h - 1.0));
+            draw_obsidian_trigger(
+                &cg,
+                b.size.width,
+                b.size.height,
+                "Theme:",
+                55.5,
+                65.0,
+                |cg, vh, x, y, d| draw_theme_swatch_dot(cg, vh, x, y, d, cur),
+                THEME_NAMES[cur],
+                76.0,
+                self.ivars().hovered.get(),
+                self.ivars().open.get(),
+            );
         }
 
         #[unsafe(method(mouseEntered:))]
@@ -1371,18 +1499,18 @@ impl ThemeDropdownTrigger {
     }
 }
 
-struct ThemeDropdownScrimIvars {
+struct DropdownScrimIvars {
     target: RefCell<Option<Retained<AppController>>>,
 }
 
 define_class!(
     #[unsafe(super(NSView))]
     #[thread_kind = MainThreadOnly]
-    #[name = "VoidSonyThemeDropdownScrim"]
-    #[ivars = ThemeDropdownScrimIvars]
-    struct ThemeDropdownScrim;
+    #[name = "VoidSonyDropdownScrim"]
+    #[ivars = DropdownScrimIvars]
+    struct DropdownScrim;
 
-    impl ThemeDropdownScrim {
+    impl DropdownScrim {
         #[unsafe(method(mouseDownCanMoveWindow))]
         fn mouse_down_can_move_window(&self) -> bool {
             false
@@ -1394,33 +1522,814 @@ define_class!(
         }
 
         #[unsafe(method(mouseDown:))]
-        fn mouse_down(&self, _event: &NSEvent) {
+        fn mouse_down(&self, event: &NSEvent) {
             if let Some(ctrl) = self.ivars().target.borrow().as_ref() {
-                ctrl.close_theme_menu();
+                ctrl.handle_scrim_click(event);
             }
         }
 
         #[unsafe(method(rightMouseDown:))]
         fn right_mouse_down(&self, _event: &NSEvent) {
             if let Some(ctrl) = self.ivars().target.borrow().as_ref() {
-                ctrl.close_theme_menu();
+                ctrl.close_all_menus();
             }
         }
     }
 );
 
-impl ThemeDropdownScrim {
+impl DropdownScrim {
     fn new(
         mtm: MainThreadMarker,
         frame: NSRect,
         target: &Retained<AppController>,
     ) -> Retained<Self> {
-        let this = Self::alloc(mtm).set_ivars(ThemeDropdownScrimIvars {
+        let this = Self::alloc(mtm).set_ivars(DropdownScrimIvars {
             target: RefCell::new(Some(target.clone())),
         });
         let v: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame] };
         v.setHidden(true);
         v
+    }
+}
+
+struct CameraDropdownTriggerIvars {
+    target: RefCell<Option<Retained<AppController>>>,
+    hovered: Cell<bool>,
+    open: Cell<bool>,
+}
+
+define_class!(
+    #[unsafe(super(NSView))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "VoidSonyCameraDropdownTrigger"]
+    #[ivars = CameraDropdownTriggerIvars]
+    struct CameraDropdownTrigger;
+
+    impl CameraDropdownTrigger {
+        #[unsafe(method(mouseDownCanMoveWindow))]
+        fn mouse_down_can_move_window(&self) -> bool {
+            false
+        }
+
+        #[unsafe(method(acceptsFirstMouse:))]
+        fn accepts_first_mouse(&self, _event: Option<&NSEvent>) -> bool {
+            true
+        }
+
+        #[unsafe(method(updateTrackingAreas))]
+        fn update_tracking_areas(&self) {
+            let existing = self.trackingAreas();
+            for i in 0..existing.count() {
+                self.removeTrackingArea(&existing.objectAtIndex(i));
+            }
+            let opts = NSTrackingAreaOptions::MouseEnteredAndExited
+                | NSTrackingAreaOptions::ActiveInKeyWindow
+                | NSTrackingAreaOptions::InVisibleRect;
+            let area = unsafe {
+                NSTrackingArea::initWithRect_options_owner_userInfo(
+                    NSTrackingArea::alloc(),
+                    self.bounds(),
+                    opts,
+                    Some(self),
+                    None,
+                )
+            };
+            self.addTrackingArea(&area);
+        }
+
+        #[unsafe(method(drawRect:))]
+        fn draw_rect(&self, _dirty: NSRect) {
+            let Some(ctx) = NSGraphicsContext::currentContext() else {
+                return;
+            };
+            let cg = ctx.CGContext();
+            let b = self.bounds();
+            let body_id = self
+                .ivars()
+                .target
+                .borrow()
+                .as_ref()
+                .map(|c| c.selected_body())
+                .unwrap_or(DEFAULT_BODY_ID);
+            let spec = hw_spec(body_id);
+            let status_col = if spec.verified { COL_SAGE } else { COL_AMBER };
+            draw_obsidian_trigger(
+                &cg,
+                b.size.width,
+                b.size.height,
+                "Camera:",
+                60.5,
+                70.0,
+                |cg, vh, x, y, d| draw_solid_dot(cg, vh, x, y, d, status_col),
+                spec.short,
+                81.0,
+                self.ivars().hovered.get(),
+                self.ivars().open.get(),
+            );
+        }
+
+        #[unsafe(method(mouseEntered:))]
+        fn mouse_entered(&self, _event: &NSEvent) {
+            self.ivars().hovered.set(true);
+            NSCursor::pointingHandCursor().set();
+            if let Some(ctrl) = self.ivars().target.borrow().as_ref() {
+                ctrl.set_footer_hint("Choose Sony BIONZ XR camera body");
+            }
+            self.setNeedsDisplay(true);
+        }
+
+        #[unsafe(method(mouseExited:))]
+        fn mouse_exited(&self, _event: &NSEvent) {
+            self.ivars().hovered.set(false);
+            NSCursor::arrowCursor().set();
+            self.setNeedsDisplay(true);
+        }
+
+        #[unsafe(method(mouseDown:))]
+        fn mouse_down(&self, _event: &NSEvent) {
+            if let Some(ctrl) = self.ivars().target.borrow().as_ref() {
+                ctrl.toggle_camera_menu();
+            }
+        }
+    }
+);
+
+impl CameraDropdownTrigger {
+    fn new(
+        mtm: MainThreadMarker,
+        frame: NSRect,
+        target: &Retained<AppController>,
+    ) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(CameraDropdownTriggerIvars {
+            target: RefCell::new(Some(target.clone())),
+            hovered: Cell::new(false),
+            open: Cell::new(false),
+        });
+        let v: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame] };
+        v.updateTrackingAreas();
+        v
+    }
+
+    fn set_open(&self, open: bool) {
+        self.ivars().open.set(open);
+        self.setNeedsDisplay(true);
+    }
+}
+
+struct CameraDropdownMenuIvars {
+    target: RefCell<Option<Retained<AppController>>>,
+    hovered_row: Cell<Option<usize>>,
+}
+
+define_class!(
+    #[unsafe(super(NSView))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "VoidSonyCameraDropdownMenu"]
+    #[ivars = CameraDropdownMenuIvars]
+    struct CameraDropdownMenu;
+
+    impl CameraDropdownMenu {
+        #[unsafe(method(mouseDownCanMoveWindow))]
+        fn mouse_down_can_move_window(&self) -> bool {
+            false
+        }
+
+        #[unsafe(method(acceptsFirstMouse:))]
+        fn accepts_first_mouse(&self, _event: Option<&NSEvent>) -> bool {
+            true
+        }
+
+        #[unsafe(method(acceptsFirstResponder))]
+        fn accepts_first_responder(&self) -> bool {
+            true
+        }
+
+        #[unsafe(method(updateTrackingAreas))]
+        fn update_tracking_areas(&self) {
+            let existing = self.trackingAreas();
+            for i in 0..existing.count() {
+                self.removeTrackingArea(&existing.objectAtIndex(i));
+            }
+            let opts = NSTrackingAreaOptions::MouseEnteredAndExited
+                | NSTrackingAreaOptions::MouseMoved
+                | NSTrackingAreaOptions::ActiveInKeyWindow
+                | NSTrackingAreaOptions::InVisibleRect;
+            let area = unsafe {
+                NSTrackingArea::initWithRect_options_owner_userInfo(
+                    NSTrackingArea::alloc(),
+                    self.bounds(),
+                    opts,
+                    Some(self),
+                    None,
+                )
+            };
+            self.addTrackingArea(&area);
+        }
+
+        #[unsafe(method(drawRect:))]
+        fn draw_rect(&self, _dirty: NSRect) {
+            let Some(ctx) = NSGraphicsContext::currentContext() else {
+                return;
+            };
+            let cg = ctx.CGContext();
+            let b = self.bounds();
+            let w = b.size.width;
+            let h = b.size.height;
+
+            let cur_id = self
+                .ivars()
+                .target
+                .borrow()
+                .as_ref()
+                .map(|c| c.selected_body())
+                .unwrap_or(DEFAULT_BODY_ID);
+            let hovered_row = self.ivars().hovered_row.get();
+
+            // 1. Solid COL_OBSIDIAN background
+            cg_rgba(&cg, COL_OBSIDIAN, 1.0, false);
+            CGContext::fill_rect(Some(&cg), CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(w, h)));
+
+            // 2. Camera rows (30 px each, 5 px top & bottom padding)
+            let name_spec = TextSpec {
+                size: 11.5,
+                weight: FW_SEMIBOLD,
+                kern: -0.05,
+                mono: false,
+                align: NSTextAlignment::Left,
+            };
+            let sub_spec = TextSpec {
+                size: 10.0,
+                weight: FW_REGULAR,
+                kern: 0.0,
+                mono: true,
+                align: NSTextAlignment::Right,
+            };
+
+            for (row, spec) in BODY_CATALOG.iter().enumerate() {
+                let ry = MENU_PAD_Y + (row as f64) * MENU_ROW_H;
+                let rcy = ry + MENU_ROW_H * 0.5;
+                let is_active = spec.id == cur_id;
+                let is_hover = hovered_row == Some(row);
+                let status_col = if spec.verified { COL_SAGE } else { COL_AMBER };
+
+                if is_hover {
+                    cg_rgba(&cg, COL_HOVER, 1.0, false);
+                    CGContext::fill_rect(Some(&cg), cg_rect_td(h, 1.0, ry, w - 2.0, MENU_ROW_H));
+                } else if is_active {
+                    cg_rgba(&cg, COL_SURFACE, 1.0, false);
+                    CGContext::fill_rect(Some(&cg), cg_rect_td(h, 1.0, ry, w - 2.0, MENU_ROW_H));
+                }
+
+                if is_active {
+                    cg_rgba(&cg, status_col, 1.0, false);
+                    CGContext::fill_rect(Some(&cg), cg_rect_td(h, 1.0, ry, 2.0, MENU_ROW_H));
+                }
+
+                draw_solid_dot(&cg, h, 14.0, rcy - 2.5, 5.0, status_col);
+
+                let name_attr = make_attributed(spec.short, name_spec, COL_INK_1);
+                let name_sz = attr_size(&name_attr);
+                draw_attr_td(&name_attr, h, 26.0, (rcy - name_sz.height * 0.5).floor());
+
+                let fw_short = spec.fw.trim_start_matches("Ver. ");
+                let right_text = format!("{} · {}", spec.code, fw_short);
+                let sub_col = if is_hover || is_active { COL_INK_2 } else { COL_INK_3 };
+                let sub_attr = make_attributed(&right_text, sub_spec, sub_col);
+                let sub_sz = attr_size(&sub_attr);
+                draw_attr_td(
+                    &sub_attr,
+                    h,
+                    (w - 14.0 - sub_sz.width).floor(),
+                    (rcy - sub_sz.height * 0.5).floor(),
+                );
+            }
+
+            // 3. Crisp 1 px COL_CAD_HI outer hairline (0 px corners)
+            cg_rgba(&cg, COL_CAD_HI, 1.0, true);
+            CGContext::set_line_width(Some(&cg), 1.0);
+            CGContext::stroke_rect(Some(&cg), cg_rect_td(h, 0.5, 0.5, w - 1.0, h - 1.0));
+        }
+
+        #[unsafe(method(mouseEntered:))]
+        fn mouse_entered(&self, event: &NSEvent) {
+            NSCursor::pointingHandCursor().set();
+            self.update_hover_row(event);
+        }
+
+        #[unsafe(method(mouseMoved:))]
+        fn mouse_moved(&self, event: &NSEvent) {
+            NSCursor::pointingHandCursor().set();
+            self.update_hover_row(event);
+        }
+
+        #[unsafe(method(mouseExited:))]
+        fn mouse_exited(&self, _event: &NSEvent) {
+            self.ivars().hovered_row.set(None);
+            NSCursor::arrowCursor().set();
+            self.setNeedsDisplay(true);
+        }
+
+        #[unsafe(method(mouseDown:))]
+        fn mouse_down(&self, event: &NSEvent) {
+            self.update_hover_row(event);
+        }
+
+        #[unsafe(method(mouseDragged:))]
+        fn mouse_dragged(&self, event: &NSEvent) {
+            self.update_hover_row(event);
+        }
+
+        #[unsafe(method(mouseUp:))]
+        fn mouse_up(&self, event: &NSEvent) {
+            if let Some(row) = self.row_for_event(event) {
+                if let Some(ctrl) = self.ivars().target.borrow().as_ref() {
+                    let body = BODY_CATALOG[row];
+                    ctrl.select_body(body.id);
+                    ctrl.set_footer_hint(&format!("Camera: {} ({})", body.name, body.code));
+                    ctrl.close_all_menus();
+                }
+            }
+        }
+
+        #[unsafe(method(keyDown:))]
+        fn key_down(&self, event: &NSEvent) {
+            let key_code = event.keyCode();
+            let count = BODY_CATALOG.len();
+            match key_code {
+                53 => {
+                    if let Some(ctrl) = self.ivars().target.borrow().as_ref() {
+                        ctrl.close_all_menus();
+                    }
+                }
+                126 => {
+                    let cur = self.ivars().hovered_row.get().unwrap_or_else(|| {
+                        self.ivars()
+                            .target
+                            .borrow()
+                            .as_ref()
+                            .map(|c| body_catalog_index(c.selected_body()))
+                            .unwrap_or(0)
+                    });
+                    self.ivars().hovered_row.set(Some((cur + count - 1) % count));
+                    self.setNeedsDisplay(true);
+                }
+                125 => {
+                    let cur = self.ivars().hovered_row.get().unwrap_or_else(|| {
+                        self.ivars()
+                            .target
+                            .borrow()
+                            .as_ref()
+                            .map(|c| body_catalog_index(c.selected_body()))
+                            .unwrap_or(0)
+                    });
+                    self.ivars().hovered_row.set(Some((cur + 1) % count));
+                    self.setNeedsDisplay(true);
+                }
+                36 | 76 => {
+                    let row = self.ivars().hovered_row.get().unwrap_or_else(|| {
+                        self.ivars()
+                            .target
+                            .borrow()
+                            .as_ref()
+                            .map(|c| body_catalog_index(c.selected_body()))
+                            .unwrap_or(0)
+                    });
+                    if let Some(ctrl) = self.ivars().target.borrow().as_ref() {
+                        let body = BODY_CATALOG[row];
+                        ctrl.select_body(body.id);
+                        ctrl.set_footer_hint(&format!("Camera: {} ({})", body.name, body.code));
+                        ctrl.close_all_menus();
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+);
+
+impl CameraDropdownMenu {
+    fn new(
+        mtm: MainThreadMarker,
+        frame: NSRect,
+        target: &Retained<AppController>,
+    ) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(CameraDropdownMenuIvars {
+            target: RefCell::new(Some(target.clone())),
+            hovered_row: Cell::new(None),
+        });
+        let v: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame] };
+        configure_dropdown_menu_layer(&v);
+        v.setHidden(true);
+        v.updateTrackingAreas();
+        v
+    }
+
+    fn set_open(&self, open: bool) {
+        self.ivars().hovered_row.set(None);
+        self.setHidden(!open);
+        if open {
+            self.setNeedsDisplay(true);
+        }
+    }
+
+    fn row_for_event(&self, event: &NSEvent) -> Option<usize> {
+        let pt = self.convertPoint_fromView(event.locationInWindow(), None);
+        let b = self.bounds();
+        if pt.x < 0.0 || pt.x > b.size.width || pt.y < 0.0 || pt.y > b.size.height {
+            return None;
+        }
+        let y_top = b.size.height - pt.y;
+        let rel = y_top - MENU_PAD_Y;
+        if rel < 0.0 || rel >= (BODY_CATALOG.len() as f64) * MENU_ROW_H {
+            return None;
+        }
+        Some(((rel / MENU_ROW_H).floor() as usize).min(BODY_CATALOG.len() - 1))
+    }
+
+    fn update_hover_row(&self, event: &NSEvent) {
+        let next = self.row_for_event(event);
+        if self.ivars().hovered_row.get() != next {
+            self.ivars().hovered_row.set(next);
+            self.setNeedsDisplay(true);
+        }
+    }
+}
+
+struct LayoutDropdownTriggerIvars {
+    emu: Rc<RefCell<Emulator>>,
+    target: RefCell<Option<Retained<AppController>>>,
+    hovered: Cell<bool>,
+    open: Cell<bool>,
+}
+
+define_class!(
+    #[unsafe(super(NSView))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "VoidSonyLayoutDropdownTrigger"]
+    #[ivars = LayoutDropdownTriggerIvars]
+    struct LayoutDropdownTrigger;
+
+    impl LayoutDropdownTrigger {
+        #[unsafe(method(mouseDownCanMoveWindow))]
+        fn mouse_down_can_move_window(&self) -> bool {
+            false
+        }
+
+        #[unsafe(method(acceptsFirstMouse:))]
+        fn accepts_first_mouse(&self, _event: Option<&NSEvent>) -> bool {
+            true
+        }
+
+        #[unsafe(method(updateTrackingAreas))]
+        fn update_tracking_areas(&self) {
+            let existing = self.trackingAreas();
+            for i in 0..existing.count() {
+                self.removeTrackingArea(&existing.objectAtIndex(i));
+            }
+            let opts = NSTrackingAreaOptions::MouseEnteredAndExited
+                | NSTrackingAreaOptions::ActiveInKeyWindow
+                | NSTrackingAreaOptions::InVisibleRect;
+            let area = unsafe {
+                NSTrackingArea::initWithRect_options_owner_userInfo(
+                    NSTrackingArea::alloc(),
+                    self.bounds(),
+                    opts,
+                    Some(self),
+                    None,
+                )
+            };
+            self.addTrackingArea(&area);
+        }
+
+        #[unsafe(method(drawRect:))]
+        fn draw_rect(&self, _dirty: NSRect) {
+            let Some(ctx) = NSGraphicsContext::currentContext() else {
+                return;
+            };
+            let cg = ctx.CGContext();
+            let b = self.bounds();
+            let cur = self.ivars().emu.borrow().layout_idx().clamp(0, LAYOUT_COUNT - 1) as usize;
+            let accent = LAYOUT_ACCENTS[cur];
+            draw_obsidian_trigger(
+                &cg,
+                b.size.width,
+                b.size.height,
+                "Layout:",
+                57.5,
+                66.5,
+                |cg, vh, x, y, d| draw_solid_dot(cg, vh, x, y, d, accent),
+                LAYOUT_NAMES[cur],
+                77.5,
+                self.ivars().hovered.get(),
+                self.ivars().open.get(),
+            );
+        }
+
+        #[unsafe(method(mouseEntered:))]
+        fn mouse_entered(&self, _event: &NSEvent) {
+            self.ivars().hovered.set(true);
+            NSCursor::pointingHandCursor().set();
+            if let Some(ctrl) = self.ivars().target.borrow().as_ref() {
+                ctrl.set_footer_hint("Choose camera UI layout (L)");
+            }
+            self.setNeedsDisplay(true);
+        }
+
+        #[unsafe(method(mouseExited:))]
+        fn mouse_exited(&self, _event: &NSEvent) {
+            self.ivars().hovered.set(false);
+            NSCursor::arrowCursor().set();
+            self.setNeedsDisplay(true);
+        }
+
+        #[unsafe(method(mouseDown:))]
+        fn mouse_down(&self, _event: &NSEvent) {
+            if let Some(ctrl) = self.ivars().target.borrow().as_ref() {
+                ctrl.toggle_layout_menu();
+            }
+        }
+    }
+);
+
+impl LayoutDropdownTrigger {
+    fn new(
+        mtm: MainThreadMarker,
+        frame: NSRect,
+        emu: Rc<RefCell<Emulator>>,
+        target: &Retained<AppController>,
+    ) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(LayoutDropdownTriggerIvars {
+            emu,
+            target: RefCell::new(Some(target.clone())),
+            hovered: Cell::new(false),
+            open: Cell::new(false),
+        });
+        let v: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame] };
+        v.updateTrackingAreas();
+        v
+    }
+
+    fn set_open(&self, open: bool) {
+        self.ivars().open.set(open);
+        self.setNeedsDisplay(true);
+    }
+}
+
+struct LayoutDropdownMenuIvars {
+    emu: Rc<RefCell<Emulator>>,
+    target: RefCell<Option<Retained<AppController>>>,
+    hovered_row: Cell<Option<i32>>,
+}
+
+define_class!(
+    #[unsafe(super(NSView))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "VoidSonyLayoutDropdownMenu"]
+    #[ivars = LayoutDropdownMenuIvars]
+    struct LayoutDropdownMenu;
+
+    impl LayoutDropdownMenu {
+        #[unsafe(method(mouseDownCanMoveWindow))]
+        fn mouse_down_can_move_window(&self) -> bool {
+            false
+        }
+
+        #[unsafe(method(acceptsFirstMouse:))]
+        fn accepts_first_mouse(&self, _event: Option<&NSEvent>) -> bool {
+            true
+        }
+
+        #[unsafe(method(acceptsFirstResponder))]
+        fn accepts_first_responder(&self) -> bool {
+            true
+        }
+
+        #[unsafe(method(updateTrackingAreas))]
+        fn update_tracking_areas(&self) {
+            let existing = self.trackingAreas();
+            for i in 0..existing.count() {
+                self.removeTrackingArea(&existing.objectAtIndex(i));
+            }
+            let opts = NSTrackingAreaOptions::MouseEnteredAndExited
+                | NSTrackingAreaOptions::MouseMoved
+                | NSTrackingAreaOptions::ActiveInKeyWindow
+                | NSTrackingAreaOptions::InVisibleRect;
+            let area = unsafe {
+                NSTrackingArea::initWithRect_options_owner_userInfo(
+                    NSTrackingArea::alloc(),
+                    self.bounds(),
+                    opts,
+                    Some(self),
+                    None,
+                )
+            };
+            self.addTrackingArea(&area);
+        }
+
+        #[unsafe(method(drawRect:))]
+        fn draw_rect(&self, _dirty: NSRect) {
+            let Some(ctx) = NSGraphicsContext::currentContext() else {
+                return;
+            };
+            let cg = ctx.CGContext();
+            let b = self.bounds();
+            let w = b.size.width;
+            let h = b.size.height;
+
+            let cur = self.ivars().emu.borrow().layout_idx().clamp(0, LAYOUT_COUNT - 1);
+            let hovered_row = self.ivars().hovered_row.get();
+
+            // 1. Solid COL_OBSIDIAN background
+            cg_rgba(&cg, COL_OBSIDIAN, 1.0, false);
+            CGContext::fill_rect(Some(&cg), CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(w, h)));
+
+            // 2. Layout rows (30 px each, 5 px top & bottom padding)
+            let name_spec = TextSpec {
+                size: 11.5,
+                weight: FW_SEMIBOLD,
+                kern: -0.05,
+                mono: false,
+                align: NSTextAlignment::Left,
+            };
+            let sub_spec = TextSpec {
+                size: 10.0,
+                weight: FW_REGULAR,
+                kern: 0.0,
+                mono: false,
+                align: NSTextAlignment::Right,
+            };
+
+            for row in 0..LAYOUT_COUNT {
+                let ry = MENU_PAD_Y + (row as f64) * MENU_ROW_H;
+                let rcy = ry + MENU_ROW_H * 0.5;
+                let is_active = row == cur;
+                let is_hover = hovered_row == Some(row);
+                let accent = LAYOUT_ACCENTS[row as usize];
+
+                if is_hover {
+                    cg_rgba(&cg, COL_HOVER, 1.0, false);
+                    CGContext::fill_rect(Some(&cg), cg_rect_td(h, 1.0, ry, w - 2.0, MENU_ROW_H));
+                } else if is_active {
+                    cg_rgba(&cg, COL_SURFACE, 1.0, false);
+                    CGContext::fill_rect(Some(&cg), cg_rect_td(h, 1.0, ry, w - 2.0, MENU_ROW_H));
+                }
+
+                if is_active {
+                    cg_rgba(&cg, accent, 1.0, false);
+                    CGContext::fill_rect(Some(&cg), cg_rect_td(h, 1.0, ry, 2.0, MENU_ROW_H));
+                }
+
+                draw_solid_dot(&cg, h, 14.0, rcy - 2.5, 5.0, accent);
+
+                let name_attr = make_attributed(LAYOUT_NAMES[row as usize], name_spec, COL_INK_1);
+                let name_sz = attr_size(&name_attr);
+                draw_attr_td(&name_attr, h, 26.0, (rcy - name_sz.height * 0.5).floor());
+
+                let sub_col = if is_hover || is_active { COL_INK_2 } else { COL_INK_3 };
+                let sub_attr = make_attributed(LAYOUT_SUBTITLES[row as usize], sub_spec, sub_col);
+                let sub_sz = attr_size(&sub_attr);
+                draw_attr_td(
+                    &sub_attr,
+                    h,
+                    (w - 14.0 - sub_sz.width).floor(),
+                    (rcy - sub_sz.height * 0.5).floor(),
+                );
+            }
+
+            // 3. Crisp 1 px COL_CAD_HI outer hairline (0 px corners)
+            cg_rgba(&cg, COL_CAD_HI, 1.0, true);
+            CGContext::set_line_width(Some(&cg), 1.0);
+            CGContext::stroke_rect(Some(&cg), cg_rect_td(h, 0.5, 0.5, w - 1.0, h - 1.0));
+        }
+
+        #[unsafe(method(mouseEntered:))]
+        fn mouse_entered(&self, event: &NSEvent) {
+            NSCursor::pointingHandCursor().set();
+            self.update_hover_row(event);
+        }
+
+        #[unsafe(method(mouseMoved:))]
+        fn mouse_moved(&self, event: &NSEvent) {
+            NSCursor::pointingHandCursor().set();
+            self.update_hover_row(event);
+        }
+
+        #[unsafe(method(mouseExited:))]
+        fn mouse_exited(&self, _event: &NSEvent) {
+            self.ivars().hovered_row.set(None);
+            NSCursor::arrowCursor().set();
+            self.setNeedsDisplay(true);
+        }
+
+        #[unsafe(method(mouseDown:))]
+        fn mouse_down(&self, event: &NSEvent) {
+            self.update_hover_row(event);
+        }
+
+        #[unsafe(method(mouseDragged:))]
+        fn mouse_dragged(&self, event: &NSEvent) {
+            self.update_hover_row(event);
+        }
+
+        #[unsafe(method(mouseUp:))]
+        fn mouse_up(&self, event: &NSEvent) {
+            if let Some(row) = self.row_for_event(event) {
+                if let Some(ctrl) = self.ivars().target.borrow().as_ref() {
+                    ctrl.select_layout(row);
+                }
+            }
+        }
+
+        #[unsafe(method(keyDown:))]
+        fn key_down(&self, event: &NSEvent) {
+            let key_code = event.keyCode();
+            match key_code {
+                53 => {
+                    if let Some(ctrl) = self.ivars().target.borrow().as_ref() {
+                        ctrl.close_all_menus();
+                    }
+                }
+                126 => {
+                    let cur = self.ivars().hovered_row.get().unwrap_or_else(|| {
+                        self.ivars().emu.borrow().layout_idx().clamp(0, LAYOUT_COUNT - 1)
+                    });
+                    self.ivars().hovered_row.set(Some((cur - 1).rem_euclid(LAYOUT_COUNT)));
+                    self.setNeedsDisplay(true);
+                }
+                125 => {
+                    let cur = self.ivars().hovered_row.get().unwrap_or_else(|| {
+                        self.ivars().emu.borrow().layout_idx().clamp(0, LAYOUT_COUNT - 1)
+                    });
+                    self.ivars().hovered_row.set(Some((cur + 1) % LAYOUT_COUNT));
+                    self.setNeedsDisplay(true);
+                }
+                36 | 76 => {
+                    let row = self.ivars().hovered_row.get().unwrap_or_else(|| {
+                        self.ivars().emu.borrow().layout_idx().clamp(0, LAYOUT_COUNT - 1)
+                    });
+                    if let Some(ctrl) = self.ivars().target.borrow().as_ref() {
+                        ctrl.select_layout(row);
+                    }
+                }
+                37 => {
+                    let shift = (event.modifierFlags().0 & (1 << 17)) != 0;
+                    if let Some(ctrl) = self.ivars().target.borrow().as_ref() {
+                        ctrl.step_layout(if shift { -1 } else { 1 });
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+);
+
+impl LayoutDropdownMenu {
+    fn new(
+        mtm: MainThreadMarker,
+        frame: NSRect,
+        emu: Rc<RefCell<Emulator>>,
+        target: &Retained<AppController>,
+    ) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(LayoutDropdownMenuIvars {
+            emu,
+            target: RefCell::new(Some(target.clone())),
+            hovered_row: Cell::new(None),
+        });
+        let v: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame] };
+        configure_dropdown_menu_layer(&v);
+        v.setHidden(true);
+        v.updateTrackingAreas();
+        v
+    }
+
+    fn set_open(&self, open: bool) {
+        self.ivars().hovered_row.set(None);
+        self.setHidden(!open);
+        if open {
+            self.setNeedsDisplay(true);
+        }
+    }
+
+    fn row_for_event(&self, event: &NSEvent) -> Option<i32> {
+        let pt = self.convertPoint_fromView(event.locationInWindow(), None);
+        let b = self.bounds();
+        if pt.x < 0.0 || pt.x > b.size.width || pt.y < 0.0 || pt.y > b.size.height {
+            return None;
+        }
+        let y_top = b.size.height - pt.y;
+        let rel = y_top - MENU_PAD_Y;
+        if rel < 0.0 || rel >= (LAYOUT_COUNT as f64) * MENU_ROW_H {
+            return None;
+        }
+        Some(((rel / MENU_ROW_H).floor() as i32).clamp(0, LAYOUT_COUNT - 1))
+    }
+
+    fn update_hover_row(&self, event: &NSEvent) {
+        let next = self.row_for_event(event);
+        if self.ivars().hovered_row.get() != next {
+            self.ivars().hovered_row.set(next);
+            self.setNeedsDisplay(true);
+        }
     }
 }
 
@@ -1598,7 +2507,7 @@ define_class!(
             match key_code {
                 53 => {
                     if let Some(ctrl) = self.ivars().target.borrow().as_ref() {
-                        ctrl.close_theme_menu();
+                        ctrl.close_all_menus();
                     }
                 }
                 126 => {
@@ -1648,18 +2557,7 @@ impl ThemeDropdownMenu {
             hovered_row: Cell::new(None),
         });
         let v: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame] };
-        v.setWantsLayer(true);
-        if let Some(layer) = v.layer() {
-            layer.setMasksToBounds(false);
-            layer.setCornerRadius(0.0);
-            let bg = color_rgb(COL_OBSIDIAN).CGColor();
-            layer.setBackgroundColor(Some(&bg));
-            let shadow = color_rgb((0, 0, 0)).CGColor();
-            layer.setShadowColor(Some(&shadow));
-            layer.setShadowOpacity(0.55);
-            layer.setShadowRadius(12.0);
-            layer.setShadowOffset(CGSize::new(0.0, -6.0));
-        }
+        configure_dropdown_menu_layer(&v);
         v.setHidden(true);
         v.updateTrackingAreas();
         v
@@ -1825,7 +2723,7 @@ define_class!(
         #[unsafe(method(mouseDown:))]
         fn mouse_down(&self, event: &NSEvent) {
             if let Some(ctrl) = self.ivars().target.borrow().as_ref() {
-                ctrl.close_theme_menu();
+                ctrl.close_all_menus();
             }
             self.ivars().interacted.set(true);
             if let Some(win) = self.window() {
@@ -1876,8 +2774,8 @@ define_class!(
             let key_code = event.keyCode();
             if key_code == 53 {
                 if let Some(ctrl) = self.ivars().target.borrow().as_ref() {
-                    if ctrl.is_theme_menu_open() {
-                        ctrl.close_theme_menu();
+                    if ctrl.is_any_menu_open() {
+                        ctrl.close_all_menus();
                         return;
                     }
                 }
@@ -1912,6 +2810,10 @@ define_class!(
                         let shift = (event.modifierFlags().0 & (1 << 17)) != 0;
                         emu.step_theme(if shift { -1 } else { 1 });
                     }
+                    37 => {
+                        let shift = (event.modifierFlags().0 & (1 << 17)) != 0;
+                        emu.step_layout(if shift { -1 } else { 1 });
+                    }
                     1 => emu.send(HuiEvt::SpeedShutter),
                     0 => emu.send(HuiEvt::SpeedAperture),
                     14 => emu.send(HuiEvt::SpeedEv),
@@ -1922,6 +2824,12 @@ define_class!(
             if key_code == 17 {
                 if let Some(ctrl) = self.ivars().target.borrow().as_ref() {
                     ctrl.sync_theme_ui();
+                }
+            } else if key_code == 37 {
+                if let Some(ctrl) = self.ivars().target.borrow().as_ref() {
+                    let idx = self.ivars().emu.borrow().layout_idx().clamp(0, LAYOUT_COUNT - 1) as usize;
+                    ctrl.set_footer_hint(&format!("UI Layout: {}", LAYOUT_NAMES[idx]));
+                    ctrl.sync_layout_ui();
                 }
             }
             self.sync_emu_log();
@@ -2004,7 +2912,8 @@ struct ControllerIvars {
     log_expanded: Cell<bool>,
     last_log_count: Cell<usize>,
     last_theme_idx: Cell<i32>,
-    theme_menu_open: Cell<bool>,
+    last_layout_idx: Cell<i32>,
+    open_dropdown: Cell<OpenDropdown>,
     tick_count: Cell<u32>,
 
     // Stage & Camera controls
@@ -2018,10 +2927,13 @@ struct ControllerIvars {
     footer_dot: RefCell<Option<Retained<NSView>>>,
     footer_lbl: RefCell<Option<Retained<NSTextField>>>,
 
-    body_tabs: RefCell<Vec<(&'static str, Retained<VoidButton>)>>,
+    dropdown_scrim: RefCell<Option<Retained<DropdownScrim>>>,
+    camera_trigger: RefCell<Option<Retained<CameraDropdownTrigger>>>,
+    camera_menu: RefCell<Option<Retained<CameraDropdownMenu>>>,
+    layout_trigger: RefCell<Option<Retained<LayoutDropdownTrigger>>>,
+    layout_menu: RefCell<Option<Retained<LayoutDropdownMenu>>>,
     theme_trigger: RefCell<Option<Retained<ThemeDropdownTrigger>>>,
     theme_menu: RefCell<Option<Retained<ThemeDropdownMenu>>>,
-    theme_scrim: RefCell<Option<Retained<ThemeDropdownScrim>>>,
     btn_webcam: RefCell<Option<Retained<VoidButton>>>,
     btn_drive: RefCell<Option<Retained<VoidButton>>>,
     btn_focus: RefCell<Option<Retained<VoidButton>>>,
@@ -2114,9 +3026,18 @@ define_class!(
             self.step_theme(1);
         }
 
+        #[unsafe(method(onMenuCycleLayout:))]
+        fn on_menu_cycle_layout(&self, _sender: Option<&AnyObject>) {
+            self.step_layout(1);
+        }
+
         #[unsafe(method(onMenuReset:))]
         fn on_menu_reset(&self, _sender: Option<&AnyObject>) {
-            self.ivars().emu.borrow_mut().reset();
+            {
+                let mut emu = self.ivars().emu.borrow_mut();
+                emu.reset();
+                emu.set_layout(0);
+            }
             self.set_footer_hint("Simulator reset");
             self.sync_all();
             self.redraw_lcd();
@@ -2146,9 +3067,15 @@ define_class!(
                 self.sync_camera_buttons();
             }
 
-            let cur_theme = self.ivars().emu.borrow().theme_idx();
+            let (cur_theme, cur_layout) = {
+                let emu = self.ivars().emu.borrow();
+                (emu.theme_idx(), emu.layout_idx())
+            };
             if cur_theme != self.ivars().last_theme_idx.get() {
                 self.sync_theme_ui();
+            }
+            if cur_layout != self.ivars().last_layout_idx.get() {
+                self.sync_layout_ui();
             }
 
             if tick % 45 == 0 {
@@ -2270,6 +3197,7 @@ impl AppController {
         let sim_items: &[(&str, objc2::runtime::Sel)] = &[
             (osd_label, sel!(onMenuOsd16:)),
             ("Cycle Camera UI Style (T)", sel!(onMenuCycleTheme:)),
+            ("Cycle Camera UI Layout (L)", sel!(onMenuCycleLayout:)),
             ("Search settings (G)", sel!(onMenuFind:)),
             ("Memory profiles (R)", sel!(onMenuProfiles:)),
             ("Reset simulator", sel!(onMenuReset:)),
@@ -2338,20 +3266,8 @@ impl AppController {
     }
 
     fn handle_tag(&self, tag: isize, sender: Option<&VoidButton>) {
-        self.close_theme_menu();
+        self.close_all_menus();
         match tag {
-            TAG_BODY_A1M2 => {
-                self.select_body("a1m2_400");
-                return;
-            }
-            TAG_BODY_A1 => {
-                self.select_body("a1_400");
-                return;
-            }
-            TAG_BODY_A7R5 => {
-                self.select_body("a7r5_400");
-                return;
-            }
             TAG_TOGGLE_WEBCAM => {
                 let msg = self.ivars().emu.borrow_mut().toggle_webcam();
                 self.set_footer_hint(msg);
@@ -2489,48 +3405,168 @@ impl AppController {
     fn sync_all(&self) {
         self.sync_body_hardware();
         self.sync_camera_buttons();
+        self.sync_camera_ui();
+        self.sync_layout_ui();
         self.sync_theme_ui();
         self.sync_rail_and_stage();
     }
 
-    fn is_theme_menu_open(&self) -> bool {
-        self.ivars().theme_menu_open.get()
+    fn is_any_menu_open(&self) -> bool {
+        self.ivars().open_dropdown.get() != OpenDropdown::None
     }
 
-    fn set_theme_menu_open(&self, open: bool) {
-        if self.ivars().theme_menu_open.get() == open {
-            return;
-        }
-        self.ivars().theme_menu_open.set(open);
-        if let Some(scrim) = self.ivars().theme_scrim.borrow().as_ref() {
-            scrim.setHidden(!open);
-        }
-        if let Some(menu) = self.ivars().theme_menu.borrow().as_ref() {
-            menu.set_open(open);
-            if open {
-                if let Some(win) = menu.window() {
-                    win.makeFirstResponder(Some(menu));
-                }
-            } else if let Some(lcd) = self.ivars().lcd_view.borrow().as_ref() {
-                if let Some(win) = lcd.window() {
-                    win.makeFirstResponder(Some(lcd));
-                }
+    fn point_in_view(view: &NSView, event: &NSEvent) -> bool {
+        let pt = view.convertPoint_fromView(event.locationInWindow(), None);
+        let b = view.bounds();
+        pt.x >= 0.0 && pt.x <= b.size.width && pt.y >= 0.0 && pt.y <= b.size.height
+    }
+
+    fn handle_scrim_click(&self, event: &NSEvent) {
+        if let Some(t) = self.ivars().camera_trigger.borrow().as_ref() {
+            if Self::point_in_view(t, event) {
+                self.toggle_camera_menu();
+                return;
             }
         }
-        if let Some(trigger) = self.ivars().theme_trigger.borrow().as_ref() {
-            trigger.set_open(open);
+        if let Some(t) = self.ivars().layout_trigger.borrow().as_ref() {
+            if Self::point_in_view(t, event) {
+                self.toggle_layout_menu();
+                return;
+            }
         }
-        if !open {
-            NSCursor::arrowCursor().set();
+        if let Some(t) = self.ivars().theme_trigger.borrow().as_ref() {
+            if Self::point_in_view(t, event) {
+                self.toggle_theme_menu();
+                return;
+            }
         }
+        self.close_all_menus();
+    }
+
+    fn set_open_dropdown(&self, next: OpenDropdown) {
+        if self.ivars().open_dropdown.get() == next {
+            return;
+        }
+        self.ivars().open_dropdown.set(next);
+        let any_open = next != OpenDropdown::None;
+        let cam_open = next == OpenDropdown::Camera;
+        let lay_open = next == OpenDropdown::Layout;
+        let thm_open = next == OpenDropdown::Theme;
+
+        if let Some(scrim) = self.ivars().dropdown_scrim.borrow().as_ref() {
+            scrim.setHidden(!any_open);
+        }
+        if let Some(t) = self.ivars().camera_trigger.borrow().as_ref() {
+            t.set_open(cam_open);
+        }
+        if let Some(t) = self.ivars().layout_trigger.borrow().as_ref() {
+            t.set_open(lay_open);
+        }
+        if let Some(t) = self.ivars().theme_trigger.borrow().as_ref() {
+            t.set_open(thm_open);
+        }
+        if let Some(m) = self.ivars().camera_menu.borrow().as_ref() {
+            m.set_open(cam_open);
+        }
+        if let Some(m) = self.ivars().layout_menu.borrow().as_ref() {
+            m.set_open(lay_open);
+        }
+        if let Some(m) = self.ivars().theme_menu.borrow().as_ref() {
+            m.set_open(thm_open);
+        }
+
+        match next {
+            OpenDropdown::Camera => {
+                if let Some(m) = self.ivars().camera_menu.borrow().as_ref() {
+                    if let Some(win) = m.window() {
+                        win.makeFirstResponder(Some(m));
+                    }
+                }
+            }
+            OpenDropdown::Layout => {
+                if let Some(m) = self.ivars().layout_menu.borrow().as_ref() {
+                    if let Some(win) = m.window() {
+                        win.makeFirstResponder(Some(m));
+                    }
+                }
+            }
+            OpenDropdown::Theme => {
+                if let Some(m) = self.ivars().theme_menu.borrow().as_ref() {
+                    if let Some(win) = m.window() {
+                        win.makeFirstResponder(Some(m));
+                    }
+                }
+            }
+            OpenDropdown::None => {
+                if let Some(lcd) = self.ivars().lcd_view.borrow().as_ref() {
+                    if let Some(win) = lcd.window() {
+                        win.makeFirstResponder(Some(lcd));
+                    }
+                }
+                NSCursor::arrowCursor().set();
+            }
+        }
+    }
+
+    fn close_all_menus(&self) {
+        self.set_open_dropdown(OpenDropdown::None);
+    }
+
+    fn toggle_camera_menu(&self) {
+        let next = if self.ivars().open_dropdown.get() == OpenDropdown::Camera {
+            OpenDropdown::None
+        } else {
+            OpenDropdown::Camera
+        };
+        self.set_open_dropdown(next);
+    }
+
+    fn toggle_layout_menu(&self) {
+        let next = if self.ivars().open_dropdown.get() == OpenDropdown::Layout {
+            OpenDropdown::None
+        } else {
+            OpenDropdown::Layout
+        };
+        self.set_open_dropdown(next);
     }
 
     fn toggle_theme_menu(&self) {
-        self.set_theme_menu_open(!self.ivars().theme_menu_open.get());
+        let next = if self.ivars().open_dropdown.get() == OpenDropdown::Theme {
+            OpenDropdown::None
+        } else {
+            OpenDropdown::Theme
+        };
+        self.set_open_dropdown(next);
     }
 
-    fn close_theme_menu(&self) {
-        self.set_theme_menu_open(false);
+    fn select_layout(&self, idx: i32) {
+        let idx = idx.clamp(0, LAYOUT_COUNT - 1);
+        if !self.ivars().has_interacted.get() {
+            self.ivars().has_interacted.set(true);
+            self.sync_body_hardware();
+        }
+        self.ivars().emu.borrow_mut().set_layout(idx);
+        let name = LAYOUT_NAMES[idx as usize];
+        self.set_footer_hint(&format!("UI Layout: {name}"));
+        self.close_all_menus();
+        self.sync_layout_ui();
+        self.redraw_lcd();
+    }
+
+    fn step_layout(&self, delta: i32) {
+        if !self.ivars().has_interacted.get() {
+            self.ivars().has_interacted.set(true);
+            self.sync_body_hardware();
+        }
+        let idx = {
+            let mut emu = self.ivars().emu.borrow_mut();
+            emu.step_layout(delta);
+            emu.layout_idx().clamp(0, LAYOUT_COUNT - 1)
+        };
+        let name = LAYOUT_NAMES[idx as usize];
+        self.set_footer_hint(&format!("UI Layout: {name}"));
+        self.sync_layout_ui();
+        self.redraw_lcd();
     }
 
     fn select_theme(&self, idx: i32) {
@@ -2542,7 +3578,7 @@ impl AppController {
         self.ivars().emu.borrow_mut().set_theme(idx);
         let name = THEME_NAMES[idx as usize];
         self.set_footer_hint(&format!("UI Style: {name}"));
-        self.close_theme_menu();
+        self.close_all_menus();
         self.sync_theme_ui();
         self.redraw_lcd();
     }
@@ -2561,6 +3597,26 @@ impl AppController {
         self.set_footer_hint(&format!("UI Style: {name}"));
         self.sync_theme_ui();
         self.redraw_lcd();
+    }
+
+    fn sync_camera_ui(&self) {
+        if let Some(trigger) = self.ivars().camera_trigger.borrow().as_ref() {
+            trigger.setNeedsDisplay(true);
+        }
+        if let Some(menu) = self.ivars().camera_menu.borrow().as_ref() {
+            menu.setNeedsDisplay(true);
+        }
+    }
+
+    fn sync_layout_ui(&self) {
+        let idx = self.ivars().emu.borrow().layout_idx();
+        self.ivars().last_layout_idx.set(idx);
+        if let Some(trigger) = self.ivars().layout_trigger.borrow().as_ref() {
+            trigger.setNeedsDisplay(true);
+        }
+        if let Some(menu) = self.ivars().layout_menu.borrow().as_ref() {
+            menu.setNeedsDisplay(true);
+        }
     }
 
     fn sync_theme_ui(&self) {
@@ -2659,13 +3715,14 @@ impl AppController {
         }
         if let Some(b) = self.ivars().btn_c5.borrow().as_ref() {
             b.setHidden(!spec.has_c5);
+            b.set_hint(&format!("C5 ({} Front Button) — Continuous Shooting Speed Boost", spec.short));
         }
         if let Some(b) = self.ivars().btn_ev.borrow().as_ref() {
             b.set_title(if spec.ev_marked { "±3 EV" } else { "DIAL R" });
             b.set_hint(if spec.ev_marked {
                 "Marked ±3 EV Dial (α1) — Click or scroll exposure"
             } else {
-                "Lockable Rear Dial R (α1 II / α7R V) — Click or scroll exposure"
+                "Lockable Rear Dial R — Click or scroll exposure"
             });
         }
         if let Some(lbl) = self.ivars().rear_dial_lbl.borrow().as_ref() {
@@ -2679,21 +3736,21 @@ impl AppController {
         if let Some(top1) = self.ivars().btn_top_slot1.borrow().as_ref() {
             if spec.rec_on_rear {
                 top1.set_title("C1");
-                top1.set_hint("C1 (Top Plate on α1 / α1 II) — Focus tab");
+                top1.set_hint(&format!("C1 (Top Plate on {}) — Focus tab", spec.short));
             } else {
                 top1.set_title("● REC");
-                top1.set_hint("MOVIE REC (Top Plate on α7R V) — Start / stop recording");
+                top1.set_hint(&format!("MOVIE REC (Top Plate on {}) — Start / stop recording", spec.short));
             }
         }
         if let Some(rear) = self.ivars().btn_rear_evf.borrow().as_ref() {
             if spec.rec_on_rear {
                 rear.set_style(BtnStyle::HwRecDot);
                 rear.set_title("");
-                rear.set_hint("MOVIE REC (Rear EVF on α1 / α1 II) — Start / stop recording");
+                rear.set_hint(&format!("MOVIE REC (Rear EVF on {}) — Start / stop recording", spec.short));
             } else {
                 rear.set_style(BtnStyle::HwRect);
                 rear.set_title("C1");
-                rear.set_hint("C1 (Rear EVF on α7R V) — Focus tab");
+                rear.set_hint(&format!("C1 (Rear EVF on {}) — Focus tab", spec.short));
             }
         }
     }
@@ -2866,23 +3923,7 @@ impl AppController {
         let rec = emu.is_recording();
         drop(emu);
 
-        // 1. Update top bar body tabs + USB-connected pip
-        for (id, btn) in self.ivars().body_tabs.borrow().iter() {
-            btn.set_active(*id == body_id);
-            let is_usb_here = snap.usb.detected_body_id == Some(*id);
-            if is_usb_here {
-                let bspec = hw_spec(id);
-                btn.set_pip(Some(if snap.usb.connected {
-                    if bspec.verified { COL_SAGE } else { COL_AMBER }
-                } else {
-                    COL_AMBER
-                }));
-            } else {
-                btn.set_pip(None);
-            }
-        }
-
-        // 2. Update CAD blueprint highlights & LCD transfer overlay
+        // 1. Update CAD blueprint highlights & LCD transfer overlay
         if let Some(st) = self.ivars().stage_view.borrow().as_ref() {
             st.update_state(body_id, mode, snap.usb.connected, pwr, rec);
         }
@@ -3264,7 +4305,8 @@ pub fn run_app() {
         log_expanded: Cell::new(false),
         last_log_count: Cell::new(usize::MAX),
         last_theme_idx: Cell::new(-1),
-        theme_menu_open: Cell::new(false),
+        last_layout_idx: Cell::new(-1),
+        open_dropdown: Cell::new(OpenDropdown::None),
         tick_count: Cell::new(0),
         stage_view: RefCell::new(None),
         lcd_view: RefCell::new(None),
@@ -3275,10 +4317,13 @@ pub fn run_app() {
         usbc_lbl: RefCell::new(None),
         footer_dot: RefCell::new(None),
         footer_lbl: RefCell::new(None),
-        body_tabs: RefCell::new(Vec::new()),
+        dropdown_scrim: RefCell::new(None),
+        camera_trigger: RefCell::new(None),
+        camera_menu: RefCell::new(None),
+        layout_trigger: RefCell::new(None),
+        layout_menu: RefCell::new(None),
         theme_trigger: RefCell::new(None),
         theme_menu: RefCell::new(None),
-        theme_scrim: RefCell::new(None),
         btn_webcam: RefCell::new(None),
         btn_drive: RefCell::new(None),
         btn_focus: RefCell::new(None),
@@ -3392,32 +4437,14 @@ pub fn run_app() {
         COL_INK_1,
     ));
 
-    // Centered Camera Body Selector Tabs (α1 II · α1 · α7R V)
-    let tab_defs = [
-        ("a1m2_400", "α1 II", TAG_BODY_A1M2, 414.0),
-        ("a1_400", "α1", TAG_BODY_A1, 498.0),
-        ("a7r5_400", "α7R V", TAG_BODY_A7R5, 582.0),
-    ];
-    for (id, label, tag, tx) in tab_defs {
-        let tab = VoidButton::new(
-            mtm,
-            rect_td(TOP_H, tx, 0.0, 84.0, TOP_H),
-            label,
-            &format!("Switch camera body to {label}"),
-            tag,
-            BtnStyle::Tab,
-            TextSpec {
-                size: 12.5,
-                weight: FW_MEDIUM,
-                kern: -0.1,
-                mono: false,
-                align: NSTextAlignment::Center,
-            },
-            &controller,
-        );
-        topbar.addSubview(&tab);
-        controller.ivars().body_tabs.borrow_mut().push((id, tab));
-    }
+    // Centered Obsidian Camera Body Dropdown Trigger (x = 448..632, w = 184, y = 9..35, h = 26)
+    let camera_trigger = CameraDropdownTrigger::new(
+        mtm,
+        rect_td(TOP_H, 448.0, 9.0, 184.0, 26.0),
+        &controller,
+    );
+    topbar.addSubview(&camera_trigger);
+    *controller.ivars().camera_trigger.borrow_mut() = Some(camera_trigger);
 
     // Right Topbar: Report bug + Webcam toggle + ··· Overflow
     topbar.addSubview(&VoidButton::new(
@@ -3483,7 +4510,7 @@ pub fn run_app() {
 
     let stage_code = make_text(
         mtm,
-        rect_td(STAGE_H, 24.0, 12.0, 196.0, 16.0),
+        rect_td(STAGE_H, 24.0, 12.0, 168.0, 16.0),
         "ILCE-1M2  ·  Ver. 4.00",
         TextSpec { size: 11.0, weight: FW_MEDIUM, kern: 0.15, mono: true, align: NSTextAlignment::Left },
         COL_INK_2,
@@ -3493,7 +4520,7 @@ pub fn run_app() {
 
     let stage_spec = make_text(
         mtm,
-        rect_td(STAGE_H, 516.0, 12.0, 216.0, 16.0),
+        rect_td(STAGE_H, 566.0, 12.0, 166.0, 16.0),
         "● Interactive — click to try",
         TextSpec { size: 11.5, weight: FW_MEDIUM, kern: -0.05, mono: false, align: NSTextAlignment::Right },
         COL_SAGE,
@@ -3764,7 +4791,7 @@ pub fn run_app() {
 
     let footer_lbl = make_text(
         mtm,
-        rect_td(STAGE_H, 38.0, STAGE_H - 27.0, 400.0, 16.0),
+        rect_td(STAGE_H, 38.0, STAGE_H - 27.0, 356.0, 16.0),
         "Click the camera screen or any hardware control",
         TextSpec { size: 11.5, weight: FW_REGULAR, kern: -0.05, mono: false, align: NSTextAlignment::Left },
         COL_INK_2,
@@ -3775,41 +4802,31 @@ pub fn run_app() {
 
     stage.addSubview(&make_text(
         mtm,
-        rect_td(STAGE_H, STAGE_W - 310.0, STAGE_H - 27.0, 286.0, 16.0),
-        "Scroll · M Menu · T Style · Space Shutter",
+        rect_td(STAGE_H, STAGE_W - 354.0, STAGE_H - 27.0, 330.0, 16.0),
+        "Scroll · M Menu · T Style · L Layout · Space Shutter",
         TextSpec { size: 10.5, weight: FW_REGULAR, kern: 0.0, mono: true, align: NSTextAlignment::Right },
         COL_INK_3,
     ));
 
-    // Top-most Theme Dropdown Overlay inside stage:
-    // 1. Transparent full-stage dismiss scrim (sits directly beneath trigger & menu when open)
-    let theme_scrim = ThemeDropdownScrim::new(
+    // Centered Side-by-Side Obsidian Layout + Theme Dropdown Triggers above the camera rig
+    // Layout: x = 196..378 (w = 182), 8 px gap, Theme: x = 386..560 (w = 174)
+    let layout_trigger = LayoutDropdownTrigger::new(
         mtm,
-        rect_td(STAGE_H, 0.0, 0.0, STAGE_W, STAGE_H),
+        rect_td(STAGE_H, 196.0, 8.0, 182.0, 24.0),
+        emu.clone(),
         &controller,
     );
-    stage.addSubview(&theme_scrim);
-    *controller.ivars().theme_scrim.borrow_mut() = Some(theme_scrim);
+    stage.addSubview(&layout_trigger);
+    *controller.ivars().layout_trigger.borrow_mut() = Some(layout_trigger);
 
-    // 2. Centered Theme Dropdown Trigger (x = 284..472, w = 188, y = 8..32, h = 24)
     let theme_trigger = ThemeDropdownTrigger::new(
         mtm,
-        rect_td(STAGE_H, 284.0, 8.0, 188.0, 24.0),
+        rect_td(STAGE_H, 386.0, 8.0, 174.0, 24.0),
         emu.clone(),
         &controller,
     );
     stage.addSubview(&theme_trigger);
     *controller.ivars().theme_trigger.borrow_mut() = Some(theme_trigger);
-
-    // 3. Obsidian Dropdown Menu Overlay (x = 264..492, w = 228, y = 35..255, h = 220)
-    let theme_menu = ThemeDropdownMenu::new(
-        mtm,
-        rect_td(STAGE_H, 264.0, 35.0, 228.0, THEME_MENU_H),
-        emu,
-        &controller,
-    );
-    stage.addSubview(&theme_menu);
-    *controller.ivars().theme_menu.borrow_mut() = Some(theme_menu);
 
     // ========================================================================
     // 3. RIGHT USB STATE-MACHINE RAIL (x = 756..1080, y = 44..640)
@@ -4045,6 +5062,43 @@ pub fn run_app() {
         &controller,
     ));
 
+    // ========================================================================
+    // 4. TOP-MOST UNIFIED DROPDOWN SCRIM + OBSIDIAN POPOVER OVERLAYS
+    // ========================================================================
+    let dropdown_scrim = DropdownScrim::new(
+        mtm,
+        rect_td(WIN_H, 0.0, 0.0, WIN_W, WIN_H),
+        &controller,
+    );
+    content.addSubview(&dropdown_scrim);
+    *controller.ivars().dropdown_scrim.borrow_mut() = Some(dropdown_scrim);
+
+    let camera_menu = CameraDropdownMenu::new(
+        mtm,
+        rect_td(WIN_H, 418.0, 38.0, 244.0, CAMERA_MENU_H),
+        &controller,
+    );
+    content.addSubview(&camera_menu);
+    *controller.ivars().camera_menu.borrow_mut() = Some(camera_menu);
+
+    let layout_menu = LayoutDropdownMenu::new(
+        mtm,
+        rect_td(WIN_H, 173.0, TOP_H + 35.0, 228.0, LAYOUT_MENU_H),
+        emu.clone(),
+        &controller,
+    );
+    content.addSubview(&layout_menu);
+    *controller.ivars().layout_menu.borrow_mut() = Some(layout_menu);
+
+    let theme_menu = ThemeDropdownMenu::new(
+        mtm,
+        rect_td(WIN_H, 359.0, TOP_H + 35.0, 228.0, THEME_MENU_H),
+        emu,
+        &controller,
+    );
+    content.addSubview(&theme_menu);
+    *controller.ivars().theme_menu.borrow_mut() = Some(theme_menu);
+
     let _ = AnyClass::get(c"NSObject");
 
     // Re-wire secondary button tag dynamically when Done/Error vs Emulated-Connected:
@@ -4067,4 +5121,43 @@ pub fn run_app() {
     app.activateIgnoringOtherApps(true);
 
     app.run();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn body_catalog_covers_all_9_bionz_xr_bodies_in_order() {
+        let expected_ids = [
+            "a1m2_400",
+            "a9m3_400",
+            "a1_400",
+            "a7r5_400",
+            "a7cm2_201",
+            "a7cr_201",
+            "a6700_200",
+            "fx2_101",
+            "zve10m2_102",
+        ];
+        assert_eq!(BODY_CATALOG.len(), 9);
+        assert_eq!(voidsony::pins::BODIES.len(), 9);
+        for (idx, id) in expected_ids.iter().enumerate() {
+            let entry = BODY_CATALOG[idx];
+            assert_eq!(entry.id, *id);
+            assert!(
+                find_body(id).is_ok(),
+                "BODY_CATALOG entry {id} must exist in voidsony::pins::BODIES"
+            );
+            assert_eq!(hw_spec(id).id, *id);
+            assert_eq!(body_catalog_index(id), idx);
+            assert_eq!(entry.verified, *id == "a1m2_400");
+        }
+        assert_eq!(hw_spec("unknown_body").id, "a1m2_400");
+        assert!(hw_spec("a9m3_400").has_c5);
+        assert!(hw_spec("a1_400").ev_marked);
+        assert!(!hw_spec("a1_400").has_smq);
+        assert!(hw_spec("a7r5_400").four_axis_hinge);
+        assert!(!hw_spec("a7cm2_201").four_axis_hinge);
+    }
 }

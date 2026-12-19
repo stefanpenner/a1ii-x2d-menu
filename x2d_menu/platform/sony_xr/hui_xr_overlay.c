@@ -1604,12 +1604,14 @@ int hui_xr_on_input_event(void *ds_event)
             xr_sync_from_camera(&g_rt, &g_hui.cam);
             g_hui.dirty = true;
         }
+#if HUI_BODY_EV_KEY_MENU_LONG != 0
     } else if (code == HUI_BODY_EV_KEY_MENU_LONG && was_open) {
         /* Long-press MENU inside HUI -> close HUI and arm Stock Sony MENU pass-through */
         g_stock_menu_passthrough = 2;
         hui_fsm_apply(&g_hui, HUI_FSM_EV_CAMERA_PRIORITY);
         g_hui_owned_touch = false;
         consumed = true;
+#endif
     } else {
         /* Camera-priority physical controls (HUI_UI_FSM.tla CameraPriorityPasses):
          * Shutter, REC, PLAY, C5, and Power ALWAYS close HUI cleanly and pass to Sony. */

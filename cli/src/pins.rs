@@ -13,7 +13,13 @@ pub fn find_body(query: &str) -> Result<&'static BodyBundle, String> {
     let canonical = match q.as_str() {
         "a1m2" | "a1ii" | "a1-ii" | "ilce-1m2" => "a1m2_400",
         "a1" | "ilce-1" => "a1_400",
+        "a9m3" | "a9iii" | "a9-iii" | "ilce-9m3" => "a9m3_400",
         "a7rv" | "a7r5" | "a7r-v" | "ilce-7rm5" => "a7r5_400",
+        "a7cm2" | "a7cii" | "a7c-ii" | "ilce-7cm2" => "a7cm2_201",
+        "a7cr" | "a7c-r" | "ilce-7cr" => "a7cr_201",
+        "a6700" | "ilce-6700" => "a6700_200",
+        "fx2" | "ilme-fx2" => "fx2_101",
+        "zve10m2" | "zve10ii" | "zv-e10m2" | "zv-e10-ii" => "zve10m2_102",
         other => other,
     };
     BODIES

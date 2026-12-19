@@ -1,0 +1,33 @@
+{
+  "id": "fx2_101",
+  "tag": "FX2_101",
+  "model": "ILME-FX2",
+  "name": "Sony FX2",
+  "firmware": "1.01",
+  "soc": "CXD90057",
+  "usb_route": "jiritsu_a7iv",
+  "status": "emulated",
+  "firmware_env": "FX2_FW_APPFW",
+  "default_fw_dir": "/Users/stef/src/ArcaneLantern/a1ii-work/extracted/fx2_101",
+  "capabilities": {
+    "megapixels": 33,
+    "max_fps": 10,
+    "has_8k30": false,
+    "has_8k_422": false,
+    "has_pre_capture": false,
+    "has_c5_button": false,
+    "has_speed_boost": false,
+    "has_auto_subject_rec": true,
+    "has_compraw": false,
+    "has_pixel_shift": false,
+    "has_focus_bracket": false,
+    "custom_button_count": 4,
+    "lcd_width": 1024,
+    "lcd_height": 682,
+    "osd_width": 640,
+    "osd_height": 480
+  },
+  "recon_fixture": null,
+  "hw_measured": null,
+  "notes": "Sony FX2 (ILME-FX2, Ver. 1.01). Cinema Line BIONZ XR body."
+}

@@ -28,7 +28,13 @@ import registry as R  # noqa: E402
 BODY_ALIASES = {
     "a1ii": "a1m2_400", "a1m2": "a1m2_400", "ilce-1m2": "a1m2_400",
     "a1": "a1_400", "ilce-1": "a1_400",
+    "a9iii": "a9m3_400", "a9m3": "a9m3_400", "ilce-9m3": "a9m3_400",
     "a7rv": "a7r5_400", "a7r5": "a7r5_400", "ilce-7rm5": "a7r5_400",
+    "a7cii": "a7cm2_201", "a7cm2": "a7cm2_201", "ilce-7cm2": "a7cm2_201",
+    "a7cr": "a7cr_201", "ilce-7cr": "a7cr_201",
+    "a6700": "a6700_200", "ilce-6700": "a6700_200",
+    "fx2": "fx2_101", "ilme-fx2": "fx2_101",
+    "zve10ii": "zve10m2_102", "zve10m2": "zve10m2_102", "zv-e10m2": "zve10m2_102",
 }
 
 

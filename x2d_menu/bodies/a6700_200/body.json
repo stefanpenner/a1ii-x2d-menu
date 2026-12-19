@@ -1,0 +1,33 @@
+{
+  "id": "a6700_200",
+  "tag": "A6700_200",
+  "model": "ILCE-6700",
+  "name": "Sony a6700",
+  "firmware": "2.00",
+  "soc": "CXD90057",
+  "usb_route": "jiritsu_a7iv",
+  "status": "emulated",
+  "firmware_env": "A6700_FW_APPFW",
+  "default_fw_dir": "/Users/stef/src/ArcaneLantern/a1ii-work/extracted/a6700_200",
+  "capabilities": {
+    "megapixels": 26,
+    "max_fps": 11,
+    "has_8k30": false,
+    "has_8k_422": false,
+    "has_pre_capture": false,
+    "has_c5_button": false,
+    "has_speed_boost": false,
+    "has_auto_subject_rec": false,
+    "has_compraw": false,
+    "has_pixel_shift": false,
+    "has_focus_bracket": true,
+    "custom_button_count": 2,
+    "lcd_width": 1024,
+    "lcd_height": 682,
+    "osd_width": 640,
+    "osd_height": 480
+  },
+  "recon_fixture": null,
+  "hw_measured": null,
+  "notes": "Sony a6700 (ILCE-6700, Ver. 2.00). APS-C BIONZ XR body."
+}

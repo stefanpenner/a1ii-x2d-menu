@@ -41,6 +41,26 @@ pub const THEME_ACCENTS: [(u8, u8, u8); 10] = [
     (255, 102, 17),  // 9: Carbon cinnabar orange
 ];
 
+pub const LAYOUT_COUNT: i32 = 4;
+pub const LAYOUT_NAMES: [&str; 4] = [
+    "Standard",
+    "Right-Thumb",
+    "Direct Rings",
+    "Cinema Home",
+];
+pub const LAYOUT_SUBTITLES: [&str; 4] = [
+    "2×3 · Tabs",
+    "Telephoto · Live",
+    "Barrels · Lock",
+    "Status · Tape",
+];
+pub const LAYOUT_ACCENTS: [(u8, u8, u8); 4] = [
+    (110, 207, 176), // 0: Standard sage
+    (102, 170, 255), // 1: Right-Thumb optical blue
+    (255, 170, 34),  // 2: Direct Rings amber
+    (238, 68, 68),   // 3: Cinema Home crimson
+];
+
 // Exact enum values from x2d_menu/core/hui_types.h
 #[repr(i32)]
 #[allow(dead_code)]
@@ -112,6 +132,10 @@ extern "C" {
     fn hui_web_cycle_theme();
     fn hui_web_get_theme() -> i32;
     fn hui_web_set_theme(idx: i32);
+    fn hui_web_cycle_layout();
+    fn hui_web_get_layout() -> i32;
+    fn hui_web_set_layout(idx: i32);
+    fn hui_web_needs_live_bg() -> i32;
     fn hui_web_hover_test(x: i32, y: i32) -> i32;
 }
 
@@ -177,8 +201,8 @@ impl Emulator {
             let ok = unsafe { mac_webcam_start() };
             if ok != 0 {
                 unsafe { hui_web_set_live_cam(1) };
-                // Close menu to Live View so the user immediately sees their laptop camera!
-                if self.is_open() {
+                // Close menu to Live View unless current layout already shows live view (Right-Thumb)
+                if self.is_open() && !self.needs_live_bg() {
                     self.send(HuiEvt::BtnMenu);
                 }
                 "Laptop camera enabled (Live View)"
@@ -384,6 +408,28 @@ impl Emulator {
         let cur = self.theme_idx().clamp(0, THEME_COUNT - 1);
         let next = (cur + delta).rem_euclid(THEME_COUNT);
         self.set_theme(next);
+    }
+
+    pub fn layout_idx(&self) -> i32 {
+        unsafe { hui_web_get_layout() }
+    }
+
+    pub fn set_layout(&mut self, idx: i32) {
+        unsafe { hui_web_set_layout(idx) };
+    }
+
+    pub fn cycle_layout(&mut self) {
+        unsafe { hui_web_cycle_layout() };
+    }
+
+    pub fn step_layout(&mut self, delta: i32) {
+        let cur = self.layout_idx().clamp(0, LAYOUT_COUNT - 1);
+        let next = (cur + delta).rem_euclid(LAYOUT_COUNT);
+        self.set_layout(next);
+    }
+
+    pub fn needs_live_bg(&self) -> bool {
+        unsafe { hui_web_needs_live_bg() != 0 }
     }
 
     pub fn render_rgba(&mut self) -> &[u8] {

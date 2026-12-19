@@ -166,8 +166,10 @@ def emulate_state_recon(so_bytes: bytes, body: REG.BodySpec | None = None) -> by
     assert "battery " in txt and "dec0=88" in txt, txt
     assert "wb_temp_idx " in txt and "dec0=30" in txt, txt
     assert "lcd_bright " in txt and "dec0=2" in txt, txt
-    assert "norm_focus_pos " in txt and "dec0=32768" in txt, txt
-    assert "histogram_yrgb " in txt, txt
+    if "NORM_FOCUS_POS" in acc_map:
+        assert "norm_focus_pos " in txt and "dec0=32768" in txt, txt
+    if "HISTOGRAM_YRGB" in acc_map:
+        assert "histogram_yrgb " in txt, txt
     assert "== verdict: READY" in txt and "== done" in txt, txt
     return bytes(out_buf)
 

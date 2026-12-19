@@ -1,0 +1,1012 @@
+{
+  "schema_version": 1,
+  "binaries": {
+    "appFw.so": {
+      "size": 93620512,
+      "sha256": "bf000e13f33109cfd09152777480de196bc6dd7a25c8d2e9d5c3e6829dc23d92"
+    },
+    "libObj.so": {
+      "size": 2997616,
+      "sha256": "f18a80cbbe2a9c2f73123db3b00a59c4f72b4ca63be6f1ece93b9844ef31e752"
+    }
+  },
+  "appfw_segments": {
+    "seg0_end": "0x046374C8",
+    "cave_start": "0x046374D0",
+    "cave_end": "0x04638000",
+    "seg1_delta": "0x00010000"
+  },
+  "hooks": {
+    "process_input_event": {
+      "va": "0x01D95AB4",
+      "stock_insn": "0xD11203FF",
+      "stock_asm": "sub sp, sp, #0x480",
+      "guard_words": [
+        "0xD11203FF",
+        "0xA9BA7BFD",
+        "0x910003FD",
+        "0xA90153F3"
+      ]
+    },
+    "touch_press": {
+      "va": "0x01755030",
+      "stock_insn": "0xA9B77BFD",
+      "stock_asm": "stp x29, x30, [sp, #-0x90]!",
+      "guard_words": [
+        "0xA9B77BFD",
+        "0x910003FD"
+      ]
+    },
+    "touch_move": {
+      "va": "0x017552C8",
+      "stock_insn": "0xA9BA7BFD",
+      "stock_asm": "stp x29, x30, [sp, #-0x60]!",
+      "guard_words": [
+        "0xA9BA7BFD",
+        "0x93407C00"
+      ]
+    },
+    "touch_release": {
+      "va": "0x017553DC",
+      "stock_insn": "0xA9B97BFD",
+      "stock_asm": "stp x29, x30, [sp, #-0x70]!",
+      "guard_words": [
+        "0xA9B97BFD",
+        "0x93407C00"
+      ]
+    }
+  },
+  "anchors": {
+    "dlsym_plt": "0x016106C0",
+    "model_data_base": "0x09F66EB0",
+    "model_api_singleton": "0x09F655D8",
+    "model_data_lock": "0x02B8284C",
+    "model_data_unlock": "0x02B82458",
+    "osd_sender_get_inst": {
+      "va": "0x01751E1C",
+      "guard_words": [
+        "0xA9BD7BFD",
+        "0x910003FD"
+      ]
+    },
+    "osd_sender_hide_cp": {
+      "va": "0x017521D0",
+      "guard_words": [
+        "0xA9BE7BFD",
+        "0x910003FD"
+      ]
+    },
+    "get_iso_sensitivity": {
+      "va": "0x02BF7B2C",
+      "guard_words": [
+        "0xA9B57BFD",
+        "0x910003FD",
+        "0x9102A3A5",
+        "0xA90153F3"
+      ]
+    },
+    "get_file_format": "0x02BF8C08",
+    "get_shoot_mode_switch": "0x02BF8934",
+    "get_wb_temp": "0x023BA54C"
+  },
+  "ds_event": {
+    "size": "0x178",
+    "off_category": 0,
+    "off_event_id": 8,
+    "off_widget_id": 12,
+    "off_widget_name": 16,
+    "off_param": 24,
+    "off_touch_x": 32,
+    "off_touch_y": 36,
+    "off_raw_event_id": 52
+  },
+  "events": {
+    "EV_NONE": {
+      "id": "0x20000001"
+    },
+    "EV_NOOP_NOT_SET": {
+      "id": "0x020F00BC",
+      "sym": "EVENT_FUNC_CUSTOM_NOT_SET_ON",
+      "table_va": "0x04C0D178"
+    },
+    "EV_TOUCH_PRESS": {
+      "id": "0x03010000",
+      "sym": "EVENT_TOUCH_PRESS",
+      "table_va": "0x04C12D78"
+    },
+    "EV_TOUCH_MOVE": {
+      "id": "0x03010001",
+      "sym": "EVENT_TOUCH_MOVE",
+      "table_va": "0x04C12D88"
+    },
+    "EV_TOUCH_RELEASE": {
+      "id": "0x03010002",
+      "sym": "EVENT_TOUCH_RELEASE",
+      "table_va": "0x04C12D98"
+    },
+    "EV_TOUCH_FLICK": {
+      "id": "0x03010003",
+      "sym": "EVENT_TOUCH_FLICK",
+      "table_va": "0x04C12DA8"
+    },
+    "EV_TOUCH_LONG_PRESS": {
+      "id": "0x03010004",
+      "sym": "EVENT_TOUCH_LONG_PRESS",
+      "table_va": "0x04C12DB8"
+    },
+    "EV_TOUCH_DOUBLE_TAP": {
+      "id": "0x03010006",
+      "sym": "EVENT_TOUCH_DOUBLE_TAP",
+      "table_va": "0x04C12DD8"
+    },
+    "EV_KEY_UP_ON": {
+      "id": "0x02010000",
+      "sym": "EVENT_INPUT_TACT_UP_ON",
+      "table_va": "0x04C0BF48"
+    },
+    "EV_KEY_UP_REPEAT": {
+      "id": "0x02010002",
+      "sym": "EVENT_INPUT_TACT_UP_REPEAT",
+      "table_va": "0x04C0BF68"
+    },
+    "EV_KEY_DOWN_ON": {
+      "id": "0x02010003",
+      "sym": "EVENT_INPUT_TACT_DOWN_ON",
+      "table_va": "0x04C0BF78"
+    },
+    "EV_KEY_DOWN_REPEAT": {
+      "id": "0x02010005",
+      "sym": "EVENT_INPUT_TACT_DOWN_REPEAT",
+      "table_va": "0x04C0BF98"
+    },
+    "EV_KEY_LEFT_ON": {
+      "id": "0x02010006",
+      "sym": "EVENT_INPUT_TACT_LEFT_ON",
+      "table_va": "0x04C0BFA8"
+    },
+    "EV_KEY_LEFT_REPEAT": {
+      "id": "0x02010008",
+      "sym": "EVENT_INPUT_TACT_LEFT_REPEAT",
+      "table_va": "0x04C0BFC8"
+    },
+    "EV_KEY_RIGHT_ON": {
+      "id": "0x02010009",
+      "sym": "EVENT_INPUT_TACT_RIGHT_ON",
+      "table_va": "0x04C0BFD8"
+    },
+    "EV_KEY_RIGHT_REPEAT": {
+      "id": "0x0201000B",
+      "sym": "EVENT_INPUT_TACT_RIGHT_REPEAT",
+      "table_va": "0x04C0BFF8"
+    },
+    "EV_KEY_ENTER_ON": {
+      "id": "0x0201000C",
+      "sym": "EVENT_INPUT_TACT_ENTER_ON",
+      "table_va": "0x04C0C008"
+    },
+    "EV_KEY_MENU_ON": {
+      "id": "0x0201000F",
+      "sym": "EVENT_INPUT_TACT_MENU_ON",
+      "table_va": "0x04C0C038"
+    },
+    "EV_KEY_MENU_OFF": {
+      "id": "0x02010010",
+      "sym": "EVENT_INPUT_TACT_MENU_OFF",
+      "table_va": "0x04C0C048"
+    },
+    "EV_KEY_MENU_LONG": {
+      "id": "0x020F0008",
+      "sym": "EVENT_INPUT_TACT_MENU_LONG_PRESS",
+      "table_va": "0x04C0C638"
+    },
+    "EV_JOY_UP_ON": {
+      "id": "0x02010011",
+      "sym": "EVENT_INPUT_TACT_MULTI_SELECTOR_UP_ON",
+      "table_va": "0x04C0C058"
+    },
+    "EV_JOY_DOWN_ON": {
+      "id": "0x02010014",
+      "sym": "EVENT_INPUT_TACT_MULTI_SELECTOR_DOWN_ON",
+      "table_va": "0x04C0C088"
+    },
+    "EV_JOY_LEFT_ON": {
+      "id": "0x02010017",
+      "sym": "EVENT_INPUT_TACT_MULTI_SELECTOR_LEFT_ON",
+      "table_va": "0x04C0C0B8"
+    },
+    "EV_JOY_RIGHT_ON": {
+      "id": "0x0201001A",
+      "sym": "EVENT_INPUT_TACT_MULTI_SELECTOR_RIGHT_ON",
+      "table_va": "0x04C0C0E8"
+    },
+    "EV_JOY_ENTER_ON": {
+      "id": "0x0201001D",
+      "sym": "EVENT_INPUT_TACT_MULTI_SELECTOR_ENTER_ON",
+      "table_va": "0x04C0C118"
+    },
+    "EV_KEY_FN_ON": {
+      "id": "0x02020000",
+      "sym": "EVENT_INPUT_TACT_FN_ON",
+      "table_va": "0x04C0C208"
+    },
+    "EV_KEY_PLAY_ON": {
+      "id": "0x02020003",
+      "sym": "EVENT_INPUT_TACT_PLAY_ON",
+      "table_va": "0x04C0C238"
+    },
+    "EV_KEY_DELETE_ON": {
+      "id": "0x02030000",
+      "sym": "EVENT_INPUT_TACT_DELETE_ON",
+      "table_va": "0x04C0C258"
+    },
+    "EV_KEY_C1_ON": {
+      "id": "0x02150000",
+      "sym": "EVENT_INPUT_KEY_TACT_CUSTOM_ON",
+      "table_va": "0x04C0DAE8"
+    },
+    "EV_KEY_C2_ON": {
+      "id": "0x02150003",
+      "sym": "EVENT_INPUT_KEY_TACT_CUSTOM2_ON",
+      "table_va": "0x04C0DB18"
+    },
+    "EV_KEY_C3_ON": {
+      "id": "0x02150006",
+      "sym": "EVENT_INPUT_KEY_TACT_CUSTOM3_ON",
+      "table_va": "0x04C0DB48"
+    },
+    "EV_KEY_C4_ON": {
+      "id": "0x02150009",
+      "sym": "EVENT_INPUT_KEY_TACT_CUSTOM5_ON",
+      "table_va": "0x04C0DB78"
+    },
+    "EV_KEY_C5_ON": {
+      "id": "0x0215000C",
+      "sym": "EVENT_INPUT_KEY_TACT_CUSTOM6_ON",
+      "table_va": "0x04C0DBA8"
+    },
+    "EV_WHEEL_RIGHT": {
+      "id": "0x02050000",
+      "sym": "EVENT_INPUT_OTHER_WHEEL_RIGHT",
+      "table_va": "0x04C0C2A8"
+    },
+    "EV_WHEEL_LEFT": {
+      "id": "0x02050001",
+      "sym": "EVENT_INPUT_OTHER_WHEEL_LEFT",
+      "table_va": "0x04C0C2B8"
+    },
+    "EV_FRONT_DIAL_RIGHT": {
+      "id": "0x02050002",
+      "sym": "EVENT_INPUT_OTHER_WHEEL2_RIGHT",
+      "table_va": "0x04C0C2C8"
+    },
+    "EV_FRONT_DIAL_LEFT": {
+      "id": "0x02050003",
+      "sym": "EVENT_INPUT_OTHER_WHEEL2_LEFT",
+      "table_va": "0x04C0C2D8"
+    },
+    "EV_REAR_DIAL_RIGHT": {
+      "id": "0x02050004",
+      "sym": "EVENT_INPUT_OTHER_WHEEL3_RIGHT",
+      "table_va": "0x04C0C2E8"
+    },
+    "EV_REAR_DIAL_LEFT": {
+      "id": "0x02050005",
+      "sym": "EVENT_INPUT_OTHER_WHEEL3_LEFT",
+      "table_va": "0x04C0C2F8"
+    },
+    "EV_REAR_DIAL_L_RIGHT": {
+      "id": "0x02050006",
+      "sym": "EVENT_INPUT_OTHER_WHEEL2_SUB_RIGHT",
+      "table_va": "0x04C0C308"
+    },
+    "EV_REAR_DIAL_L_LEFT": {
+      "id": "0x02050007",
+      "sym": "EVENT_INPUT_OTHER_WHEEL2_SUB_LEFT",
+      "table_va": "0x04C0C318"
+    }
+  },
+  "libobj": {
+    "dynsyms": {
+      "GRM_screenGetOnBitmap": "0x000F8F08",
+      "GRM_screenIsDirty": "0x000F8EA4",
+      "GRM_fbrmLockSwap": "0x000F8FAC",
+      "GRM_fbrmUnlockSwap": "0x000F8FC8",
+      "GRM_bitmapGetFormat": "0x00100CC4",
+      "GRM_bitmapGetSize": "0x00100CB0",
+      "GRM_bitmapGetRowPixelCount": "0x00100F20",
+      "GRM_bitmapGetRectangle": "0x00100C0C",
+      "GRM_bitmapGetPhysicalAddress": "0x00100D24",
+      "GRM_bitmapReadLockBits": "0x00100D4C",
+      "GRM_bitmapReadUnlockBits": "0x00100D60",
+      "GRM_bitmapWriteLockBits": "0x00100D74",
+      "GRM_bitmapWriteUnlockBits": "0x00100D88",
+      "_ZN2ux6gfxeng14GraphicsEngine15sys_getInstanceEv": "0x00173DA4",
+      "_ZNK2ux6gfxeng14GraphicsEngine19getFramebufferWidthEv": "0x00173DB4",
+      "_ZNK2ux6gfxeng14GraphicsEngine20getFramebufferHeightEv": "0x00173DB8",
+      "_ZN2ux6gfxeng14GraphicsEngine15drawFramebufferEv": "0x00175110"
+    },
+    "internal": {
+      "grm_singleton": {
+        "va": "0x000F80B4",
+        "guard_words": [
+          "0xA9BE7BFD",
+          "0x910003FD"
+        ]
+      },
+      "grm_set_freeze": {
+        "va": "0x000F8474",
+        "guard_words": [
+          "0xF9400400",
+          "0x14000175"
+        ]
+      },
+      "grm_set_visible": {
+        "va": "0x000F84B0",
+        "guard_words": [
+          "0xA9BE7BFD",
+          "0x910003FD"
+        ]
+      },
+      "grm_present": {
+        "va": "0x000F8614",
+        "guard_words": [
+          "0xA9BA7BFD",
+          "0x53001C21"
+        ]
+      }
+    },
+    "grm_backends": {
+      "row_pixel_count": "0x000F4800",
+      "size": "0x000F40A8",
+      "format": "0x0010090C",
+      "rectangle": "0x00100924",
+      "physical_address": "0x000F418C"
+    }
+  },
+  "accessors": {
+    "SYSTEM_MODE": {
+      "va": "0x0268C6DC",
+      "target_va": "0x09F73D80",
+      "insns": [
+        "0xD003C6C0",
+        "0xD299DA01",
+        "0x913AC000",
+        "0x8B010000",
+        "0xD65F03C0"
+      ]
+    },
+    "BATTERY": {
+      "va": "0x0268BDCC",
+      "target_va": "0x09F72A48",
+      "insns": [
+        "0xF003C6C0",
+        "0xD2977301",
+        "0x913AC000",
+        "0x8B010000",
+        "0xD65F03C0"
+      ]
+    },
+    "WB_BASE": {
+      "va": "0x026A571C",
+      "target_va": "0x09F968A0",
+      "insns": [
+        "0xB003C600",
+        "0x913AC000",
+        "0x9140BC00",
+        "0x9127C000",
+        "0xD65F03C0"
+      ]
+    },
+    "WB_MODE": {
+      "va": "0x0269684C",
+      "target_va": "0x09F86960",
+      "insns": [
+        "0x9003C680",
+        "0x913AC000",
+        "0x91407C00",
+        "0x912AC000",
+        "0xD65F03C0"
+      ]
+    },
+    "WB_TEMP_IDX": {
+      "va": "0x0269B2CC",
+      "target_va": "0x09F8B598",
+      "insns": [
+        "0xF003C640",
+        "0x913AC000",
+        "0x91409000",
+        "0x911BA000",
+        "0xD65F03C0"
+      ]
+    },
+    "F_NUMBER": {
+      "va": "0x02691998",
+      "target_va": "0x09F80668",
+      "insns": [
+        "0xB003C6A0",
+        "0x913AC000",
+        "0x91406400",
+        "0x911EE000",
+        "0xD65F03C0"
+      ]
+    },
+    "F_NUM_MIN": {
+      "va": "0x026919C0",
+      "target_va": "0x09F80680",
+      "insns": [
+        "0xB003C6A0",
+        "0x913AC000",
+        "0x91406400",
+        "0x911F4000",
+        "0xD65F03C0"
+      ]
+    },
+    "F_NUM_MAX": {
+      "va": "0x026919E8",
+      "target_va": "0x09F80698",
+      "insns": [
+        "0xB003C6A0",
+        "0x913AC000",
+        "0x91406400",
+        "0x911FA000",
+        "0xD65F03C0"
+      ]
+    },
+    "LCD_BRIGHT": {
+      "va": "0x0269B4FC",
+      "target_va": "0x09F8B7D0",
+      "insns": [
+        "0xF003C640",
+        "0x913AC000",
+        "0x91409000",
+        "0x91248000",
+        "0xD65F03C0"
+      ]
+    },
+    "SHUTTER_TYPE": {
+      "va": "0x02695338",
+      "target_va": "0x09F855A0",
+      "insns": [
+        "0xB003C680",
+        "0x913AC000",
+        "0x91407800",
+        "0x911BC000",
+        "0xD65F03C0"
+      ]
+    },
+    "SILENT_MODE": {
+      "va": "0x02695450",
+      "target_va": "0x09F85688",
+      "insns": [
+        "0xB003C680",
+        "0x913AC000",
+        "0x91407800",
+        "0x911F6000",
+        "0xD65F03C0"
+      ]
+    },
+    "METERING_MODE": {
+      "va": "0x0269657C",
+      "target_va": "0x09F866F0",
+      "insns": [
+        "0x9003C680",
+        "0x913AC000",
+        "0x91407C00",
+        "0x91210000",
+        "0xD65F03C0"
+      ]
+    },
+    "STEADYSHOT_STILL": {
+      "va": "0x02695928",
+      "target_va": "0x09F85AA8",
+      "insns": [
+        "0xB003C680",
+        "0x913AC000",
+        "0x91407800",
+        "0x912FE000",
+        "0xD65F03C0"
+      ]
+    },
+    "GRID_LINES": {
+      "va": "0x02695C98",
+      "target_va": "0x09F85DE8",
+      "insns": [
+        "0xB003C680",
+        "0x913AC000",
+        "0x91407800",
+        "0x913CE000",
+        "0xD65F03C0"
+      ]
+    },
+    "PEAKING_LEVEL": {
+      "va": "0x02697108",
+      "target_va": "0x09F870F8",
+      "insns": [
+        "0xF003C660",
+        "0x913AC000",
+        "0x91408000",
+        "0x91092000",
+        "0xD65F03C0"
+      ]
+    },
+    "CREATIVE_LOOK": {
+      "va": "0x0269693C",
+      "target_va": "0x09F86A38",
+      "insns": [
+        "0x9003C680",
+        "0x913AC000",
+        "0x91407C00",
+        "0x912E2000",
+        "0xD65F03C0"
+      ]
+    },
+    "EV_COMP": {
+      "va": "0x02696414",
+      "target_va": "0x09F86558",
+      "insns": [
+        "0x9003C680",
+        "0x913AC000",
+        "0x91407C00",
+        "0x911AA000",
+        "0xD65F03C0"
+      ]
+    },
+    "FOCUS_MODE": {
+      "va": "0x02696A54",
+      "target_va": "0x09F86B60",
+      "insns": [
+        "0x9003C680",
+        "0x913AC000",
+        "0x91407C00",
+        "0x9132C000",
+        "0xD65F03C0"
+      ]
+    },
+    "DRIVE_MODE": {
+      "va": "0x0269AF5C",
+      "target_va": "0x09F8B178",
+      "insns": [
+        "0x9003C660",
+        "0x913AC000",
+        "0x91409000",
+        "0x910B2000",
+        "0xD65F03C0"
+      ]
+    },
+    "MR_MODE": {
+      "va": "0x026A4C7C",
+      "target_va": "0x09F95F00",
+      "insns": [
+        "0xD003C600",
+        "0x913AC000",
+        "0x9140BC00",
+        "0x91014000",
+        "0xD65F03C0"
+      ]
+    },
+    "MOVIE_FMT": {
+      "va": "0x026935B4",
+      "target_va": "0x09F83270",
+      "insns": [
+        "0xF003C680",
+        "0x913AC000",
+        "0x91407000",
+        "0x910F0000",
+        "0xD65F03C0"
+      ]
+    },
+    "AIRPLANE_MODE": {
+      "va": "0x0269866C",
+      "target_va": "0x09F88358",
+      "insns": [
+        "0xD003C660",
+        "0x913AC000",
+        "0x91408400",
+        "0x9112A000",
+        "0xD65F03C0"
+      ]
+    },
+    "NORM_FOCUS_POS": {
+      "va": "0x026C07D0",
+      "target_va": "0x0A011A18",
+      "insns": [
+        "0xD003C520",
+        "0x913AC000",
+        "0x9142A800",
+        "0x912DA000",
+        "0xD65F03C0"
+      ]
+    },
+    "PX_SHIFT": {
+      "va": "0x026953B0",
+      "target_va": "0x09F85600",
+      "insns": [
+        "0xB003C680",
+        "0x913AC000",
+        "0x91407800",
+        "0x911D4000",
+        "0xD65F03C0"
+      ]
+    },
+    "COMPRAW_NR": {
+      "va": "0x026953D8",
+      "target_va": "0x09F85620",
+      "insns": [
+        "0xB003C680",
+        "0x913AC000",
+        "0x91407800",
+        "0x911DC000",
+        "0xD65F03C0"
+      ]
+    },
+    "ISO_PRIMARY": {
+      "va": "0x0269CF14",
+      "target_va": "0x09F8D2F8",
+      "insns": [
+        "0xD003C640",
+        "0x913AC000",
+        "0x91409800",
+        "0x91112000",
+        "0xD65F03C0"
+      ]
+    },
+    "ISO_ALT1": {
+      "va": "0x0269CF3C",
+      "target_va": "0x09F8D318",
+      "insns": [
+        "0xD003C640",
+        "0x913AC000",
+        "0x91409800",
+        "0x9111A000",
+        "0xD65F03C0"
+      ]
+    },
+    "ISO_MOVIE": {
+      "va": "0x0269D6E4",
+      "target_va": "0x09F8DDD8",
+      "insns": [
+        "0xB003C640",
+        "0x913AC000",
+        "0x91409800",
+        "0x913CA000",
+        "0xD65F03C0"
+      ]
+    },
+    "SHUTTER_SPD": {
+      "va": "0x02690D18",
+      "target_va": "0x09F7EF00",
+      "insns": [
+        "0xD003C6A0",
+        "0x913AC000",
+        "0x91406000",
+        "0x91014000",
+        "0xD65F03C0"
+      ]
+    },
+    "HISTOGRAM_YRGB": {
+      "va": "0x026C4EE0",
+      "target_va": "0x0A064DD0",
+      "insns": [
+        "0xD003C500",
+        "0x913AC000",
+        "0x9143F400",
+        "0x913C8000",
+        "0xD65F03C0"
+      ]
+    }
+  },
+  "setters": {
+    "API_SET_SHUT_DRIVE": {
+      "va": "0x024833E0",
+      "kind": "api2",
+      "guard_words": [
+        "0xA9B97BFD",
+        "0x910003FD"
+      ]
+    },
+    "API_SET_IRIS_DRIVE": {
+      "va": "0x024C8ED8",
+      "kind": "api1",
+      "guard_words": [
+        "0xA9BA7BFD",
+        "0xD2800022"
+      ]
+    },
+    "API_ISO_NEXT": {
+      "va": "0x02487C74",
+      "kind": "api1",
+      "guard_words": [
+        "0xA9BA7BFD",
+        "0xD2800022"
+      ]
+    },
+    "API_ISO_PREV": {
+      "va": "0x02487D38",
+      "kind": "api1",
+      "guard_words": [
+        "0xA9BA7BFD",
+        "0xD2800022"
+      ]
+    },
+    "API_EV_NEXT": {
+      "va": "0x023C1594",
+      "kind": "api1",
+      "guard_words": [
+        "0xA9BA7BFD",
+        "0xD2800022"
+      ]
+    },
+    "API_EV_PREV": {
+      "va": "0x023C1658",
+      "kind": "api1",
+      "guard_words": [
+        "0xA9BA7BFD",
+        "0xD2800022"
+      ]
+    },
+    "API_WB_NEXT": {
+      "va": "0x023C1720",
+      "kind": "api1",
+      "guard_words": [
+        "0xA9BA7BFD",
+        "0xD2800022"
+      ]
+    },
+    "API_WB_PREV": {
+      "va": "0x023C17E4",
+      "kind": "api1",
+      "guard_words": [
+        "0xA9BA7BFD",
+        "0xD2800022"
+      ]
+    },
+    "API_SET_WB_TEMP": {
+      "va": "0x02496794",
+      "kind": "api1",
+      "guard_words": [
+        "0xA9BA7BFD",
+        "0xD2800022"
+      ]
+    },
+    "API_SET_WB_AB": {
+      "va": "0x02494DE4",
+      "kind": "api1",
+      "guard_words": [
+        "0xA9BA7BFD",
+        "0xD2800022"
+      ]
+    },
+    "API_SET_WB_GM": {
+      "va": "0x0249598C",
+      "kind": "api1",
+      "guard_words": [
+        "0xA9BA7BFD",
+        "0xD2800022"
+      ]
+    },
+    "API_AF_AREA_NEXT": {
+      "va": "0x024DDDC0",
+      "kind": "api1",
+      "guard_words": [
+        "0xA9BA7BFD",
+        "0xD2800022"
+      ]
+    },
+    "API_AF_AREA_PREV": {
+      "va": "0x024DE070",
+      "kind": "api1",
+      "guard_words": [
+        "0xA9BA7BFD",
+        "0xD2800022"
+      ]
+    },
+    "API_CREATIVE_LOOK_NEXT": {
+      "va": "0x023C1A38",
+      "kind": "api1",
+      "guard_words": [
+        "0xA9BA7BFD",
+        "0xD2800022"
+      ]
+    },
+    "API_CREATIVE_LOOK_PREV": {
+      "va": "0x023C1AFC",
+      "kind": "api1",
+      "guard_words": [
+        "0xA9BA7BFD",
+        "0xD2800022"
+      ]
+    },
+    "API_TOGGLE_SILENT": {
+      "va": "0x023C0AD0",
+      "kind": "api0",
+      "guard_words": [
+        "0xA9BC7BFD",
+        "0xD2800002"
+      ]
+    },
+    "API_TOGGLE_STEADY_STILL": {
+      "va": "0x023C0CBC",
+      "kind": "api0",
+      "guard_words": [
+        "0xA9BC7BFD",
+        "0xD2800002"
+      ]
+    },
+    "API_TOGGLE_STEADY_MOVIE": {
+      "va": "0x023B9B7C",
+      "kind": "api0",
+      "guard_words": [
+        "0xA9BC7BFD",
+        "0xD2800002"
+      ]
+    },
+    "API_TOGGLE_PEAKING": {
+      "va": "0x023B64CC",
+      "kind": "api0",
+      "guard_words": [
+        "0xA9BC7BFD",
+        "0xD2800002"
+      ]
+    },
+    "API_SET_NORM_ABS_FOCUS": {
+      "va": "0x0243C040",
+      "kind": "api1",
+      "guard_words": [
+        "0xA9BA7BFD",
+        "0xD2800022"
+      ]
+    },
+    "API_SET_NORM_REL_FOCUS": {
+      "va": "0x0243C368",
+      "kind": "api1",
+      "guard_words": [
+        "0xA9BA7BFD",
+        "0xD2800022"
+      ]
+    },
+    "API_SET_PRESET_FOCUS": {
+      "va": "0x023C08E4",
+      "kind": "api1",
+      "guard_words": [
+        "0xA9BA7BFD",
+        "0xD2800022"
+      ]
+    },
+    "API_LOAD_PRESET_FOCUS": {
+      "va": "0x024E19DC",
+      "kind": "api1",
+      "guard_words": [
+        "0xA9BA7BFD",
+        "0xD2800022"
+      ]
+    },
+    "API_FOCUS_MAG_X3X6": {
+      "va": "0x023D34B8",
+      "kind": "api0",
+      "guard_words": [
+        "0xA9BC7BFD",
+        "0xD2800002"
+      ]
+    },
+    "API_FOCUS_MAG_OFF": {
+      "va": "0x024F14A0",
+      "kind": "api0",
+      "guard_words": [
+        "0xA9BC7BFD",
+        "0xD2800002"
+      ]
+    },
+    "API_SET_COMPRAW_NR_MODE": {
+      "va": "0x023F19E8",
+      "kind": "api1",
+      "guard_words": [
+        "0xA9BA7BFD",
+        "0xD2800022"
+      ]
+    },
+    "API_SET_COMPRAW_NR_NUM": {
+      "va": "0x023F1C90",
+      "kind": "api1",
+      "guard_words": [
+        "0xA9BA7BFD",
+        "0xD2800022"
+      ]
+    },
+    "API_SET_PX_SHIFT": {
+      "va": "0x024200E0",
+      "kind": "api1",
+      "guard_words": [
+        "0xA9BA7BFD",
+        "0xD2800022"
+      ]
+    },
+    "API_START_FOCUS_BRACKET": {
+      "va": "0x024FDC5C",
+      "kind": "api1",
+      "guard_words": [
+        "0xA9BA7BFD",
+        "0xD2800022"
+      ]
+    },
+    "API_CANCEL_FOCUS_BRACKET": {
+      "va": "0x024A6BBC",
+      "kind": "api0",
+      "guard_words": [
+        "0xA9BC7BFD",
+        "0xD2800002"
+      ]
+    },
+    "API_HOLD_SPOT_BOOST": {
+      "va": "0x025146D4",
+      "kind": "api1",
+      "guard_words": [
+        "0xA9BA7BFD",
+        "0xD2800022"
+      ]
+    },
+    "SET_WB_TEMP": {
+      "va": "0x02495AA4",
+      "kind": "detail",
+      "guard_words": [
+        "0xA9B87BFD",
+        "0x910003FD"
+      ]
+    },
+    "SET_WB_AB": {
+      "va": "0x024945F8",
+      "kind": "detail",
+      "guard_words": [
+        "0xA9B87BFD",
+        "0x910003FD"
+      ]
+    },
+    "SET_WB_GM": {
+      "va": "0x02494FD4",
+      "kind": "detail",
+      "guard_words": [
+        "0xA9B87BFD",
+        "0x910003FD"
+      ]
+    },
+    "INC_LCD_BRIGHT": {
+      "va": "0x024E429C",
+      "kind": "detail",
+      "guard_words": [
+        "0xA9B87BFD",
+        "0x910003FD"
+      ]
+    },
+    "DEC_LCD_BRIGHT": {
+      "va": "0x024E44A8",
+      "kind": "detail",
+      "guard_words": [
+        "0xA9B87BFD",
+        "0x910003FD"
+      ]
+    },
+    "VDF_SET_OSD_ALPHA": {
+      "va": "0x030FBAF8",
+      "kind": "vdf",
+      "guard_words": [
+        "0xA9BD7BFD",
+        "0x910003FD"
+      ]
+    },
+    "VDF_SET_PANEL_COLOR": {
+      "va": "0x030FC91C",
+      "kind": "vdf",
+      "guard_words": [
+        "0xA9BD7BFD",
+        "0x528401A2"
+      ]
+    },
+    "VDF_SET_PANEL_COLOR_TEMP": {
+      "va": "0x030FBBE0",
+      "kind": "vdf",
+      "guard_words": [
+        "0xB9400002",
+        "0x7100145F"
+      ]
+    }
+  }
+}

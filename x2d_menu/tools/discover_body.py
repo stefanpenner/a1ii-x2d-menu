@@ -533,16 +533,24 @@ def discover_body(body: R.BodySpec, fw_override: str | None = None) -> dict[str,
     nins = list(MD.disasm(idx.data[name_fn:name_fn + 0x48], name_fn))
     base_id = None
     got_addrs = []
+    direct_addrs = []
+    cmp_max = None
     stride = None
     pages: dict[str, int] = {}
     for i in nins:
         if i.mnemonic == "mov" and "#-" in i.op_str:
             base_id = int(i.op_str.split("#-")[1], 0)
+        elif i.mnemonic == "cmp" and i.op_str.startswith("w0, #"):
+            cmp_max = int(i.op_str.split("#")[1], 0)
         elif i.mnemonic == "mov" and i.op_str.startswith("x2, #"):
             stride = int(i.op_str.split("#")[1], 0)
         elif i.mnemonic == "adrp":
             r, imm = i.op_str.split(", ")
             pages[r] = int(imm.lstrip("#"), 16)
+        elif i.mnemonic == "add" and ", #" in i.op_str:
+            parts = [p.strip() for p in i.op_str.split(",")]
+            if len(parts) == 3 and parts[1] in pages:
+                direct_addrs.append(pages[parts[1]] + int(parts[2].lstrip("#"), 0))
         elif i.mnemonic == "ldr" and "[x" in i.op_str and ", #" in i.op_str:
             parts = i.op_str.split("[")[1].split("]")[0].split(",")
             reg, off_v = parts[0].strip(), int(parts[1].strip().lstrip("#"), 0)
@@ -550,7 +558,7 @@ def discover_body(body: R.BodySpec, fw_override: str | None = None) -> dict[str,
                 got_addrs.append(pages[reg] + off_v)
         elif i.mnemonic == "ret":
             break
-    assert base_id is not None and len(got_addrs) >= 2
+    assert base_id is not None and (len(got_addrs) >= 2 or (cmp_max is not None and direct_addrs))
     api_id_to_name: dict[int, str] = {}
     if len(got_addrs) >= 3:
         vals = [idx.relocs.get(ga, struct.unpack_from("<Q", idx.data, idx.va_to_off(ga))[0]) for ga in got_addrs[:3]]
@@ -564,11 +572,22 @@ def discover_body(body: R.BodySpec, fw_override: str | None = None) -> dict[str,
                 end = idx.data.find(b"\x00", sva, sva + 120)
                 if end > sva:
                     api_id_to_name[base_id + k] = idx.data[sva:end].decode("ascii", "ignore")
-    else:
+    elif len(got_addrs) >= 2:
         assert stride is not None and stride >= 16, f"Missing table stride in name_fn {name_fn:#x}"
         vals = [idx.relocs.get(ga, struct.unpack_from("<Q", idx.data, idx.va_to_off(ga))[0]) for ga in got_addrs[:2]]
         cnt_va, tbl_va = vals
         cnt = struct.unpack_from("<Q", idx.data, idx.va_to_off(cnt_va))[0]
+        for k in range(cnt):
+            ptr_va = tbl_va + k * stride + 8
+            sva = idx.relocs.get(ptr_va, struct.unpack_from("<Q", idx.data, idx.va_to_off(ptr_va))[0])
+            if 0 <= sva < idx.seg0_end:
+                end = idx.data.find(b"\x00", sva, sva + 120)
+                if end > sva:
+                    api_id_to_name[base_id + k] = idx.data[sva:end].decode("ascii", "ignore")
+    else:
+        assert stride is not None and stride >= 16 and cmp_max is not None and direct_addrs
+        tbl_va = direct_addrs[0]
+        cnt = cmp_max + 1
         for k in range(cnt):
             ptr_va = tbl_va + k * stride + 8
             sva = idx.relocs.get(ptr_va, struct.unpack_from("<Q", idx.data, idx.va_to_off(ptr_va))[0])

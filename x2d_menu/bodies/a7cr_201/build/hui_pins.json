@@ -1,0 +1,55 @@
+{
+  "body": "a7cr_201",
+  "overlay": {
+    "file": "libHuiOverlay.so",
+    "size": 161648,
+    "sha256": "5b14c2433a312be47af612d76f3ad69b815cb22ddf8c80694b8d8ec39d615132"
+  },
+  "stages": [
+    {
+      "file": "libJit_a7cr_201_hui_stage_0.so",
+      "size": 50984,
+      "sha256": "1581ec76f3c53fc7692f096de757e2bc662afcb5c1c848133534d207799a8706"
+    },
+    {
+      "file": "libJit_a7cr_201_hui_stage_1.so",
+      "size": 50984,
+      "sha256": "29a151a16de5c2947936767f5d8c685a276bb5042b4e69e89ffc5da9cb509cac"
+    },
+    {
+      "file": "libJit_a7cr_201_hui_stage_2.so",
+      "size": 51008,
+      "sha256": "255e75e8281167d936fa7e2f463a4371d502d4e452cd5700276231b2f57bd87b"
+    },
+    {
+      "file": "libJit_a7cr_201_hui_stage_3.so",
+      "size": 31496,
+      "sha256": "f688f3b3ec507f8b0f8a627e4e0f933573b12c1e123bb5a49cdbff57d228657b"
+    }
+  ],
+  "install": {
+    "file": "libJit_a7cr_201_hui_install.so",
+    "size": 10160,
+    "sha256": "2697ab6977130816f52aebfc25e1305059ad33da4cec91e94c55d608ffe3ae3c"
+  },
+  "putback": {
+    "file": "libJit_a7cr_201_hui_putback.so",
+    "size": 6032,
+    "sha256": "349fa67ccd52afa45a40ba5d0d1f118a74d7b5642c302ac5236c43242e33e599"
+  },
+  "recon": {
+    "file": "libJit_a7cr_201_hui_recon.so",
+    "size": 13464,
+    "sha256": "3d719331c30cc616500e0ddbc2e9a1fbc902476d0e52cfec574aafbed5ba0712"
+  },
+  "osd": {
+    "file": "libJit_a7cr_201_hui_osd.so",
+    "size": 11248,
+    "sha256": "696bdee2aab35403d03fde87d847ea2ddde86eaaf65df0cf29fcccb5002288ba"
+  },
+  "state_recon": {
+    "file": "libJit_a7cr_201_hui_state_recon.so",
+    "size": 11544,
+    "sha256": "1980707fa558a566580f527657f9a0693991af08cd115672b43007f369f9a5d5"
+  }
+}

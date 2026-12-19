@@ -522,8 +522,9 @@ def test_overlay_end_to_end(body: BodySpec, ov_bytes: bytes, appfw_bytes: bytes)
 
     iso = addrs["anchors"].get("get_iso_sensitivity")
     iso_va = parse_int(iso["va"]) if isinstance(iso, dict) and iso.get("va") else None
+    pie_va = parse_int(addrs["hooks"]["process_input_event"]["va"])
     sys_mode_va = parse_int(addrs["accessors"]["SYSTEM_MODE"]["va"])
-    pages = sorted({va & ~0xFFF for va in (iso_va, sys_mode_va) if va is not None})
+    pages = sorted({va & ~0xFFF for va in (iso_va, pie_va, sys_mode_va) if va is not None})
     for pg in pages:
         mu.mem_map(APP_BASE + pg, 0x1000)
         mu.mem_write(APP_BASE + pg, appfw_bytes[pg:pg + 0x1000])
@@ -618,7 +619,7 @@ def test_overlay_end_to_end(body: BodySpec, ov_bytes: bytes, appfw_bytes: bytes)
         return call("hui_xr_on_input_event", [EV_VA])
 
     EV_MENU = ev_id_of(addrs, "EV_KEY_MENU_ON")
-    EV_MENU_LONG = ev_id_of(addrs, "EV_KEY_MENU_LONG")
+    EV_MENU_LONG = ev_id_of(addrs, "EV_KEY_MENU_LONG") if "EV_KEY_MENU_LONG" in addrs["events"] else None
     EV_FRONT_CW = ev_id_of(addrs, "EV_FRONT_DIAL_RIGHT")
 
     call("hui_xr_init", [APP_BASE])
@@ -640,15 +641,18 @@ def test_overlay_end_to_end(body: BodySpec, ov_bytes: bytes, appfw_bytes: bytes)
     assert send_ev(EV_MENU) == 1
     assert any(b != 0 for b in bytes(mu.mem_read(OSD_VA, 640 * 480 * 2)))
 
-    # Stock Sony MENU escape hatch
-    grm_log.clear()
-    assert send_ev(EV_MENU_LONG) == 1
-    assert not any(bytes(mu.mem_read(OSD_VA, 640 * 480 * 2)))
-    grm_log.clear()
-    assert send_ev(EV_MENU) == 0 and not grm_log
-    assert send_ev(EV_MENU) == 0 and not grm_log
-    assert send_ev(EV_MENU) == 1 and grm_log == ["lock_swap", "wlock", "wunlock", "unlock_swap", "draw_fb"]
-    assert send_ev(EV_MENU) == 1
+    # Stock Sony MENU escape hatch (on bodies with dedicated MENU_LONG event)
+    if EV_MENU_LONG is not None:
+        grm_log.clear()
+        assert send_ev(EV_MENU_LONG) == 1
+        assert not any(bytes(mu.mem_read(OSD_VA, 640 * 480 * 2)))
+        grm_log.clear()
+        assert send_ev(EV_MENU) == 0 and not grm_log
+        assert send_ev(EV_MENU) == 0 and not grm_log
+        assert send_ev(EV_MENU) == 1 and grm_log == ["lock_swap", "wlock", "wunlock", "unlock_swap", "draw_fb"]
+        assert send_ev(EV_MENU) == 1
+    else:
+        assert send_ev(EV_MENU) == 1
 
     call("hui_xr_shutdown", [])
 
@@ -729,7 +733,7 @@ def test_overlay_live_camera_bridge(body: BodySpec, ov_bytes: bytes, appfw_bytes
     model_api_sing = parse_int(anchors["model_api_singleton"])
     model_data_base = parse_int(anchors["model_data_base"])
 
-    app_vas = [osd_get_va, osd_hide_va]
+    app_vas = [osd_get_va, osd_hide_va, parse_int(addrs["hooks"]["process_input_event"]["va"])]
     iso = anchors.get("get_iso_sensitivity")
     if isinstance(iso, dict) and iso.get("va"):
         app_vas.append(parse_int(iso["va"]))
@@ -1046,12 +1050,16 @@ def test_overlay_live_camera_bridge(body: BodySpec, ov_bytes: bytes, appfw_bytes
     assert send_ev(EV_ENTER) == 1
     assert send_ev(EV_ENTER) == 1
     assert send_ev(EV_ENTER) == 1
-    assert api_calls == [
-        ("set_preset_focus", 0),
-        ("load_preset_focus", 0),
-        ("norm_abs_focus", 0xFFFF),
-        ("start_focus_brk", 1),
-    ], f"Unexpected Cine Focus Pull calls: {api_calls}"
+    expected_fp = []
+    if "API_SET_PRESET_FOCUS" in set_map:
+        expected_fp.append(("set_preset_focus", 0))
+    if "API_LOAD_PRESET_FOCUS" in set_map:
+        expected_fp.append(("load_preset_focus", 0))
+    if "API_SET_NORM_ABS_FOCUS" in set_map:
+        expected_fp.append(("norm_abs_focus", 0xFFFF))
+    if "API_START_FOCUS_BRACKET" in set_map:
+        expected_fp.append(("start_focus_brk", 1))
+    assert api_calls == expected_fp, f"Unexpected Cine Focus Pull calls: {api_calls} != {expected_fp}"
 
     vdf_calls.clear()
     cp_osd_calls.clear()

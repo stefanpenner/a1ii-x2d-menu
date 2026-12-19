@@ -1,0 +1,33 @@
+{
+  "id": "zve10m2_102",
+  "tag": "ZVE10M2_102",
+  "model": "ZV-E10M2",
+  "name": "Sony ZV-E10 II",
+  "firmware": "1.02",
+  "soc": "CXD90057",
+  "usb_route": "jiritsu_a7iv",
+  "status": "emulated",
+  "firmware_env": "ZVE10M2_FW_APPFW",
+  "default_fw_dir": "/Users/stef/src/ArcaneLantern/a1ii-work/extracted/zve10m2_102",
+  "capabilities": {
+    "megapixels": 26,
+    "max_fps": 11,
+    "has_8k30": false,
+    "has_8k_422": false,
+    "has_pre_capture": false,
+    "has_c5_button": false,
+    "has_speed_boost": false,
+    "has_auto_subject_rec": false,
+    "has_compraw": false,
+    "has_pixel_shift": false,
+    "has_focus_bracket": false,
+    "custom_button_count": 2,
+    "lcd_width": 1024,
+    "lcd_height": 682,
+    "osd_width": 640,
+    "osd_height": 480
+  },
+  "recon_fixture": null,
+  "hw_measured": null,
+  "notes": "Sony ZV-E10 II (ZV-E10M2, Ver. 1.02). APS-C BIONZ XR vlog body."
+}
