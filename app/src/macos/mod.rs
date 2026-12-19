@@ -2922,7 +2922,7 @@ impl AppController {
                 COL_INK_4,
                 "No camera connected".into(),
                 format!("Connect your {}", spec.short),
-                "A minimal dark-room menu for Sony cameras. Loads into temporary RAM only — never writes to flash.".into(),
+                "A design experiment exploring possible Sony UI alternatives. Loads into temporary RAM only — never writes to flash.".into(),
             ),
             RailMode::WrongUsbMode => (
                 COL_AMBER,
