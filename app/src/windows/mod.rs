@@ -1206,7 +1206,7 @@ fn activate_button(hwnd: HWND, st: &mut WinState, kind: BtnKind) {
 
     match kind {
         BtnKind::Body(id) => {
-            if let Some(b) = find_body(id) {
+            if let Ok(b) = find_body(id) {
                 st.selected_body = b.id;
             }
         }
