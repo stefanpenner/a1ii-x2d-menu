@@ -1146,13 +1146,14 @@ const MENU_PAD_Y: f64 = 5.0;
 const MENU_ROW_H: f64 = 30.0;
 const THEME_MENU_H: f64 = (THEME_COUNT as f64) * MENU_ROW_H + MENU_PAD_Y * 2.0;
 
-const PAPER_THEME_IDX: usize = 6;
+const PAPER_THEME_IDX: usize = 3;
+const VOID_PAPER_THEME_IDX: usize = 6;
 const COL_PAPER_VERMILION: (u8, u8, u8) = (238, 51, 34); // #EE3322
 
 fn draw_theme_swatch_dot(cg: &CGContext, view_h: f64, x: f64, y_top: f64, d: f64, idx: usize) {
     let accent = THEME_ACCENTS[idx];
     let rect = cg_rect_td(view_h, x, y_top, d, d);
-    if idx == 7 {
+    if idx == VOID_PAPER_THEME_IDX {
         // Void Paper: matte obsidian circle with crisp 1 px vermilion rim (#EE3322)
         cg_rgba(cg, (17, 17, 17), 1.0, false);
         CGContext::fill_ellipse_in_rect(Some(cg), rect);

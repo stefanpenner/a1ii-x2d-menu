@@ -617,10 +617,10 @@ static void test_themes_and_render_smoke(void) {
     hui_state_t st;
     hui_state_init(&st, NULL);
 
-    /* 9 Distinct Brand-Free Camera UI Design Languages:
-     * Signal, Studio, Lumen, Void, Carbon, Darkroom, Paper, Void Paper, Void Blue */
-    ASSERT_EQ(HUI_THEME_COUNT, 9);
-    ASSERT_EQ(HUI_THEME_OBSIDIAN,  HUI_THEME_SIGNAL);
+    /* 10 Distinct Brand-Free Camera UI Design Languages:
+     * Signal, Studio, Lumen, Void, Carbon, Darkroom, Paper, Void Paper, Blue Void, Orange Void */
+    ASSERT_EQ(HUI_THEME_COUNT, 10);
+    ASSERT_EQ(HUI_THEME_OBSIDIAN,  HUI_THEME_VOID_BLUE);
     ASSERT_EQ(HUI_THEME_SUNLIGHT,  HUI_THEME_PAPER);
     ASSERT_EQ(HUI_THEME_NIGHT_RED, HUI_THEME_DARKROOM);
 
@@ -637,7 +637,7 @@ static void test_themes_and_render_smoke(void) {
             ASSERT_TRUE(pals[i] != pals[j]);
         }
     }
-    ASSERT_TRUE(hui_theme_palette((hui_theme_t)99) == pals[HUI_THEME_SIGNAL]);
+    ASSERT_TRUE(hui_theme_palette((hui_theme_t)99) == pals[HUI_THEME_VOID_BLUE]);
 
     const hui_theme_colors_t *p_signal   = pals[HUI_THEME_SIGNAL];
     const hui_theme_colors_t *p_studio   = pals[HUI_THEME_STUDIO];
@@ -647,7 +647,8 @@ static void test_themes_and_render_smoke(void) {
     const hui_theme_colors_t *p_darkroom = pals[HUI_THEME_DARKROOM];
     const hui_theme_colors_t *p_paper      = pals[HUI_THEME_PAPER];
     const hui_theme_colors_t *p_void_paper = pals[HUI_THEME_VOID_PAPER];
-    const hui_theme_colors_t *p_void_blue  = pals[HUI_THEME_VOID_BLUE];
+    const hui_theme_colors_t *p_void_blue   = pals[HUI_THEME_VOID_BLUE];
+    const hui_theme_colors_t *p_orange_void = pals[HUI_THEME_ORANGE_VOID];
 
     /* Structural design language tokens */
     ASSERT_EQ(p_signal->card_radius, 0);
@@ -723,28 +724,44 @@ static void test_themes_and_render_smoke(void) {
     ASSERT_EQ((int)p_void_blue->accent, (int)0xFF66AAFFu);
     ASSERT_EQ((int)p_void_blue->teal, (int)0xFF66AAFFu);
 
-    /* HUI_SET_THEME ("UI STYLE") wiring: count=9, brand-free options, L3 Display Pro row 0, Brightness inline, FIND */
+    /* Orange Void: Pure Achromatic Void + #FF6611 Cinnabar-Orange Reticles */
+    ASSERT_EQ(p_orange_void->card_radius, 0);
+    ASSERT_EQ(p_orange_void->tile_inset, 0);
+    ASSERT_TRUE(!p_orange_void->is_night_red && !p_orange_void->is_light);
+    ASSERT_TRUE(!p_orange_void->center_tiles && !p_orange_void->pill_dock && p_orange_void->reticle_focus &&
+                !p_orange_void->caret_ruler && !p_orange_void->crimson_dot && !p_orange_void->alpha_left_bar);
+    ASSERT_EQ((int)p_orange_void->bg_canvas, (int)0xFF000000u);
+    ASSERT_EQ((int)p_orange_void->accent, (int)0xFFFF6611u);
+    ASSERT_EQ((int)p_orange_void->teal, (int)0xFFFF6611u);
+
+    /* HUI_SET_THEME ("UI STYLE") wiring: count=10, brand-free options, L3 Display Pro row 0, Brightness inline, FIND */
     ASSERT_STR_EQ(hui_setting_title(HUI_SET_THEME), "UI STYLE");
-    ASSERT_EQ(hui_setting_count(HUI_SET_THEME), 9);
-    hui_option_item_t t_opts[10];
-    ASSERT_EQ(hui_setting_get_options(HUI_SET_THEME, t_opts, 10), 9);
-    ASSERT_STR_EQ(t_opts[0].title, "Signal");
-    ASSERT_STR_EQ(t_opts[0].desc,  "Crimson · Hairline");
-    ASSERT_STR_EQ(t_opts[1].title, "Studio");
-    ASSERT_STR_EQ(t_opts[1].desc,  "Amber · Floating");
-    ASSERT_STR_EQ(t_opts[2].title, "Lumen");
-    ASSERT_STR_EQ(t_opts[2].desc,  "Yellow · Squircle");
-    ASSERT_STR_EQ(t_opts[3].title, "Void");
-    ASSERT_STR_EQ(t_opts[3].desc,  "Mono · Reticle");
-    ASSERT_STR_EQ(t_opts[4].title, "Carbon");
-    ASSERT_STR_EQ(t_opts[4].desc,  "Orange · Grid");
-    ASSERT_STR_EQ(t_opts[5].title, "Darkroom");
-    ASSERT_STR_EQ(t_opts[5].desc,  "Safelight · Night");
-    ASSERT_STR_EQ(t_opts[6].title, "Paper");
-    ASSERT_STR_EQ(t_opts[6].desc,  "Daylight · Matte");
+    ASSERT_EQ(hui_setting_count(HUI_SET_THEME), 10);
+    hui_option_item_t t_opts[12];
+    ASSERT_EQ(hui_setting_get_options(HUI_SET_THEME, t_opts, 12), 10);
+    ASSERT_STR_EQ(t_opts[0].title, "Blue Void");
+    ASSERT_STR_EQ(t_opts[0].desc,  "Blue · Reticle");
+    ASSERT_STR_EQ(t_opts[1].title, "Orange Void");
+    ASSERT_STR_EQ(t_opts[1].desc,  "Orange · Reticle");
+    ASSERT_STR_EQ(t_opts[2].title, "Void");
+    ASSERT_STR_EQ(t_opts[2].desc,  "Mono · Reticle");
+    ASSERT_STR_EQ(t_opts[3].title, "Paper");
+    ASSERT_STR_EQ(t_opts[3].desc,  "Daylight · Matte");
+    ASSERT_STR_EQ(t_opts[4].title, "Studio");
+    ASSERT_STR_EQ(t_opts[4].desc,  "Amber · Floating");
+    ASSERT_STR_EQ(t_opts[5].title, "Signal");
+    ASSERT_STR_EQ(t_opts[5].desc,  "Crimson · Hairline");
+    ASSERT_STR_EQ(t_opts[6].title, "Void Paper");
+    ASSERT_STR_EQ(t_opts[6].desc,  "Obsidian · Matte");
+    ASSERT_STR_EQ(t_opts[7].title, "Lumen");
+    ASSERT_STR_EQ(t_opts[7].desc,  "Yellow · Squircle");
+    ASSERT_STR_EQ(t_opts[8].title, "Darkroom");
+    ASSERT_STR_EQ(t_opts[8].desc,  "Safelight · Night");
+    ASSERT_STR_EQ(t_opts[9].title, "Carbon");
+    ASSERT_STR_EQ(t_opts[9].desc,  "Orange · Grid");
 
     /* Verify zero third-party brand names in theme names/subtitles */
-    for (int i = 0; i < 7; ++i) {
+    for (int i = 0; i < HUI_THEME_COUNT; ++i) {
         ASSERT_TRUE(strstr(t_opts[i].title, "Leica") == NULL && strstr(t_opts[i].desc, "Leica") == NULL);
         ASSERT_TRUE(strstr(t_opts[i].title, "Hasselblad") == NULL && strstr(t_opts[i].desc, "Hasselblad") == NULL);
         ASSERT_TRUE(strstr(t_opts[i].title, "Apple") == NULL && strstr(t_opts[i].desc, "Apple") == NULL);
@@ -770,7 +787,7 @@ static void test_themes_and_render_smoke(void) {
     for (int i = 0; i < hw_cnt; ++i) {
         if (hw_find[i].target_setting == HUI_SET_THEME) {
             has_theme_find = true;
-            ASSERT_STR_EQ(hw_find[i].subtitle, "Signal / Studio / Lumen / Void / Carbon / Darkroom / Paper / Void Paper / Blue Void");
+            ASSERT_STR_EQ(hw_find[i].subtitle, "Blue Void / Orange Void / Void / Paper / Studio / Signal / Void Paper / Lumen / Darkroom / Carbon");
         }
     }
     ASSERT_TRUE(has_theme_find);

@@ -1669,8 +1669,8 @@ static void render_picker_options(hui_surface_t *s, const hui_state_t *st, const
 
     render_modal_header(s, pal, hui_tab_name(st->active_tab), hui_setting_title(setting), has_l3 ? "MORE ›" : NULL);
 
-    hui_option_item_t items[10];
-    int count = hui_setting_get_options(setting, items, 10);
+    hui_option_item_t items[12];
+    int count = hui_setting_get_options(setting, items, 12);
     int cur = hui_setting_get(st, setting);
     bool is_sun = false;
 

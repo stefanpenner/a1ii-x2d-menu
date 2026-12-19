@@ -415,18 +415,59 @@ static const hui_theme_colors_t k_theme_void_blue = {
     .alpha_left_bar = false
 };
 
+static const hui_theme_colors_t k_theme_orange_void = {
+    /* ORANGE VOID: Pure Achromatic Void + #FF6611 Cinnabar-Orange Reticles & Inverted Detents */
+    .id             = HUI_THEME_ORANGE_VOID,
+    .bg_canvas      = 0xFF000000u,
+    .bg_chrome      = 0xFF000000u,
+    .bg_hist        = 0xFF000000u,
+    .surface        = 0xFF000000u,
+    .surface_lift   = 0xFF111111u,
+    .surface_focus  = 0xFF111111u,
+    .surface_press  = 0xFF222222u,
+    .surface_well   = 0xFF000000u,
+    .border         = 0xFF222222u,
+    .border_subtle  = 0xFF111111u,
+    .border_bright  = 0xFF555555u,
+    .accent         = 0xFFFF6611u,
+    .accent_dim     = 0xFF331100u,
+    .text_primary   = 0xFFFFFFFFu,
+    .text_second    = 0xFF999999u,
+    .text_tertiary  = 0xFF555555u,
+    .green          = 0xFF44DD88u,
+    .green_bg       = 0xFF112211u,
+    .amber          = 0xFFFFCC22u,
+    .amber_bg       = 0xFF222200u,
+    .teal           = 0xFFFF6611u,
+    .teal_bg        = 0xFF331100u,
+    .red            = 0xFFEE3333u,
+    .red_bg         = 0xFF221111u,
+    .toast_bg       = 0xFF111111u,
+    .is_night_red   = false,
+    .is_light       = false,
+    .card_radius    = 0,
+    .tile_inset     = 0,
+    .center_tiles   = false,
+    .pill_dock      = false,
+    .reticle_focus  = true,
+    .caret_ruler    = false,
+    .crimson_dot    = false,
+    .alpha_left_bar = false
+};
+
 const hui_theme_colors_t *hui_theme_palette(hui_theme_t theme) {
     switch (theme) {
-    case HUI_THEME_SIGNAL:     return &k_theme_signal;
-    case HUI_THEME_STUDIO:     return &k_theme_studio;
-    case HUI_THEME_LUMEN:      return &k_theme_lumen;
-    case HUI_THEME_VOID:       return &k_theme_void;
-    case HUI_THEME_CARBON:     return &k_theme_carbon;
-    case HUI_THEME_DARKROOM:   return &k_theme_darkroom;
-    case HUI_THEME_PAPER:      return &k_theme_paper;
-    case HUI_THEME_VOID_PAPER: return &k_theme_void_paper;
-    case HUI_THEME_VOID_BLUE:  return &k_theme_void_blue;
-    default:                   return &k_theme_signal;
+    case HUI_THEME_VOID_BLUE:   return &k_theme_void_blue;
+    case HUI_THEME_ORANGE_VOID: return &k_theme_orange_void;
+    case HUI_THEME_VOID:        return &k_theme_void;
+    case HUI_THEME_PAPER:       return &k_theme_paper;
+    case HUI_THEME_STUDIO:      return &k_theme_studio;
+    case HUI_THEME_SIGNAL:      return &k_theme_signal;
+    case HUI_THEME_VOID_PAPER:  return &k_theme_void_paper;
+    case HUI_THEME_LUMEN:       return &k_theme_lumen;
+    case HUI_THEME_DARKROOM:    return &k_theme_darkroom;
+    case HUI_THEME_CARBON:      return &k_theme_carbon;
+    default:                    return &k_theme_void_blue;
     }
 }
 
@@ -680,19 +721,20 @@ static const char k_cine_ei[][9]      = { "Flexible", "Cine EI", "EI Quick" };
 static const char k_audio_ch[][13]    = { "2-Ch Stereo", "4-Ch MI Shoe" };
 static const char k_wind_filt[][5]    = { "Off", "Auto", "On" };
 static const char k_tc_mode[][9]      = { "Free Run", "Rec Run" };
-static const char k_theme_names[][12] = {
-    "Signal", "Studio", "Lumen", "Void", "Carbon", "Darkroom", "Paper", "Void Paper", "Blue Void"
+static const char k_theme_names[][14] = {
+    "Blue Void", "Orange Void", "Void", "Paper", "Studio", "Signal", "Void Paper", "Lumen", "Darkroom", "Carbon"
 };
 static const hui_option_item_t k_theme_options[HUI_THEME_COUNT] = {
-    {"Signal",     "Crimson · Hairline"},
-    {"Studio",     "Amber · Floating"},
-    {"Lumen",      "Yellow · Squircle"},
-    {"Void",       "Mono · Reticle"},
-    {"Carbon",     "Orange · Grid"},
-    {"Darkroom",   "Safelight · Night"},
-    {"Paper",      "Daylight · Matte"},
-    {"Void Paper", "Obsidian · Matte"},
-    {"Blue Void",  "Blue · Reticle"}
+    {"Blue Void",   "Blue · Reticle"},
+    {"Orange Void", "Orange · Reticle"},
+    {"Void",        "Mono · Reticle"},
+    {"Paper",       "Daylight · Matte"},
+    {"Studio",      "Amber · Floating"},
+    {"Signal",      "Crimson · Hairline"},
+    {"Void Paper",  "Obsidian · Matte"},
+    {"Lumen",       "Yellow · Squircle"},
+    {"Darkroom",    "Safelight · Night"},
+    {"Carbon",      "Orange · Grid"}
 };
 static const char k_evf_fps[][8]      = { "60 fps", "120 fps", "240 fps" };
 static const char k_asp_markers[][7]  = { "Off", "2.39:1", "16:9", "4:3", "1:1" };
@@ -2619,7 +2661,7 @@ int hui_find_get_items(hui_find_cat_t cat, hui_find_item_t *out, int max_items) 
         {"4-Ch MI Audio & TC",     "Audio gain, wind filter & timecode",  HUI_TAB_VIDEO,   HUI_SET_AUDIO_GAIN,    HUI_L3_VIDEO_AUDIO, false}
     };
     static const hui_find_item_t k_hw[] = {
-        {"UI Style",               "Signal / Studio / Lumen / Void / Carbon / Darkroom / Paper / Void Paper / Blue Void", HUI_TAB_SYSTEM,  HUI_SET_THEME,         HUI_L3_NONE, false},
+        {"UI Style",               "Blue Void / Orange Void / Void / Paper / Studio / Signal / Void Paper / Lumen / Darkroom / Carbon", HUI_TAB_SYSTEM,  HUI_SET_THEME,         HUI_L3_NONE, false},
         {"Live-View Overlay Alpha","100% Opaque, 80% Live-View, 65% Ghost",HUI_TAB_SYSTEM,  HUI_SET_BRIGHTNESS,    HUI_L3_DISPLAY_PRO, false},
         {"Dual-Slot Routing (RO)", "Simultaneous / Sort RAW+JPEG (Safe)", HUI_TAB_SYSTEM,  HUI_SET_STORAGE_INFO,  HUI_L3_NONE, false},
         {"Quick Profiles (MR1–4)", "1-tap Birds, Portrait, OG 24p, Event",HUI_TAB_SYSTEM,  HUI_SET_PROFILES_MR,   HUI_L3_NONE, false},

@@ -61,14 +61,14 @@ const THEME_DROP_RECT: RECT = RECT {
     right: 444,
     bottom: TOP_H + 31,
 };
+const THEME_MENU_PAD_Y: i32 = 5;
+const THEME_MENU_ROW_H: i32 = 30;
 const THEME_MENU_RECT: RECT = RECT {
     left: 234,
     top: TOP_H + 34,
     right: 462,
-    bottom: TOP_H + 314,
+    bottom: TOP_H + 34 + THEME_MENU_PAD_Y * 2 + THEME_COUNT * THEME_MENU_ROW_H,
 };
-const THEME_MENU_PAD_Y: i32 = 5;
-const THEME_MENU_ROW_H: i32 = 30;
 
 const TIMER_ID: usize = 1;
 
@@ -533,7 +533,7 @@ fn hit_theme_menu_row(x: i32, y: i32) -> Option<usize> {
 }
 
 fn theme_dot_fill(idx: usize) -> (u8, u8, u8) {
-    if idx == 7 {
+    if idx == 6 {
         (17, 17, 17)
     } else {
         THEME_ACCENTS[idx]
@@ -541,7 +541,7 @@ fn theme_dot_fill(idx: usize) -> (u8, u8, u8) {
 }
 
 fn theme_dot_border(idx: usize) -> (u8, u8, u8) {
-    if idx == 6 || idx == 7 {
+    if idx == 3 || idx == 6 {
         (238, 51, 34)
     } else {
         THEME_ACCENTS[idx]

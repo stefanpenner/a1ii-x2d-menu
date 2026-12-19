@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="./favicon.png">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
   <title>VoidSony — Design Experiment Exploring Sony Camera UI Alternatives</title>
-  <meta name="description" content="A design experiment exploring possible Sony UI alternatives. Try 9 live C99 camera themes in the browser, or load into temporary camera RAM over USB — zero flash writes.">
+  <meta name="description" content="A design experiment exploring possible Sony UI alternatives. Try 10 live C99 camera themes in the browser, or load into temporary camera RAM over USB — zero flash writes.">
   <style>
     :root {
       color-scheme: dark;
@@ -1279,17 +1279,40 @@
     .copy-mini:hover { border-color: var(--blue); color: var(--ink-1); }
     .copy-mini.copied { border-color: var(--sage); color: var(--sage); }
 
-    .warranty-plate {
-      margin-top: 12px;
-      padding: 7px 10px;
-      background: rgba(240, 208, 112, 0.07);
-      border: 1px solid rgba(240, 208, 112, 0.24);
-      border-left: 2px solid var(--amber);
+    .exp-ribbon {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: 176px;
+      height: 176px;
+      overflow: hidden;
+      pointer-events: none;
+      z-index: 95;
+    }
+    .exp-ribbon span {
+      position: absolute;
+      top: 44px;
+      right: -52px;
+      width: 248px;
+      padding: 6px 0;
+      text-align: center;
+      transform: rotate(45deg);
+      background: #1C180E;
       color: var(--amber);
-      font-size: 11px;
-      font-weight: 500;
-      letter-spacing: -0.005em;
-      line-height: 1.45;
+      border-top: 1px solid rgba(240, 208, 112, 0.36);
+      border-bottom: 1px solid rgba(240, 208, 112, 0.36);
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.72);
+      font-family: var(--mono);
+      font-size: 8.5px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    @media (max-width: 1260px) {
+      .exp-ribbon {
+        display: none;
+      }
     }
     .rail-foot {
       margin-top: 12px;
@@ -1364,6 +1387,7 @@
 <body>
 
 <canvas id="void-webgl" aria-hidden="true"></canvas>
+<div class="exp-ribbon" aria-label="Experimental — No warranty"><span>EXPERIMENTAL · NO WARRANTY</span></div>
 
 <div class="app-window">
   <!-- TOP BAR -->
@@ -1415,7 +1439,7 @@
       </div>
 
       <div class="ui-style-bar">
-        <div class="ui-drop" id="uiDrop" style="--style-accent: #EE2222;">
+        <div class="ui-drop" id="uiDrop" style="--style-accent: #66AAFF;">
           <button
             type="button"
             class="ui-drop-btn"
@@ -1424,61 +1448,66 @@
             aria-expanded="false"
             aria-controls="uiDropMenu"
             aria-label="Camera UI Style"
-            data-hint="Signal — Matte black, crisp hairlines &amp; signal crimson"
+            data-hint="Blue Void — Pitch-black Void with #66AAFF optical blue reticles"
           >
             <span class="ui-drop-tag">Theme:</span>
             <span class="ui-drop-seam" aria-hidden="true"></span>
             <span class="ui-drop-dot" aria-hidden="true"></span>
-            <span class="ui-drop-name" id="uiDropName">Signal</span>
+            <span class="ui-drop-name" id="uiDropName">Blue Void</span>
             <svg class="ui-drop-chev" viewBox="0 0 9 6" fill="none" aria-hidden="true">
               <path d="M1 1.25L4.5 4.75L8 1.25" stroke="currentColor" stroke-width="1.3" stroke-linecap="square"/>
             </svg>
           </button>
           <div class="ui-drop-menu" id="uiDropMenu" role="listbox" aria-label="Camera UI Style" tabindex="-1">
-            <button type="button" class="ui-drop-opt active" id="uiDropOpt-0" role="option" aria-selected="true" data-style-id="0" style="--opt-accent: #EE2222;" data-hint="Signal — Matte black, crisp hairlines &amp; signal crimson">
+            <button type="button" class="ui-drop-opt active" id="uiDropOpt-0" role="option" aria-selected="true" data-style-id="0" style="--opt-accent: #66AAFF;" data-hint="Blue Void — Pitch-black Void with #66AAFF optical blue reticles">
               <span class="ui-drop-opt-dot" aria-hidden="true"></span>
-              <span class="ui-drop-opt-name">Signal</span>
-              <span class="ui-drop-opt-meta">Crimson · Hairline</span>
+              <span class="ui-drop-opt-name">Blue Void</span>
+              <span class="ui-drop-opt-meta">Blue · Reticle</span>
             </button>
-            <button type="button" class="ui-drop-opt" id="uiDropOpt-1" role="option" aria-selected="false" data-style-id="1" style="--opt-accent: #FFAA22;" data-hint="Studio — Floating cards, generous spacing &amp; warm amber">
+            <button type="button" class="ui-drop-opt" id="uiDropOpt-1" role="option" aria-selected="false" data-style-id="1" style="--opt-accent: #FF6611;" data-hint="Orange Void — Pitch-black Void with #FF6611 cinnabar-orange reticles">
               <span class="ui-drop-opt-dot" aria-hidden="true"></span>
-              <span class="ui-drop-opt-name">Studio</span>
-              <span class="ui-drop-opt-meta">Amber · Floating</span>
+              <span class="ui-drop-opt-name">Orange Void</span>
+              <span class="ui-drop-opt-meta">Orange · Reticle</span>
             </button>
-            <button type="button" class="ui-drop-opt" id="uiDropOpt-2" role="option" aria-selected="false" data-style-id="2" style="--opt-accent: #FFDD22;" data-hint="Lumen — Rounded squircles, caret wheel &amp; bright yellow">
-              <span class="ui-drop-opt-dot" aria-hidden="true"></span>
-              <span class="ui-drop-opt-name">Lumen</span>
-              <span class="ui-drop-opt-meta">Yellow · Squircle</span>
-            </button>
-            <button type="button" class="ui-drop-opt" id="uiDropOpt-3" role="option" aria-selected="false" data-style-id="3" style="--opt-accent: #F3F5F9;" data-hint="Void — Pure monochrome optical viewfinder reticles">
+            <button type="button" class="ui-drop-opt" id="uiDropOpt-2" role="option" aria-selected="false" data-style-id="2" style="--opt-accent: #F3F5F9;" data-hint="Void — Pure monochrome optical viewfinder reticles">
               <span class="ui-drop-opt-dot" aria-hidden="true"></span>
               <span class="ui-drop-opt-name">Void</span>
               <span class="ui-drop-opt-meta">Mono · Reticle</span>
             </button>
-            <button type="button" class="ui-drop-opt" id="uiDropOpt-4" role="option" aria-selected="false" data-style-id="4" style="--opt-accent: #FF6611;" data-hint="Carbon — High-density grid &amp; high-contrast orange bar">
-              <span class="ui-drop-opt-dot" aria-hidden="true"></span>
-              <span class="ui-drop-opt-name">Carbon</span>
-              <span class="ui-drop-opt-meta">Orange · Grid</span>
-            </button>
-            <button type="button" class="ui-drop-opt" id="uiDropOpt-5" role="option" aria-selected="false" data-style-id="5" style="--opt-accent: #DD1111;" data-hint="Darkroom — Low-glare red safelight for night shooting">
-              <span class="ui-drop-opt-dot" aria-hidden="true"></span>
-              <span class="ui-drop-opt-name">Darkroom</span>
-              <span class="ui-drop-opt-meta">Safelight · Night</span>
-            </button>
-            <button type="button" class="ui-drop-opt" id="uiDropOpt-6" role="option" aria-selected="false" data-style-id="6" style="--opt-accent: #EEEEEE; --opt-dot-border: 1px solid #EE3322;" data-hint="Paper — High-visibility daylight matte light theme">
+            <button type="button" class="ui-drop-opt" id="uiDropOpt-3" role="option" aria-selected="false" data-style-id="3" style="--opt-accent: #EEEEEE; --opt-dot-border: 1px solid #EE3322;" data-hint="Paper — High-visibility daylight matte light theme">
               <span class="ui-drop-opt-dot" aria-hidden="true"></span>
               <span class="ui-drop-opt-name">Paper</span>
               <span class="ui-drop-opt-meta">Daylight · Matte</span>
             </button>
-            <button type="button" class="ui-drop-opt" id="uiDropOpt-7" role="option" aria-selected="false" data-style-id="7" style="--opt-accent: #111111; --opt-bar: #EE3322; --opt-dot-border: 1px solid #EE3322;" data-hint="Void Paper — Dark obsidian matte twin of Paper with vermilion accents">
+            <button type="button" class="ui-drop-opt" id="uiDropOpt-4" role="option" aria-selected="false" data-style-id="4" style="--opt-accent: #FFAA22;" data-hint="Studio — Floating cards, generous spacing &amp; warm amber">
+              <span class="ui-drop-opt-dot" aria-hidden="true"></span>
+              <span class="ui-drop-opt-name">Studio</span>
+              <span class="ui-drop-opt-meta">Amber · Floating</span>
+            </button>
+            <button type="button" class="ui-drop-opt" id="uiDropOpt-5" role="option" aria-selected="false" data-style-id="5" style="--opt-accent: #EE2222;" data-hint="Signal — Matte black, crisp hairlines &amp; signal crimson">
+              <span class="ui-drop-opt-dot" aria-hidden="true"></span>
+              <span class="ui-drop-opt-name">Signal</span>
+              <span class="ui-drop-opt-meta">Crimson · Hairline</span>
+            </button>
+            <button type="button" class="ui-drop-opt" id="uiDropOpt-6" role="option" aria-selected="false" data-style-id="6" style="--opt-accent: #111111; --opt-bar: #EE3322; --opt-dot-border: 1px solid #EE3322;" data-hint="Void Paper — Dark obsidian matte twin of Paper with vermilion accents">
               <span class="ui-drop-opt-dot" aria-hidden="true"></span>
               <span class="ui-drop-opt-name">Void Paper</span>
               <span class="ui-drop-opt-meta">Obsidian · Matte</span>
             </button>
-            <button type="button" class="ui-drop-opt" id="uiDropOpt-8" role="option" aria-selected="false" data-style-id="8" style="--opt-accent: #66AAFF;" data-hint="Blue Void — Pitch-black Void with #66AAFF optical blue reticles">
+            <button type="button" class="ui-drop-opt" id="uiDropOpt-7" role="option" aria-selected="false" data-style-id="7" style="--opt-accent: #FFDD22;" data-hint="Lumen — Rounded squircles, caret wheel &amp; bright yellow">
               <span class="ui-drop-opt-dot" aria-hidden="true"></span>
-              <span class="ui-drop-opt-name">Blue Void</span>
-              <span class="ui-drop-opt-meta">Blue · Reticle</span>
+              <span class="ui-drop-opt-name">Lumen</span>
+              <span class="ui-drop-opt-meta">Yellow · Squircle</span>
+            </button>
+            <button type="button" class="ui-drop-opt" id="uiDropOpt-8" role="option" aria-selected="false" data-style-id="8" style="--opt-accent: #DD1111;" data-hint="Darkroom — Low-glare red safelight for night shooting">
+              <span class="ui-drop-opt-dot" aria-hidden="true"></span>
+              <span class="ui-drop-opt-name">Darkroom</span>
+              <span class="ui-drop-opt-meta">Safelight · Night</span>
+            </button>
+            <button type="button" class="ui-drop-opt" id="uiDropOpt-9" role="option" aria-selected="false" data-style-id="9" style="--opt-accent: #FF6611;" data-hint="Carbon — High-density grid &amp; high-contrast orange bar">
+              <span class="ui-drop-opt-dot" aria-hidden="true"></span>
+              <span class="ui-drop-opt-name">Carbon</span>
+              <span class="ui-drop-opt-meta">Orange · Grid</span>
             </button>
           </div>
         </div>
@@ -1548,7 +1577,7 @@
               <div class="monitor-housing hinge-4axis" id="monitorHousing">
                 <div class="lcd-well">
                   <canvas id="lcd" width="640" height="480" aria-label="VoidSony 640x480 Camera Touchscreen"></canvas>
-                  <div id="loading" class="loading-overlay">Loading hui_menu.wasm?v=a2b9b145aff4…</div>
+                  <div id="loading" class="loading-overlay">Loading hui_menu.wasm?v=d8e927a8d1cd…</div>
                 </div>
               </div>
             </div>
@@ -1970,7 +1999,7 @@
           </div>
           <div class="rail-title">VoidSony for ${b.short}</div>
           <div class="rail-sub">
-            A design experiment exploring possible Sony UI alternatives. Try 9 live C99 themes on the camera, or load into temporary RAM over USB — zero flash writes.
+            A design experiment exploring possible Sony UI alternatives. Try 10 live C99 themes on the camera, or load into temporary RAM over USB — zero flash writes.
           </div>
           <div class="spec-table">
             <div class="spec-row"><span class="sk">Model</span><span class="sv">${b.code}</span></div>
@@ -1996,11 +2025,8 @@
             </div>
           </div>
 
-          <div class="warranty-plate">
-            Experimental · No warranty · Use at your own risk.
-          </div>
           <div class="rail-foot">
-            Open-source &amp; unaffiliated with Sony.
+            Experimental · No warranty · Use at your own risk. Unaffiliated with Sony.
             <a href="https://github.com/stefanpenner/void-sony/blob/main/x2d_menu/docs/MULTI_BODY_GUIDE.md" target="_blank" rel="noopener" style="color:var(--ink-2);text-decoration:none;border-bottom:1px solid var(--hairline-strong);">Safety guide</a>
             &nbsp;·&nbsp;
             <a href="https://github.com/stefanpenner/void-sony/issues/new?labels=bug&amp;title=%5BWeb%5D%20" target="_blank" rel="noopener" style="color:var(--ink-2);text-decoration:none;border-bottom:1px solid var(--hairline-strong);">Report bug</a>
@@ -2122,13 +2148,13 @@
     /* ── LOAD REAL C99 VOIDSONY WASM ENGINE ── */
     let wasm;
     try {
-      const resp = await fetch("./hui_menu.wasm?v=a2b9b145aff4", { cache: "no-cache" });
+      const resp = await fetch("./hui_menu.wasm?v=d8e927a8d1cd", { cache: "no-cache" });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const bytes = await resp.arrayBuffer();
       const mod = await WebAssembly.instantiate(bytes, {});
       wasm = mod.instance.exports;
     } catch (err) {
-      loadingEl.textContent = `Could not load hui_menu.wasm?v=a2b9b145aff4 (${err.message}). Serve this folder over HTTP.`;
+      loadingEl.textContent = `Could not load hui_menu.wasm?v=d8e927a8d1cd (${err.message}). Serve this folder over HTTP.`;
       return;
     }
 
@@ -2281,15 +2307,16 @@
     const MODE_NAMES = ["M", "A", "S", "P", "1", "2", "3", "4"];
     const SMQ_NAMES = ["STILL", "MOVIE", "S&Q"];
     const UI_STYLES = [
-      { id: 0, name: "Signal",   accent: "#EE2222", hint: "Signal — Matte black, crisp hairlines & signal crimson" },
-      { id: 1, name: "Studio",   accent: "#FFAA22", hint: "Studio — Floating cards, generous spacing & warm amber" },
-      { id: 2, name: "Lumen",    accent: "#FFDD22", hint: "Lumen — Rounded squircles, caret wheel & bright yellow" },
-      { id: 3, name: "Void",     accent: "#F3F5F9", hint: "Void — Pure monochrome optical viewfinder reticles" },
-      { id: 4, name: "Carbon",   accent: "#FF6611", hint: "Carbon — High-density grid & high-contrast orange bar" },
-      { id: 5, name: "Darkroom", accent: "#DD1111", hint: "Darkroom — Low-glare red safelight for night shooting" },
-      { id: 6, name: "Paper",      accent: "#EEEEEE", dotRim: "1px solid #EE3322", hint: "Paper — High-visibility daylight matte light theme" },
-      { id: 7, name: "Void Paper", accent: "#111111", dotRim: "1px solid #EE3322", hint: "Void Paper — Dark obsidian matte twin of Paper with vermilion accents" },
-      { id: 8, name: "Blue Void",  accent: "#66AAFF", hint: "Blue Void — Pitch-black Void with #66AAFF optical blue reticles" },
+      { id: 0, name: "Blue Void",   accent: "#66AAFF", hint: "Blue Void — Pitch-black Void with #66AAFF optical blue reticles" },
+      { id: 1, name: "Orange Void", accent: "#FF6611", hint: "Orange Void — Pitch-black Void with #FF6611 cinnabar-orange reticles" },
+      { id: 2, name: "Void",        accent: "#F3F5F9", hint: "Void — Pure monochrome optical viewfinder reticles" },
+      { id: 3, name: "Paper",       accent: "#EEEEEE", dotRim: "1px solid #EE3322", hint: "Paper — High-visibility daylight matte light theme" },
+      { id: 4, name: "Studio",      accent: "#FFAA22", hint: "Studio — Floating cards, generous spacing & warm amber" },
+      { id: 5, name: "Signal",      accent: "#EE2222", hint: "Signal — Matte black, crisp hairlines & signal crimson" },
+      { id: 6, name: "Void Paper",  accent: "#111111", dotRim: "1px solid #EE3322", hint: "Void Paper — Dark obsidian matte twin of Paper with vermilion accents" },
+      { id: 7, name: "Lumen",       accent: "#FFDD22", hint: "Lumen — Rounded squircles, caret wheel & bright yellow" },
+      { id: 8, name: "Darkroom",    accent: "#DD1111", hint: "Darkroom — Low-glare red safelight for night shooting" },
+      { id: 9, name: "Carbon",      accent: "#FF6611", hint: "Carbon — High-density grid & high-contrast orange bar" },
     ];
     const uiDrop = document.getElementById("uiDrop");
     const uiDropBtn = document.getElementById("uiDropBtn");

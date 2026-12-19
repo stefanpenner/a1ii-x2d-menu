@@ -56,22 +56,23 @@ typedef struct {
     int h;
 } hui_rect_t;
 
-/* 9 Selectable Camera UI Design Languages */
+/* 10 Selectable Camera UI Design Languages */
 typedef enum {
-    HUI_THEME_SIGNAL     = 0, /* Crimson · Hairline */
-    HUI_THEME_STUDIO     = 1, /* Amber · Floating */
-    HUI_THEME_LUMEN      = 2, /* Yellow · Squircle */
-    HUI_THEME_VOID       = 3, /* Mono · Reticle */
-    HUI_THEME_CARBON     = 4, /* Orange · Grid */
-    HUI_THEME_DARKROOM   = 5, /* Safelight · Night */
-    HUI_THEME_PAPER      = 6, /* Daylight · Matte */
-    HUI_THEME_VOID_PAPER = 7, /* Obsidian · Matte (dark twin of Paper) */
-    HUI_THEME_VOID_BLUE  = 8, /* Blue · Reticle (Void + #66AAFF optical blue) */
-    HUI_THEME_COUNT      = 9,
+    HUI_THEME_VOID_BLUE   = 0, /* Blue · Reticle (Blue Void — default) */
+    HUI_THEME_ORANGE_VOID = 1, /* Orange · Reticle (Orange Void) */
+    HUI_THEME_VOID        = 2, /* Mono · Reticle */
+    HUI_THEME_PAPER       = 3, /* Daylight · Matte */
+    HUI_THEME_STUDIO      = 4, /* Amber · Floating */
+    HUI_THEME_SIGNAL      = 5, /* Crimson · Hairline */
+    HUI_THEME_VOID_PAPER  = 6, /* Obsidian · Matte (dark twin of Paper) */
+    HUI_THEME_LUMEN       = 7, /* Yellow · Squircle */
+    HUI_THEME_DARKROOM    = 8, /* Safelight · Night */
+    HUI_THEME_CARBON      = 9, /* Orange · Grid */
+    HUI_THEME_COUNT       = 10,
     /* Backwards-compatible aliases */
-    HUI_THEME_OBSIDIAN   = HUI_THEME_SIGNAL,
-    HUI_THEME_SUNLIGHT   = HUI_THEME_PAPER,
-    HUI_THEME_NIGHT_RED  = HUI_THEME_DARKROOM
+    HUI_THEME_OBSIDIAN    = HUI_THEME_VOID_BLUE,
+    HUI_THEME_SUNLIGHT    = HUI_THEME_PAPER,
+    HUI_THEME_NIGHT_RED   = HUI_THEME_DARKROOM
 } hui_theme_t;
 
 typedef struct {

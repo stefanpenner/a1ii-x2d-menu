@@ -3,39 +3,42 @@ use std::ffi::CStr;
 pub const EMU_WIDTH: usize = 640;
 pub const EMU_HEIGHT: usize = 480;
 
-pub const THEME_COUNT: i32 = 9;
-pub const THEME_NAMES: [&str; 9] = [
-    "Signal",
-    "Studio",
-    "Lumen",
-    "Void",
-    "Carbon",
-    "Darkroom",
-    "Paper",
-    "Void Paper",
+pub const THEME_COUNT: i32 = 10;
+pub const THEME_NAMES: [&str; 10] = [
     "Blue Void",
+    "Orange Void",
+    "Void",
+    "Paper",
+    "Studio",
+    "Signal",
+    "Void Paper",
+    "Lumen",
+    "Darkroom",
+    "Carbon",
 ];
-pub const THEME_SUBTITLES: [&str; 9] = [
-    "Crimson · Hairline",
-    "Amber · Floating",
-    "Yellow · Squircle",
-    "Mono · Reticle",
-    "Orange · Grid",
-    "Safelight · Night",
-    "Daylight · Matte",
-    "Obsidian · Matte",
+pub const THEME_SUBTITLES: [&str; 10] = [
     "Blue · Reticle",
+    "Orange · Reticle",
+    "Mono · Reticle",
+    "Daylight · Matte",
+    "Amber · Floating",
+    "Crimson · Hairline",
+    "Obsidian · Matte",
+    "Yellow · Squircle",
+    "Safelight · Night",
+    "Orange · Grid",
 ];
-pub const THEME_ACCENTS: [(u8, u8, u8); 9] = [
-    (238, 34, 34),   // Signal crimson
-    (255, 170, 34),  // Studio amber
-    (255, 221, 34),  // Lumen yellow
-    (243, 245, 249), // Void monochrome white
-    (255, 102, 17),  // Carbon cinnabar orange
-    (221, 17, 17),   // Darkroom ruby safelight
-    (238, 238, 238), // Paper matte daylight (vermilion rim)
-    (238, 51, 34),   // Void Paper vermilion accent (obsidian dot w/ vermilion rim)
-    (102, 170, 255), // Void Blue optical blue (#66AAFF)
+pub const THEME_ACCENTS: [(u8, u8, u8); 10] = [
+    (102, 170, 255), // 0: Blue Void (#66AAFF)
+    (255, 102, 17),  // 1: Orange Void (#FF6611)
+    (243, 245, 249), // 2: Void monochrome white
+    (238, 238, 238), // 3: Paper matte daylight (vermilion rim)
+    (255, 170, 34),  // 4: Studio amber
+    (238, 34, 34),   // 5: Signal crimson
+    (238, 51, 34),   // 6: Void Paper vermilion accent (obsidian dot w/ vermilion rim)
+    (255, 221, 34),  // 7: Lumen yellow
+    (221, 17, 17),   // 8: Darkroom ruby safelight
+    (255, 102, 17),  // 9: Carbon cinnabar orange
 ];
 
 // Exact enum values from x2d_menu/core/hui_types.h
